@@ -1,16 +1,36 @@
 from pydantic import BaseModel, Field
+from typing import Optional
 
-class Score(BaseModel):
-    score: float = Field(..., description="AI score from -5 to +5")
-    recommendation: str = Field(..., description="E.g., Strong Buy, Buy, Hold, Sell, Strong Sell")
+class StockSchema(BaseModel):
+    symbol: str = Field(...)
+    name: str = Field(...)
+    market_cap: float = Field(...)
+    sector: str = Field(...)
+    
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "symbol": "RELIANCE.NS",
+                "name": "Reliance Industries",
+                "market_cap": 15000000000000,
+                "sector": "Energy"
+            }
+        }
 
-class StockAnalysis(BaseModel):
-    stock_symbol: str
-    short_term_score: Score
-    long_term_score: Score
-    summary: str
+class AIScoreSchema(BaseModel):
+    stock_symbol: str = Field(...)
+    short_term_score: int = Field(..., ge=-5, le=5)
+    long_term_score: int = Field(..., ge=-5, le=5)
+    recommendation: str = Field(...) # e.g., "Strong Buy", "Buy", "Hold", "Sell", "Strong Sell"
+    analysis_summary: str = Field(...)
 
-class StockDB(BaseModel):
-    symbol: str
-    name: str
-    market: str # NSE or BSE
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "stock_symbol": "RELIANCE.NS",
+                "short_term_score": 4,
+                "long_term_score": 5,
+                "recommendation": "Strong Buy",
+                "analysis_summary": "The company shows strong fundamentals and positive market sentiment..."
+            }
+        }

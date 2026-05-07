@@ -1,14 +1,33 @@
 from fastapi import FastAPI
-from app.routes import stocks
+from starlette.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+
+from app.api.v1.api import api_router
+from app.core.config import settings
 
 app = FastAPI(
     title="Stock Sense AI",
-    description="AI-powered stock analysis for the Indian stock market.",
-    version="1.0.0"
+    openapi_url=f"{settings.API_V1_STR}/openapi.json"
 )
 
-app.include_router(stocks.router, prefix="/api/v1")
+# Set all CORS enabled origins
+if settings.BACKEND_CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[str(origin) for origin in settings.BACKEND_CORS_ORIGINS],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
-@app.get("/")
-def read_root():
-    return {"message": "Welcome to Stock Sense AI API"}
+app.include_router(api_router, prefix=settings.API_V1_STR)
+
+
+@app.get("/", include_in_schema=False)
+async def root():
+    return RedirectResponse(url="/docs")
+
+
+@app.get("/health", include_in_schema=False)
+async def health_check():
+    return {"status": "ok"}

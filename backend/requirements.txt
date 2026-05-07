@@ -1,8 +1,14 @@
 fastapi
 uvicorn[standard]
-python-dotenv
-motor
 pydantic
-# For AI integration
-# openai
-# langchain
+pydantic-settings
+motor
+python-dotenv
+openai
+groq
+langchain
+pandas
+numpy
+requests
+yfinance
+beautifulsoup4
