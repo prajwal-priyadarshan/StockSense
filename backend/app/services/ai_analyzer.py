@@ -4,11 +4,6 @@ from typing import Any
 
 from groq import Groq
 
-try:
-    from openai import OpenAI  # optional fallback
-except Exception:  # pragma: no cover
-    OpenAI = None  # type: ignore
-
 from app.core.config import settings
 from app.db.session import score_collection
 from app.models.stock import AIScoreSchema
@@ -52,44 +47,21 @@ async def get_ai_score(stock_symbol: str) -> dict:
     )
 
     try:
-        result: dict[str, Any] | None = None
+        if not settings.GROQ_API_KEY:
+            raise ValueError("GROQ_API_KEY is not set")
 
-        if settings.LLM_PROVIDER.lower() == "groq":
-            if not settings.GROQ_API_KEY:
-                raise ValueError("GROQ_API_KEY is not set")
-            client = Groq(api_key=settings.GROQ_API_KEY)
-            completion = client.chat.completions.create(
-                model=settings.LLM_MODEL,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                temperature=0.4,
-                max_tokens=300,
-            )
-            content = completion.choices[0].message.content or ""
-            result = _extract_json_object(content)
-
-        elif settings.LLM_PROVIDER.lower() == "openai":
-            if not settings.OPENAI_API_KEY:
-                raise ValueError("OPENAI_API_KEY is not set")
-            if OpenAI is None:
-                raise RuntimeError("openai package is not available")
-
-            client = OpenAI(api_key=settings.OPENAI_API_KEY)
-            chat = client.chat.completions.create(
-                model=settings.LLM_MODEL,
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                temperature=0.4,
-                max_tokens=300,
-            )
-            content = chat.choices[0].message.content or ""
-            result = _extract_json_object(content)
-        else:
-            raise ValueError("Unsupported LLM_PROVIDER. Use 'groq' or 'openai'.")
+        client = Groq(api_key=settings.GROQ_API_KEY)
+        completion = client.chat.completions.create(
+            model=settings.LLM_MODEL,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            temperature=0.4,
+            max_tokens=300,
+        )
+        content = completion.choices[0].message.content or ""
+        result: dict[str, Any] = _extract_json_object(content)
 
         payload = {
             "stock_symbol": str(result.get("stock_symbol") or stock_symbol),

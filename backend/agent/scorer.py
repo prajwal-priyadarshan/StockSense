@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from anthropic import Anthropic
+from groq import Groq
 
 from agent.parser import parse_scores
 from agent.prompt_builder import build_prompt
@@ -47,19 +47,20 @@ def _heuristic_score(context: dict) -> dict:
 def score_stock(ticker: str, context: dict) -> dict:
     prompt = build_prompt(context)
 
-    if not settings.ANTHROPIC_API_KEY:
+    if not settings.GROQ_API_KEY:
         return _heuristic_score(context)
 
-    client = Anthropic(api_key=settings.ANTHROPIC_API_KEY)
-    response = client.messages.create(
-        model="claude-sonnet-4-20250514",
+    client = Groq(api_key=settings.GROQ_API_KEY)
+    response = client.chat.completions.create(
+        model=getattr(settings, "LLM_MODEL", "llama-3.1-70b-versatile"),
         max_tokens=1500,
-        messages=[{"role": "user", "content": prompt}],
+        temperature=0.2,
+        messages=[
+            {"role": "system", "content": "Return only the requested scoring JSON or tagged output."},
+            {"role": "user", "content": prompt},
+        ],
     )
 
-    full_text = ""
-    for block in response.content:
-        if getattr(block, "type", None) == "text":
-            full_text += block.text
+    full_text = response.choices[0].message.content or ""
 
     return parse_scores(full_text)
