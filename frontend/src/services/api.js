@@ -14,6 +14,7 @@ const apiClient = axios.create({
 // Stock endpoints
 export const getStocks = () => apiClient.get('/stocks/');
 export const analyzeStock = (symbol) => apiClient.get(`/stocks/analyze/${symbol}`);
+export const getDemoAnalysis = (symbol) => apiClient.get(`/demo/analyze/${symbol}`);
 
 // Recommendation endpoints
 export const getTopPicks = () => apiClient.get('/recommendations/top-picks');

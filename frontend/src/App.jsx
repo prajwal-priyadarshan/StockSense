@@ -1,5 +1,6 @@
 import React from 'react';
-import { BrowserRouter as Router, Route, Routes, Link } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/layout/AppShell';
 import Dashboard from './pages/Dashboard';
 import StockDetailPage from './pages/StockDetailPage';
 import Home from './pages/Home';
@@ -8,18 +9,16 @@ import Prediction from './pages/Prediction';
 function App() {
   return (
     <Router>
-      <div style={{ padding: 12, borderBottom: '1px solid #eee', marginBottom: 12 }}>
-        <Link to="/" style={{ marginRight: 12 }}>Dashboard</Link>
-        <Link to="/home" style={{ marginRight: 12 }}>Home</Link>
-        <Link to="/predict" style={{ marginRight: 12 }}>Prediction</Link>
-      </div>
-
-      <Routes>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/home" element={<Home />} />
-        <Route path="/predict" element={<Prediction />} />
-        <Route path="/stock/:symbol" element={<StockDetailPage />} />
-      </Routes>
+      <AppShell>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/home" element={<Navigate to="/" replace />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/predict" element={<Prediction />} />
+          <Route path="/stock/:symbol" element={<StockDetailPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppShell>
     </Router>
   );
 }
