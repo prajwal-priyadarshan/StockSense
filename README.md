@@ -2,6 +2,8 @@
 
 An intelligent stock analysis and nowcasting system powered by AI. StockSense-AI combines real-time market data, sentiment analysis, and advanced AI models to provide comprehensive stock recommendations and insights.
 
+**🚀 [Quick Deployment Guide](./DEPLOYMENT.md)** - Deploy to Vercel + Render + Supabase
+
 ## 🎯 Overview
 
 StockSense-AI is a full-stack application that leverages artificial intelligence to analyze stocks and provide data-driven investment insights. It aggregates data from multiple sources including news feeds, Reddit discussions, technical indicators, and fundamental metrics to deliver holistic stock analysis.
@@ -39,7 +41,7 @@ StockSense-AI is a full-stack application that leverages artificial intelligence
 ### Backend
 - **Framework**: FastAPI (Python)
 - **Database**: SQLAlchemy with SQLite (default) or PostgreSQL
-- **AI/LLM**: Anthropic Claude API
+- **AI/LLM**: Groq API (Free tier available)
 - **Data Processing**: Pandas, NumPy
 - **Web Scraping**: BeautifulSoup, Trafilatura
 - **Job Scheduling**: APScheduler
@@ -125,7 +127,7 @@ StockSense-AI/
 - **Node.js**: 16+ with npm
 - **PostgreSQL** (optional, SQLite is default)
 - **API Keys**:
-  - Anthropic Claude API key
+  - Groq API key (get free at https://console.groq.com/)
   - Finnhub API key (for stock fundamentals)
   - Reddit API credentials (optional)
 
@@ -165,7 +167,6 @@ StockSense-AI/
    Then edit `.env` and add your actual API keys:
    ```env
    # API Keys (get from their respective services - see Security section)
-   ANTHROPIC_API_KEY=your_claude_api_key
    FINNHUB_API_KEY=your_finnhub_api_key
    GROQ_API_KEY=your_groq_api_key
 
@@ -197,7 +198,9 @@ StockSense-AI/
 
 ## 🏃 Running the Application
 
-### Start Backend Server
+### Local Development
+
+#### Start Backend Server
 
 ```bash
 cd backend
@@ -208,7 +211,7 @@ The API will be available at `http://localhost:8000`
 - API Documentation: `http://localhost:8000/docs`
 - Alternative Docs: `http://localhost:8000/redoc`
 
-### Start Frontend Development Server
+#### Start Frontend Development Server
 
 ```bash
 cd frontend
@@ -217,7 +220,7 @@ npm run dev
 
 The application will be available at `http://localhost:5173`
 
-### Build Frontend for Production
+#### Build Frontend for Production
 
 ```bash
 cd frontend
@@ -225,6 +228,17 @@ npm run build
 ```
 
 Output will be in the `dist/` directory.
+
+### Production Deployment
+
+For complete deployment instructions to production, see [DEPLOYMENT.md](./DEPLOYMENT.md)
+
+**Quick Deployment Summary**:
+- **Frontend**: Deploy to Vercel
+- **Backend**: Deploy to Render
+- **Database**: Use Supabase PostgreSQL
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for step-by-step instructions.
 
 ## 🔌 API Endpoints
 
@@ -285,22 +299,18 @@ Modify `STOCK_UNIVERSE` to analyze different stocks.
 
 ### Obtaining API Keys
 
-1. **Anthropic Claude API**:
-   - Visit: https://console.anthropic.com/
-   - Create an account and get your API key
-   - Add to `.env` as `ANTHROPIC_API_KEY`
+1. **Groq API** (LLM Provider):
+   - Visit: https://console.groq.com/
+   - Sign up for free account
+   - Create API key
+   - Add to `.env` as `GROQ_API_KEY`
 
 2. **Finnhub API** (Stock Fundamentals):
    - Visit: https://finnhub.io/
    - Register for free tier
    - Add to `.env` as `FINNHUB_API_KEY`
 
-3. **Groq API** (LLM Provider):
-   - Visit: https://console.groq.com/
-   - Get your free API key
-   - Add to `.env` as `GROQ_API_KEY`
-
-4. **Reddit API** (Optional):
+3. **Reddit API** (Optional):
    - Create app at: https://www.reddit.com/prefs/apps
    - Use PRAW (Python Reddit API Wrapper)
 
@@ -351,7 +361,7 @@ Key dependencies:
 - `fastapi` - Web framework
 - `sqlalchemy` - ORM
 - `pydantic` - Data validation
-- `anthropic` - Claude API client
+
 - `pandas` - Data manipulation
 - `yfinance` - Stock price data
 - `requests` - HTTP client
@@ -398,6 +408,10 @@ npm install
 ```bash
 npm run dev -- --port 5174
 ```
+
+### Deployment Issues
+
+For production deployment troubleshooting, see [DEPLOYMENT.md - Troubleshooting Section](./DEPLOYMENT.md#-common-issues--troubleshooting)
 
 ## 🤝 Contributing
 

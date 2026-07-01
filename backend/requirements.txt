@@ -7,7 +7,6 @@ SQLAlchemy
 psycopg2-binary
 alembic
 apscheduler
-anthropic
 langchain
 pandas
 numpy
