@@ -5,12 +5,19 @@ export default {
   theme: {
     extend: {
       colors: {
-        bg: '#060816',
-        surface: '#0c1120',
-        panel: '#11172a',
-        border: 'rgba(255,255,255,0.08)',
-        text: '#f5f7fb',
-        muted: '#9aa4b2',
+        bg: 'rgb(var(--color-bg) / <alpha-value>)',
+        surface: 'rgb(var(--color-surface) / <alpha-value>)',
+        panel: 'rgb(var(--color-panel) / <alpha-value>)',
+        border: 'rgb(var(--color-border) / <alpha-value>)',
+        text: 'rgb(var(--color-text) / <alpha-value>)',
+        muted: 'rgb(var(--color-muted) / <alpha-value>)',
+        // Light mode
+        'light-bg': 'rgb(var(--color-light-bg) / <alpha-value>)',
+        'light-surface': 'rgb(var(--color-light-surface) / <alpha-value>)',
+        'light-panel': 'rgb(var(--color-light-panel) / <alpha-value>)',
+        'light-border': 'rgb(var(--color-light-border) / <alpha-value>)',
+        'light-text': 'rgb(var(--color-light-text) / <alpha-value>)',
+        'light-muted': 'rgb(var(--color-light-muted) / <alpha-value>)',
         brand: {
           50: '#eef2ff',
           100: '#e0e7ff',

@@ -23,7 +23,13 @@ export function AppShell({ children }) {
   }, []);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
+    if (darkMode) {
+      document.documentElement.classList.remove('light');
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.add('light');
+    }
     window.localStorage.setItem('stocksense-theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
@@ -40,10 +46,10 @@ export function AppShell({ children }) {
           end={item.exact}
           className={({ isActive }) =>
             cn(
-              'group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-all duration-200',
+              'group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40',
               isActive
-                ? 'bg-white/10 text-white shadow-glow'
-                : 'text-muted hover:bg-white/5 hover:text-text',
+                ? 'bg-panel text-text shadow-glow'
+                : 'text-muted hover:-translate-y-0.5 hover:bg-panel/70 hover:text-text',
             )
           }
         >
@@ -63,7 +69,7 @@ export function AppShell({ children }) {
 
   return (
     <div className="min-h-screen bg-bg text-text">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-bg/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-border/10 bg-bg/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setMobileOpen(true)}>
@@ -78,7 +84,7 @@ export function AppShell({ children }) {
             </div>
           </div>
 
-          <nav className="hidden items-center gap-1 rounded-2xl border border-white/10 bg-white/5 p-1 lg:flex">{nav}</nav>
+          <nav className="hidden items-center gap-1 rounded-2xl border border-border/10 bg-panel/50 p-1 lg:flex">{nav}</nav>
 
           <div className="flex items-center gap-2">
             <Button variant="secondary" size="sm" onClick={() => setDarkMode((value) => !value)}>
@@ -115,9 +121,9 @@ export function AppShell({ children }) {
               animate={{ x: 0 }}
               exit={{ x: -320 }}
               transition={{ type: 'spring', stiffness: 240, damping: 28 }}
-              className="relative flex h-full w-[320px] flex-col gap-4 border-r border-white/10 bg-bg p-4 shadow-soft"
+              className="relative flex h-full w-[320px] flex-col gap-4 border-r border-border/10 bg-bg p-4 shadow-soft"
             >
-              <div className="flex items-center justify-between rounded-3xl border border-white/10 bg-white/5 p-4">
+              <div className="flex items-center justify-between rounded-3xl border border-border/10 bg-panel/60 p-4">
                 <div>
                   <p className="text-xs uppercase tracking-[0.28em] text-muted">StockSense</p>
                   <p className="font-semibold">AI Nowcasting</p>

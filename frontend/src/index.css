@@ -3,7 +3,32 @@
 @tailwind utilities;
 
 :root {
+  --color-bg: 6 8 22;
+  --color-surface: 12 17 32;
+  --color-panel: 17 23 42;
+  --color-border: 255 255 255;
+  --color-text: 245 247 251;
+  --color-muted: 154 164 178;
+
+  --color-light-bg: 248 249 251;
+  --color-light-surface: 255 255 255;
+  --color-light-panel: 243 244 247;
+  --color-light-border: 0 0 0;
+  --color-light-text: 15 20 25;
+  --color-light-muted: 107 114 128;
+
   color-scheme: dark;
+}
+
+html.light {
+  --color-bg: 248 249 251;
+  --color-surface: 255 255 255;
+  --color-panel: 243 244 247;
+  --color-border: 0 0 0;
+  --color-text: 15 20 25;
+  --color-muted: 107 114 128;
+
+  color-scheme: light;
 }
 
 html {
@@ -16,6 +41,14 @@ body {
     radial-gradient(circle at top left, rgba(99, 102, 241, 0.18), transparent 22%),
     radial-gradient(circle at top right, rgba(45, 212, 191, 0.12), transparent 18%),
     linear-gradient(180deg, #090d19 0%, #060816 100%);
+  transition: background-color 0.3s ease, color 0.3s ease, border-color 0.2s ease;
+}
+
+html.light body {
+  background-image:
+    radial-gradient(circle at top left, rgba(99, 102, 241, 0.08), transparent 22%),
+    radial-gradient(circle at top right, rgba(45, 212, 191, 0.06), transparent 18%),
+    linear-gradient(180deg, #fafbfc 0%, #f8f9fb 100%);
 }
 
 #root {
@@ -24,6 +57,12 @@ body {
 
 * {
   box-sizing: border-box;
+}
+
+button,
+a,
+[role='button'] {
+  cursor: pointer;
 }
 
 ::selection {

@@ -3,11 +3,11 @@ import { cn } from '../../lib/utils';
 
 const variants = {
   primary:
-    'bg-brand-500 text-white shadow-glow hover:bg-brand-400 focus-visible:ring-brand-400',
+    'bg-brand-500 text-white shadow-glow hover:bg-brand-400 hover:shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_18px_42px_rgba(79,70,229,0.35)] focus-visible:ring-brand-400 active:scale-[0.98]',
   secondary:
-    'border border-white/10 bg-white/5 text-text hover:bg-white/10 focus-visible:ring-white/30',
+    'border border-white/10 bg-white/5 text-text hover:border-brand-300/40 hover:bg-white/15 hover:text-text focus-visible:ring-brand-300/40 active:scale-[0.98]',
   ghost:
-    'bg-transparent text-text hover:bg-white/10 focus-visible:ring-white/20',
+    'bg-transparent text-text hover:bg-white/10 hover:text-brand-200 focus-visible:ring-brand-300/30 active:scale-[0.98]',
 };
 
 const sizes = {
@@ -20,7 +20,7 @@ export function Button({ className, variant = 'primary', size = 'md', ...props }
   return (
     <button
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-2xl font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center justify-center gap-2 rounded-2xl font-medium transition-all duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0',
         variants[variant],
         sizes[size],
         className,

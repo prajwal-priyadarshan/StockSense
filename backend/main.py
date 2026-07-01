@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
 from database import Base, engine
-from routers import pipeline, scores, stocks
+from app.api.v1.api import api_router
 from pipeline.scheduler import start_scheduler
 
 app = FastAPI(title="AI Stock Nowcasting System", version="0.1.0")
@@ -24,9 +24,7 @@ def on_startup() -> None:
     start_scheduler()
 
 
-app.include_router(stocks.router, prefix=f"{settings.API_V1_STR}/stocks", tags=["stocks"])
-app.include_router(scores.router, prefix=f"{settings.API_V1_STR}/scores", tags=["scores"])
-app.include_router(pipeline.router, prefix=f"{settings.API_V1_STR}/pipeline", tags=["pipeline"])
+app.include_router(api_router, prefix=f"{settings.API_V1_STR}")
 
 
 @app.get("/", include_in_schema=False)

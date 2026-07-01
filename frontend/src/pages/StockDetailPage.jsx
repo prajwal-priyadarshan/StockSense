@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AlertTriangle, RefreshCcw, Sparkles, TrendingUp } from 'lucide-react';
-import { analyzeStock } from '../services/api';
+import { analyzeStock, getPrices } from '../services/api';
+import { StockPriceChart } from '../components/charts/StockPriceChart';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
@@ -47,6 +48,10 @@ export default function StockDetailPage() {
   const [analysis, setAnalysis] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [prices, setPrices] = useState(null);
+  const [pricesLoading, setPricesLoading] = useState(false);
+  const [pricesError, setPricesError] = useState(null);
+  const pollIntervalRef = useRef(null);
 
   const loadAnalysis = useCallback(async () => {
     setLoading(true);
@@ -62,9 +67,38 @@ export default function StockDetailPage() {
     }
   }, [symbol]);
 
+  const loadPrices = useCallback(async () => {
+    setPricesLoading(true);
+    setPricesError(null);
+
+    try {
+      const response = await getPrices(symbol, 7);
+      setPrices(response.data?.data || response.data || response);
+    } catch (err) {
+      console.error('Error loading prices:', err);
+      setPricesError('Could not load price data');
+    } finally {
+      setPricesLoading(false);
+    }
+  }, [symbol]);
+
   useEffect(() => {
     loadAnalysis();
-  }, [loadAnalysis]);
+    loadPrices();
+  }, [loadAnalysis, loadPrices]);
+
+  // Set up polling for price updates every 60 seconds
+  useEffect(() => {
+    pollIntervalRef.current = setInterval(() => {
+      loadPrices();
+    }, 60000); // Poll every 60 seconds
+
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+      }
+    };
+  }, [loadPrices]);
 
   const stock = analysis?.stock_data || {};
   const score = analysis?.ai_score || {};
@@ -186,6 +220,8 @@ export default function StockDetailPage() {
               </CardBody>
             </Card>
           </div>
+
+          <StockPriceChart data={prices} loading={pricesLoading} error={pricesError} />
 
           <Card className="bg-white/[0.03]">
             <CardHeader>
