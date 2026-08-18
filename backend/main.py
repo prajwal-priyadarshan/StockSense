@@ -2,9 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
-from database import Base, engine
-from app.api.v1.api import api_router
+from database import Base, SessionLocal, engine
+from routers.api import api_router
 from pipeline.scheduler import start_scheduler
+from pipeline.seed import seed_stocks
 
 app = FastAPI(title="AI Stock Nowcasting System", version="0.1.0")
 
@@ -21,6 +22,13 @@ if settings.BACKEND_CORS_ORIGINS:
 @app.on_event("startup")
 def on_startup() -> None:
     Base.metadata.create_all(bind=engine)
+
+    db = SessionLocal()
+    try:
+        seed_stocks(db)
+    finally:
+        db.close()
+
     start_scheduler()
 
 

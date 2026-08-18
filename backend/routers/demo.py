@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from fastapi import APIRouter
 
 router = APIRouter()
@@ -5,7 +7,7 @@ router = APIRouter()
 
 @router.get("/demo/analyze/{stock_symbol}")
 async def demo_analyze(stock_symbol: str):
-    # Return a mocked analyze result so frontend can display something
+    """Mocked analysis so the frontend has something to render without a live backend."""
     symbol = stock_symbol.upper()
     return {
         "stock_data": {

@@ -76,7 +76,7 @@ export default function Dashboard() {
     } catch (err) {
       setStocks(DEMO_STOCKS);
       setTopPicks(demoTopPicksFromStocks(DEMO_STOCKS));
-      setError(null);
+      setError(err?.message || 'Failed to load live data. Showing demo data instead.');
     } finally {
       setLoading(false);
     }
@@ -211,31 +211,34 @@ export default function Dashboard() {
 
         {loading ? (
           <DashboardSkeleton />
-        ) : error ? (
-          <div className="flex flex-col items-start gap-4 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-6 text-rose-100">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="mt-1 h-5 w-5 flex-shrink-0" />
-              <div>
-                <h3 className="font-semibold">Could not load live data</h3>
-                <p className="mt-1 text-sm leading-6 text-rose-100/80">{error}</p>
-              </div>
-            </div>
-            <Button variant="secondary" onClick={fetchData}>
-              Retry
-            </Button>
-          </div>
-        ) : filteredStocks.length ? (
-          <div className="grid gap-4 xl:grid-cols-2 2xl:grid-cols-3">
-            {filteredStocks.map((stock) => (
-              <StockCard key={stock.symbol} stock={stock} />
-            ))}
-          </div>
         ) : (
-          <div className="rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
-            <p className="text-lg font-semibold">No stocks match your search</p>
-            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-muted">
-              Try a different ticker, sector, or exchange suffix. You can also clear the filter to return to the full universe.
-            </p>
+          <div className="space-y-4">
+            {error ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-4 text-rose-100">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                  <p className="text-sm leading-6">{error}</p>
+                </div>
+                <Button variant="secondary" size="sm" onClick={fetchData}>
+                  Retry
+                </Button>
+              </div>
+            ) : null}
+
+            {filteredStocks.length ? (
+              <div className="grid gap-4 xl:grid-cols-2 2xl:grid-cols-3">
+                {filteredStocks.map((stock) => (
+                  <StockCard key={stock.symbol} stock={stock} />
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
+                <p className="text-lg font-semibold">No stocks match your search</p>
+                <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-muted">
+                  Try a different ticker, sector, or exchange suffix. You can also clear the filter to return to the full universe.
+                </p>
+              </div>
+            )}
           </div>
         )}
       </Card>

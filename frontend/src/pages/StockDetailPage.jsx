@@ -62,6 +62,7 @@ export default function StockDetailPage() {
       setAnalysis(response.data || response);
     } catch (requestError) {
       setAnalysis(buildDemoAnalysis(symbol));
+      setError(requestError?.message || 'Could not load live analysis. Showing demo data instead.');
     } finally {
       setLoading(false);
     }
@@ -136,23 +137,19 @@ export default function StockDetailPage() {
 
       {loading ? (
         <DetailSkeleton />
-      ) : error ? (
-        <Card>
-          <CardBody className="flex flex-col gap-4 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-6 text-rose-100">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="mt-1 h-5 w-5 flex-shrink-0" />
-              <div>
-                <h3 className="font-semibold">Unable to load stock analysis</h3>
-                <p className="mt-1 text-sm leading-6 text-rose-100/80">{error}</p>
-              </div>
-            </div>
-            <Button variant="secondary" onClick={loadAnalysis}>
-              Try again
-            </Button>
-          </CardBody>
-        </Card>
       ) : analysis ? (
         <div className="space-y-6">
+          {error ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-4 text-rose-100">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                <p className="text-sm leading-6">{error}</p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={loadAnalysis}>
+                Try again
+              </Button>
+            </div>
+          ) : null}
           <div className="grid gap-4 md:grid-cols-3">
             <Card>
               <CardBody>

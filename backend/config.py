@@ -20,7 +20,22 @@ class Settings(BaseSettings):
 
     NEWS_USER_AGENT: str = "StockSenseAI/1.0"
 
-    STOCK_UNIVERSE: list[str] = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN"]
+    LLM_MODEL: str = "llama-3.1-70b-versatile"
+
+    STOCK_UNIVERSE: list[str] = [
+        "TCS.NS",
+        "RELIANCE.NS",
+        "HDFCBANK.NS",
+        "INFY.NS",
+        "ICICIBANK.NS",
+        "LT.NS",
+        "SBIN.NS",
+        "ITC.NS",
+        "AXISBANK.NS",
+        "SUNPHARMA.NS",
+        "ADANIENT.NS",
+        "BHARTIARTL.NS",
+    ]
 
 
 settings = Settings()

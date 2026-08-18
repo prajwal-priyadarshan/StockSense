@@ -115,15 +115,19 @@ export function StockPriceChart({ data, loading = false, error = null }) {
         </div>
         <div className="p-3 bg-white/5 rounded-lg border border-white/10">
           <p className="text-muted text-xs mb-1">Change</p>
-          <p
-            className={
-              data[data.length - 1].close >= data[0].close
-                ? 'text-success font-semibold'
-                : 'text-danger font-semibold'
-            }
-          >
-            {((data[data.length - 1].close - data[0].close) / data[0].close * 100).toFixed(2)}%
-          </p>
+          {data[0].close ? (
+            <p
+              className={
+                data[data.length - 1].close >= data[0].close
+                  ? 'text-success font-semibold'
+                  : 'text-danger font-semibold'
+              }
+            >
+              {((data[data.length - 1].close - data[0].close) / data[0].close * 100).toFixed(2)}%
+            </p>
+          ) : (
+            <p className="text-muted font-semibold">—</p>
+          )}
         </div>
       </div>
     </div>

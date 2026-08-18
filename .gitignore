@@ -13,6 +13,10 @@ dist/
 backend/.env
 frontend/.env
 
+# Databases
+*.db
+*.sqlite3
+
 # OS/Editor
 .DS_Store
 .vscode/

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 
 import pandas as pd
 import yfinance as yf
@@ -17,4 +18,35 @@ def fetch_price_history(ticker: str, period: str = "3mo", interval: str = "1d") 
         return history[["Date", "Open", "High", "Low", "Close", "Volume"]]
     except Exception as exc:
         logger.exception("Failed to fetch price history for %s: %s", ticker, exc)
+        return None
+
+
+def fetch_price_range(ticker: str, days: int = 7) -> list[dict] | None:
+    """Fetch daily OHLCV rows for the trailing `days` calendar days.
+
+    Used by the /prices endpoint, which takes an arbitrary day count rather
+    than one of yfinance's fixed `period` buckets.
+    """
+    try:
+        end = datetime.utcnow()
+        start = end - timedelta(days=max(days, 1) + 1)
+        history = yf.Ticker(ticker).history(start=start, end=end, interval="1d", auto_adjust=False)
+        if history is None or history.empty:
+            return None
+        history = history.reset_index()
+        rows: list[dict] = []
+        for _, row in history.iterrows():
+            rows.append(
+                {
+                    "date": row["Date"].isoformat(),
+                    "open": round(float(row["Open"]), 2),
+                    "high": round(float(row["High"]), 2),
+                    "low": round(float(row["Low"]), 2),
+                    "close": round(float(row["Close"]), 2),
+                    "volume": int(row["Volume"]),
+                }
+            )
+        return rows
+    except Exception as exc:
+        logger.exception("Failed to fetch price range for %s: %s", ticker, exc)
         return None

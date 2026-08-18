@@ -7,7 +7,7 @@ SQLAlchemy
 psycopg2-binary
 alembic
 apscheduler
-langchain
+groq
 pandas
 numpy
 requests
@@ -15,5 +15,4 @@ feedparser
 trafilatura
 yfinance
 beautifulsoup4
-praw
 vaderSentiment

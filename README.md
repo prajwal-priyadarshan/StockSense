@@ -9,7 +9,7 @@ An intelligent stock analysis and nowcasting system powered by AI. StockSense-AI
 StockSense-AI is a full-stack application that leverages artificial intelligence to analyze stocks and provide data-driven investment insights. It aggregates data from multiple sources including news feeds, Reddit discussions, technical indicators, and fundamental metrics to deliver holistic stock analysis.
 
 ### Key Capabilities
-- **AI-Powered Analysis**: Uses Claude AI for intelligent stock analysis and scoring
+- **AI-Powered Analysis**: Uses Groq-hosted Llama models for intelligent stock analysis and scoring
 - **Real-time Data**: Fetches live stock prices, fundamentals, and market data
 - **Sentiment Analysis**: Processes news and social media sentiment (Reddit integration)
 - **Technical Indicators**: Calculates technical signals for market trends
@@ -47,7 +47,7 @@ StockSense-AI is a full-stack application that leverages artificial intelligence
 - **Job Scheduling**: APScheduler
 - **Stock Data**: yfinance, Finnhub API
 - **Sentiment Analysis**: VADER Sentiment
-- **Reddit Integration**: PRAW (Python Reddit API Wrapper)
+- **Reddit Integration**: Public Reddit search endpoint (no API credentials required)
 - **News Feeds**: feedparser
 - **Server**: Uvicorn
 
@@ -67,34 +67,35 @@ StockSense-AI is a full-stack application that leverages artificial intelligence
 ```
 StockSense-AI/
 ├── backend/
-│   ├── app/
-│   │   ├── api/v1/
-│   │   │   └── endpoints/          # API route handlers
-│   │   ├── core/                   # Configuration
-│   │   ├── db/                     # Database utilities
-│   │   ├── models/                 # SQLAlchemy models
-│   │   └── services/               # Business logic
+│   ├── routers/                    # API route handlers (FastAPI routers)
+│   │   ├── stocks.py
+│   │   ├── recommendations.py
+│   │   ├── scores.py
+│   │   ├── news.py
+│   │   ├── pipeline.py
+│   │   └── demo.py
 │   ├── agent/                      # AI analysis components
 │   │   ├── parser.py               # Response parsing
 │   │   ├── prompt_builder.py       # AI prompt construction
-│   │   └── scorer.py               # Stock scoring logic
+│   │   └── scorer.py               # Stock scoring logic (Groq LLM + heuristic fallback)
 │   ├── data/                       # Data fetching services
 │   │   ├── fundamentals_fetcher.py
 │   │   ├── news_fetcher.py
 │   │   ├── price_fetcher.py
-│   │   └── sentiment_fetcher.py
+│   │   └── sentiment_fetcher.py    # Reddit sentiment via VADER
 │   ├── pipeline/                   # Data collection pipeline
-│   │   ├── runner.py
-│   │   └── scheduler.py
+│   │   ├── runner.py                # Scores the whole tracked universe / a single ticker
+│   │   ├── scheduler.py             # Nightly APScheduler job
+│   │   └── seed.py                  # Seeds the stocks table on startup
 │   ├── signals/                    # Technical indicators
 │   │   ├── aggregator.py
 │   │   └── technical.py
-│   ├── reddit/                     # Reddit integration
 │   ├── config.py                   # Application settings
 │   ├── database.py                 # Database setup
 │   ├── main.py                     # FastAPI app entry point
-│   ├── models.py                   # Data models
+│   ├── models.py                   # SQLAlchemy models
 │   ├── schemas.py                  # Pydantic schemas
+│   ├── Dockerfile
 │   └── requirements.txt            # Python dependencies
 │
 └── frontend/
@@ -229,6 +230,29 @@ npm run build
 
 Output will be in the `dist/` directory.
 
+### Run with Docker
+
+The fastest way to run the whole stack (backend + frontend) with no local Python/Node setup:
+
+```bash
+docker compose up --build
+```
+
+- Backend API: `http://localhost:8000` (docs at `/docs`)
+- Frontend: `http://localhost:8080`
+- The backend seeds its own SQLite database on first boot and persists it in a named Docker volume (`backend-data`).
+- To use real AI scoring and fundamentals, export `GROQ_API_KEY` / `FINNHUB_API_KEY` in your shell before running `docker compose up` (they're passed through automatically) — without them the app falls back to heuristic scoring.
+
+Build/run each service independently if you only need one:
+
+```bash
+docker build -t stocksense-backend ./backend
+docker run -p 8000:8000 -e GROQ_API_KEY=... -e FINNHUB_API_KEY=... stocksense-backend
+
+docker build -t stocksense-frontend --build-arg VITE_API_BASE_URL=http://localhost:8000 ./frontend
+docker run -p 8080:80 stocksense-frontend
+```
+
 ### Production Deployment
 
 For complete deployment instructions to production, see [DEPLOYMENT.md](./DEPLOYMENT.md)
@@ -248,24 +272,25 @@ See [DEPLOYMENT.md](./DEPLOYMENT.md) for step-by-step instructions.
 - `GET /{symbol}/analysis` - Get AI analysis for a stock
 
 ### Recommendations (`/api/v1/recommendations`)
-- `GET /` - Get recommended stocks
-- `GET /top-picks` - Get top stock picks
-- `POST /` - Generate new recommendations
+- `GET /top-picks` - Highest long-term-score stocks, based on each stock's latest run
 
 ### Scores (`/api/v1/scores`)
-- `GET /` - Get stock scores
-- `GET /{symbol}` - Get score for specific stock
+- `GET /` - Get latest stock scores
+- `GET /{symbol}` - Get latest score for a specific stock
 
 ### News (`/api/v1/news`)
-- `GET /` - Get latest news
-- `GET /{symbol}` - Get news for specific stock
+- `GET /` - Get latest collected news
+- `GET /{symbol}` - Get live news headlines for a specific stock
 
-### Public
+### Pipeline (`/api/v1/pipeline`)
+- `POST /run` - Trigger the scoring pipeline on demand (optionally scoped to a list of tickers)
+
+### Root
 - `GET /` - Root endpoint
 - `GET /health` - Health check
 
 ### Demo (`/api/v1/demo`)
-- Test endpoints for development
+- Mocked analysis endpoint the frontend falls back to when the live backend is unreachable
 
 ## 🎨 Frontend Pages
 
@@ -312,7 +337,7 @@ Modify `STOCK_UNIVERSE` to analyze different stocks.
 
 3. **Reddit API** (Optional):
    - Create app at: https://www.reddit.com/prefs/apps
-   - Use PRAW (Python Reddit API Wrapper)
+   - Not required for the default setup: sentiment is pulled from Reddit's public search endpoint
 
 ### Environment Variables Template
 
@@ -345,11 +370,11 @@ The application includes an automated data collection and analysis pipeline:
 4. **Sentiment Fetcher**: Analyzes sentiment from various sources
 5. **Fundamentals Fetcher**: Gathers financial fundamentals from Finnhub
 6. **Technical Signals**: Calculates technical indicators
-7. **AI Analysis**: Generates insights using Claude API
+7. **AI Analysis**: Generates insights using the Groq API (Llama models)
 
 ## 🧠 AI Analysis
 
-The system uses Claude AI to:
+The system uses a Groq-hosted LLM to:
 - Analyze stock fundamentals and technical indicators
 - Generate investment recommendations
 - Provide contextual insights based on news and sentiment
@@ -366,7 +391,7 @@ Key dependencies:
 - `yfinance` - Stock price data
 - `requests` - HTTP client
 - `beautifulsoup4` - Web scraping
-- `praw` - Reddit API
+- `groq` - LLM inference client
 - `vaderSentiment` - Sentiment analysis
 
 ## 📱 Frontend Packages
@@ -441,8 +466,8 @@ For issues and questions, please create an issue in the repository.
 
 ## 🙏 Acknowledgments
 
-- Claude AI for intelligent analysis
+- Groq for fast, free-tier LLM inference
 - yfinance for stock data
 - Finnhub for financial fundamentals
 - VADER for sentiment analysis
-- Reddit/PRAW for community insights
+- Reddit for community insights

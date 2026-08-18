@@ -73,3 +73,41 @@ def run_pipeline(tickers: list[str] | None = None) -> list[dict]:
         return results
     finally:
         db.close()
+
+
+def analyze_ticker(ticker: str) -> dict:
+    """Score a single ticker on demand and persist the result.
+
+    Unlike `run_pipeline`, this will register the ticker in the `stocks`
+    table if it isn't already tracked, so ad-hoc symbols searched from the
+    UI (not just the seeded universe) can be analyzed.
+    """
+    db = SessionLocal()
+    try:
+        stock = db.query(Stock).filter(Stock.ticker == ticker).first()
+        if stock is None:
+            stock = Stock(ticker=ticker, name=ticker, exchange="NSE" if ticker.endswith((".NS", ".BO")) else "NASDAQ")
+            db.add(stock)
+            db.commit()
+            db.refresh(stock)
+
+        context = build_signal_context(ticker)
+        if context.get("error"):
+            return {"ticker": ticker, "error": context["error"]}
+
+        scored = score_stock(ticker, context)
+        saved = _save_score(db, stock, context, scored)
+        stock_dict = {
+            "ticker": stock.ticker,
+            "name": stock.name,
+            "exchange": stock.exchange,
+            "sector": stock.sector,
+        }
+        return {
+            "stock": stock_dict,
+            "context": context,
+            "score": scored,
+            "score_id": saved.id,
+        }
+    finally:
+        db.close()
