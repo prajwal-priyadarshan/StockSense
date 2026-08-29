@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -6,6 +8,12 @@ from database import Base, SessionLocal, engine
 from routers.api import api_router
 from pipeline.scheduler import start_scheduler
 from pipeline.seed import seed_stocks
+
+# Vercel (and most other serverless platforms) run each request in a short-lived,
+# possibly-fresh process. An in-process APScheduler background thread never
+# reliably fires there, so skip it and drive scoring via the /api/v1/pipeline/run
+# endpoint + Vercel Cron (see vercel.json) instead.
+IS_SERVERLESS = bool(os.environ.get("VERCEL"))
 
 app = FastAPI(title="AI Stock Nowcasting System", version="0.1.0")
 
@@ -29,7 +37,8 @@ def on_startup() -> None:
     finally:
         db.close()
 
-    start_scheduler()
+    if not IS_SERVERLESS:
+        start_scheduler()
 
 
 app.include_router(api_router, prefix=f"{settings.API_V1_STR}")

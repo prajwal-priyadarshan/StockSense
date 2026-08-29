@@ -79,11 +79,11 @@ git push origin main
 
 5. **Output Directory**: `dist`
 
-6. **Environment Variables**: Add these
+6. **Environment Variables**: Add this
    ```
-   VITE_API_URL=https://your-backend.onrender.com/api/v1
+   VITE_API_BASE_URL=https://your-backend.onrender.com
    ```
-   (Replace with your Render backend URL once deployed)
+   (Replace with your backend's base URL, no `/api/v1` suffix — the frontend appends that itself. Must be named exactly `VITE_API_BASE_URL` to match `frontend/src/services/api.js` and `frontend/vercel.json`.)
 
 7. Click **Deploy**
 
@@ -145,33 +145,9 @@ __pycache__
 *.db
 ```
 
-#### 3.1.3 Update `requirements.txt`
+#### 3.1.3 `requirements.txt`
 
-Ensure your `backend/requirements.txt` is complete:
-
-```
-fastapi==0.104.1
-uvicorn[standard]==0.24.0
-pydantic==2.5.0
-pydantic-settings==2.1.0
-python-dotenv==1.0.0
-SQLAlchemy==2.0.23
-psycopg2-binary==2.9.9
-alembic==1.12.1
-apscheduler==3.10.4
-
-langchain==0.1.0
-pandas==2.1.3
-numpy==1.26.2
-requests==2.31.0
-feedparser==6.0.10
-trafilatura==1.6.3
-yfinance==0.2.32
-beautifulsoup4==4.12.2
-praw==7.7.0
-vaderSentiment==3.3.2
-groq==0.4.1
-```
+`backend/requirements.txt` already lists everything the app needs (fastapi, uvicorn, SQLAlchemy, apscheduler, groq, yfinance, etc.) — nothing to add here.
 
 #### 3.1.4 Push to GitHub
 
@@ -212,6 +188,60 @@ git push origin main
 - Render will show build logs in real-time
 - Wait for "Your service is live" message
 - Your backend URL will be `https://stocksense-ai-api.onrender.com`
+
+---
+
+## ⚡ Step 3 (alternative): Deploy Backend on Vercel instead of Render
+
+Vercel can also run the FastAPI backend as Python serverless functions. This
+works, but has real trade-offs vs. Render — read the caveats before choosing it.
+
+### Caveats specific to serverless
+
+- **No background scheduler.** A serverless function is a fresh, short-lived
+  process per request — the in-process nightly job (`pipeline/scheduler.py`)
+  is automatically disabled when `VERCEL=1` is set (Vercel sets this for you).
+  Instead, `vercel.json` at the repo root defines a **Vercel Cron** that hits
+  `GET /api/v1/pipeline/run` once a day. Cron Jobs require a **Pro** plan.
+- **No local SQLite persistence.** The deployment bundle's filesystem is
+  read-only, and `/tmp` doesn't persist across invocations. **You must set
+  `DATABASE_URL` to a real Postgres instance (e.g. the Supabase one from Step
+  1)** — otherwise the app falls back to a `/tmp` SQLite file that resets on
+  every cold start (it won't crash, but nothing you write will stick).
+- **Cold starts** add latency to the first request after idle, and each LLM +
+  yfinance call in `/stocks/analyze/{symbol}` can take several seconds —
+  `vercel.json` raises `maxDuration` to 60s for this function, which also
+  requires a paid plan (Hobby caps at 10s).
+
+### 3.3-alt.1 Create the Vercel project
+
+1. Go to https://vercel.com/new and import the `StockSense-AI` repo as a
+   **new, separate project** from the frontend one (don't reuse the frontend
+   project — one Vercel project = one deployment target here).
+2. **Root Directory**: leave it at the repo root (this project relies on the
+   root-level `pyproject.toml`, `requirements.txt`, and `vercel.json` to find
+   `backend/main.py`). If you'd rather not have those root-level files, set
+   **Root Directory** to `backend` instead and delete them — either works,
+   pick one.
+3. **Framework Preset**: Other (Vercel auto-detects the FastAPI `app` via
+   `pyproject.toml`'s `[tool.vercel] entrypoint`).
+4. **Environment Variables**:
+   ```
+   DATABASE_URL=postgresql://postgres:PASSWORD@db.PROJECT_ID.supabase.co:5432/postgres
+   GROQ_API_KEY=your_groq_api_key
+   FINNHUB_API_KEY=your_finnhub_api_key
+   BACKEND_CORS_ORIGINS=["https://your-frontend-url.vercel.app"]
+   CRON_SECRET=<generate a random string>
+   ```
+   `CRON_SECRET` is optional but recommended — Vercel automatically signs its
+   own cron requests with it, so `GET /api/v1/pipeline/run` rejects anyone
+   else who tries to call it and burn your API quota.
+5. Click **Deploy**. Your backend URL will be
+   `https://<project-name>.vercel.app`.
+
+If you previously saw `Error: No FastAPI entrypoint found in default
+locations` — that's exactly what the root `pyproject.toml` fixes; make sure
+it's committed and deployed.
 
 ---
 

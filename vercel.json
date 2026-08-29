@@ -1,0 +1,13 @@
+{
+  "functions": {
+    "backend/main.py": {
+      "maxDuration": 60
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/v1/pipeline/run",
+      "schedule": "30 15 * * *"
+    }
+  ]
+}
