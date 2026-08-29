@@ -10,6 +10,10 @@ COPY . .
 # Baked into the static bundle at build time (Vite inlines import.meta.env.* at build time).
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ARG VITE_SUPABASE_URL=""
+ENV VITE_SUPABASE_URL=${VITE_SUPABASE_URL}
+ARG VITE_SUPABASE_ANON_KEY=""
+ENV VITE_SUPABASE_ANON_KEY=${VITE_SUPABASE_ANON_KEY}
 
 RUN npm run build
 

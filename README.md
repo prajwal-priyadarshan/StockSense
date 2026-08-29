@@ -27,6 +27,7 @@ StockSense-AI is a full-stack application that leverages artificial intelligence
 - **Scheduling Pipeline**: Automated data collection and analysis using APScheduler
 - **Reddit Integration**: Community sentiment collection from Reddit
 - **RESTful API**: Comprehensive API endpoints for stock data, recommendations, and analysis
+- **Auth-Gated Analysis**: Supabase Auth protects the expensive endpoints (live LLM analysis, bulk pipeline runs) while cached reads stay public — optional, disabled by default
 
 ### Frontend Features
 - **Dashboard**: Overview of top stock picks and performance metrics
@@ -35,6 +36,7 @@ StockSense-AI is a full-stack application that leverages artificial intelligence
 - **Stock Filtering**: Search and filter stocks by various criteria
 - **Responsive Design**: Mobile-friendly interface using Tailwind CSS
 - **Interactive Charts**: Real-time price visualization with Recharts
+- **Sign-in**: Email/password and Google sign-in via Supabase Auth, required only to run a fresh live analysis
 
 ## 📋 Tech Stack
 
@@ -50,6 +52,7 @@ StockSense-AI is a full-stack application that leverages artificial intelligence
 - **Reddit Integration**: Public Reddit search endpoint (no API credentials required)
 - **News Feeds**: feedparser
 - **Server**: Uvicorn
+- **Auth**: Supabase Auth (JWT verified via PyJWT, optional)
 
 ### Frontend
 - **Framework**: React 18
@@ -61,6 +64,7 @@ StockSense-AI is a full-stack application that leverages artificial intelligence
 - **Animations**: Framer Motion
 - **Icons**: Lucide React
 - **UI Components**: Custom components with Tailwind
+- **Auth**: Supabase JS client (email/password + Google OAuth)
 
 ## 📁 Project Structure
 
@@ -181,6 +185,9 @@ StockSense-AI/
 
    # Reddit (optional)
    REDDIT_DEFAULT_SUBREDDITS=stocks,investing,wallstreetbets
+
+   # Supabase Auth (optional - see "Auth" below; omit to run with every endpoint open)
+   SUPABASE_URL=https://your-project-id.supabase.co
    ```
    
    **⚠️ Important**: Never commit `.env` file. It's in `.gitignore` by default.
@@ -196,6 +203,19 @@ StockSense-AI/
    ```bash
    npm install
    ```
+
+3. **(Optional) Create `.env`** to enable sign-in — copy `frontend/.env.example`
+   and fill in `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` from the same
+   Supabase project's **Settings → API** page. Without it, the app runs fully
+   public with no sign-in button, same as before.
+
+### Auth (optional)
+
+Supabase Auth gates only the expensive endpoints — running a live AI analysis
+and the bulk pipeline run. Everything else (dashboard, top picks, a stock's
+last stored analysis) stays public whether or not auth is configured. See
+[DEPLOYMENT.md § 1.4](./DEPLOYMENT.md#14-enable-supabase-auth) for the
+Supabase-side setup (enabling email + Google providers).
 
 ## 🏃 Running the Application
 

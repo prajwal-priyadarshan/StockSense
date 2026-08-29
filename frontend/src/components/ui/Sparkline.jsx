@@ -17,7 +17,7 @@ function buildPath(values, width, height) {
     .join(' ');
 }
 
-export function Sparkline({ values = [], className = '', stroke = '#8b5cf6' }) {
+export function Sparkline({ values = [], className = '', stroke = '#6b7c98' }) {
   const path = useMemo(() => buildPath(values, 120, 42), [values]);
 
   return (

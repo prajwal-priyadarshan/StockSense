@@ -16,3 +16,6 @@ trafilatura
 yfinance
 beautifulsoup4
 vaderSentiment
+
+# Supabase Auth - JWT verification (crypto extra pulls in ES256/RS256 support)
+PyJWT[crypto]

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AlertTriangle, RefreshCcw, Sparkles, TrendingUp } from 'lucide-react';
-import { analyzeStock, getPrices } from '../services/api';
+import { analyzeStock, getLatestAnalysis, getPrices } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { StockPriceChart } from '../components/charts/StockPriceChart';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -27,7 +28,7 @@ function DetailSkeleton() {
 
 function ScoreChip({ label, value }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-black/10 px-4 py-3 text-center">
+    <div className="rounded-2xl border border-border/10 bg-black/10 px-4 py-3 text-center">
       <p className="text-xs uppercase tracking-[0.24em] text-muted">{label}</p>
       <p className="mt-2 text-lg font-semibold">{Number(value || 0).toFixed(2)}</p>
     </div>
@@ -36,7 +37,7 @@ function ScoreChip({ label, value }) {
 
 function FactRow({ label, value }) {
   return (
-    <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+    <div className="flex items-center justify-between rounded-2xl border border-border/10 bg-overlay/5 px-4 py-3">
       <span className="text-sm text-muted">{label}</span>
       <span className="text-sm font-medium text-text">{value ?? '—'}</span>
     </div>
@@ -45,28 +46,59 @@ function FactRow({ label, value }) {
 
 export default function StockDetailPage() {
   const { symbol } = useParams();
+  const { isAuthConfigured, user, openLogin } = useAuth();
   const [analysis, setAnalysis] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [prices, setPrices] = useState(null);
   const [pricesLoading, setPricesLoading] = useState(false);
   const [pricesError, setPricesError] = useState(null);
   const pollIntervalRef = useRef(null);
 
+  // Public, cache-only read - no LLM call, so this is safe to run for anyone
+  // (including on first page load, before we know if they're signed in).
   const loadAnalysis = useCallback(async () => {
     setLoading(true);
     setError(null);
-  
+
     try {
-      const response = await analyzeStock(symbol);
+      const response = await getLatestAnalysis(symbol);
       setAnalysis(response.data || response);
     } catch (requestError) {
       setAnalysis(buildDemoAnalysis(symbol));
-      setError(requestError?.message || 'Could not load live analysis. Showing demo data instead.');
+      if (requestError?.response?.status !== 404) {
+        setError(requestError?.message || 'Could not load stored analysis. Showing demo data instead.');
+      }
     } finally {
       setLoading(false);
     }
   }, [symbol]);
+
+  // Gated: forces a fresh LLM + market-data pass (see backend/routers/stocks.py),
+  // so it requires a signed-in user.
+  const refreshLiveAnalysis = useCallback(async () => {
+    if (isAuthConfigured && !user) {
+      openLogin('Sign in to run a fresh live analysis for this stock.');
+      return;
+    }
+
+    setRefreshing(true);
+    setError(null);
+
+    try {
+      const response = await analyzeStock(symbol);
+      setAnalysis(response.data || response);
+    } catch (requestError) {
+      if (requestError?.response?.status === 401) {
+        openLogin('Your session expired — sign in again to continue.');
+      } else {
+        setError(requestError?.message || 'Could not run a live analysis right now.');
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, [symbol, isAuthConfigured, user, openLogin]);
 
   const loadPrices = useCallback(async () => {
     setPricesLoading(true);
@@ -107,7 +139,7 @@ export default function StockDetailPage() {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-5 sm:p-6 lg:p-7">
+      <section className="rounded-3xl border border-border/10 bg-overlay/[0.04] p-5 sm:p-6 lg:p-7">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-4">
             <Badge variant="brand" className="w-fit">
@@ -116,16 +148,16 @@ export default function StockDetailPage() {
             </Badge>
             <div>
               <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-[2.35rem]">{stock.name || symbol}</h2>
-              <p className="mt-2 text-sm text-white/72 sm:text-base">
+              <p className="mt-2 text-sm text-text/72 sm:text-base">
                 {stock.symbol || symbol} · {stock.exchange || 'NSE'} · {stock.sector || 'Sector unavailable'}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <Button variant="secondary" onClick={loadAnalysis}>
-              <RefreshCcw className="h-4 w-4" />
-              Refresh analysis
+            <Button variant="secondary" onClick={refreshLiveAnalysis} disabled={refreshing}>
+              <RefreshCcw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+              {refreshing ? 'Running live analysis...' : 'Run live analysis'}
             </Button>
             <Button variant="primary" onClick={() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })}>
               <TrendingUp className="h-4 w-4" />
@@ -140,12 +172,12 @@ export default function StockDetailPage() {
       ) : analysis ? (
         <div className="space-y-6">
           {error ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-4 text-rose-100">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-4 text-rose-700 dark:text-rose-100">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 <p className="text-sm leading-6">{error}</p>
               </div>
-              <Button variant="secondary" size="sm" onClick={loadAnalysis}>
+              <Button variant="secondary" size="sm" onClick={refreshLiveAnalysis} disabled={refreshing}>
                 Try again
               </Button>
             </div>
@@ -175,7 +207,7 @@ export default function StockDetailPage() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
-            <Card className="bg-white/[0.03]">
+            <Card className="bg-overlay/[0.03]">
               <CardHeader>
                 <div>
                   <p className="text-xs uppercase tracking-[0.24em] text-muted">Signal breakdown</p>
@@ -191,13 +223,13 @@ export default function StockDetailPage() {
                   <ScoreChip label="1W" value={score.score_1w} />
                   <ScoreChip label="1M" value={score.score_1m} />
                 </div>
-                <div className="rounded-3xl border border-white/10 bg-black/10 p-4">
-                  <Sparkline values={sparkValues} className="h-16 w-full" stroke="#8b5cf6" />
+                <div className="rounded-3xl border border-border/10 bg-black/10 p-4">
+                  <Sparkline values={sparkValues} className="h-16 w-full" stroke="#6b7c98" />
                 </div>
               </CardBody>
             </Card>
 
-            <Card className="bg-white/[0.03]">
+            <Card className="bg-overlay/[0.03]">
               <CardHeader>
                 <div>
                   <p className="text-xs uppercase tracking-[0.24em] text-muted">Stock facts</p>
@@ -209,7 +241,7 @@ export default function StockDetailPage() {
                   ['Symbol', stock.symbol || symbol],
                   ['Exchange', stock.exchange || 'NSE'],
                   ['Sector', stock.sector || 'Technology'],
-                  ['Source', analysis?.stock_data?.demo ? 'Demo fallback' : 'Live backend'],
+                  ['Source', analysis?.stock_data?.demo ? 'Demo fallback' : analysis?.cached ? 'Stored analysis' : 'Live analysis'],
                   ['Price source', stock.price || stock.current_price ? 'Latest quote available' : 'Not provided'],
                 ].map(([label, value]) => (
                   <FactRow key={label} label={label} value={value} />
@@ -220,7 +252,7 @@ export default function StockDetailPage() {
 
           <StockPriceChart data={prices} loading={pricesLoading} error={pricesError} />
 
-          <Card className="bg-white/[0.03]">
+          <Card className="bg-overlay/[0.03]">
             <CardHeader>
               <div>
                 <p className="text-xs uppercase tracking-[0.24em] text-muted">Rationale</p>

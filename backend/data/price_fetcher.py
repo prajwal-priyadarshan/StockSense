@@ -15,7 +15,11 @@ def fetch_price_history(ticker: str, period: str = "3mo", interval: str = "1d") 
         if history is None or history.empty:
             return None
         history = history.reset_index()
-        return history[["Date", "Open", "High", "Low", "Close", "Volume"]]
+        history = history[["Date", "Open", "High", "Low", "Close", "Volume"]]
+        # Drop the NaN-filled row yfinance returns for an unsettled session -
+        # it propagates NaN into current_price/RSI and then fails JSON encoding.
+        history = history.dropna(subset=["Open", "High", "Low", "Close"])
+        return history if not history.empty else None
     except Exception as exc:
         logger.exception("Failed to fetch price history for %s: %s", ticker, exc)
         return None
@@ -34,8 +38,13 @@ def fetch_price_range(ticker: str, days: int = 7) -> list[dict] | None:
         if history is None or history.empty:
             return None
         history = history.reset_index()
+        # yfinance emits a NaN-filled row for a session that has not settled
+        # yet (and for stale holiday rows). json.dumps rejects NaN, so an
+        # unfiltered row turned this endpoint into a 500.
+        history = history.dropna(subset=["Open", "High", "Low", "Close"])
         rows: list[dict] = []
         for _, row in history.iterrows():
+            volume = row["Volume"]
             rows.append(
                 {
                     "date": row["Date"].isoformat(),
@@ -43,10 +52,10 @@ def fetch_price_range(ticker: str, days: int = 7) -> list[dict] | None:
                     "high": round(float(row["High"]), 2),
                     "low": round(float(row["Low"]), 2),
                     "close": round(float(row["Close"]), 2),
-                    "volume": int(row["Volume"]),
+                    "volume": int(volume) if pd.notna(volume) else 0,
                 }
             )
-        return rows
+        return rows or None
     except Exception as exc:
         logger.exception("Failed to fetch price range for %s: %s", ticker, exc)
         return None

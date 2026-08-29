@@ -2,31 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Theme palette — E9E6E7 (paper) / 5E5653 (ink) / 7B7F8A (slate) / AB978C (clay) / 6B7C98 (denim).
+ * Dark and light mode both derive from the same five colors: dark mode is a
+ * deepened version of `ink` with `paper` as foreground text; light mode is
+ * `paper` exactly with `ink` as foreground text. See tailwind.config.js for
+ * the brand (denim) and clay accent scales built from the same swatches.
+ */
 :root {
-  --color-bg: 6 8 22;
-  --color-surface: 12 17 32;
-  --color-panel: 17 23 42;
-  --color-border: 255 255 255;
-  --color-text: 245 247 251;
-  --color-muted: 154 164 178;
-
-  --color-light-bg: 248 249 251;
-  --color-light-surface: 255 255 255;
-  --color-light-panel: 243 244 247;
-  --color-light-border: 0 0 0;
-  --color-light-text: 15 20 25;
-  --color-light-muted: 107 114 128;
+  --color-bg: 19 17 17;
+  --color-surface: 31 28 27;
+  --color-panel: 41 37 36;
+  --color-border: 233 230 231;
+  --color-text: 233 230 231;
+  --color-muted: 166 169 176;
+  --color-brand-fg: 176 186 201;
+  --color-brand-fg-strong: 231 234 239;
 
   color-scheme: dark;
 }
 
 html.light {
-  --color-bg: 248 249 251;
+  --color-bg: 233 230 231;
   --color-surface: 255 255 255;
-  --color-panel: 243 244 247;
-  --color-border: 0 0 0;
-  --color-text: 15 20 25;
-  --color-muted: 107 114 128;
+  --color-panel: 255 255 255;
+  --color-border: 94 86 83;
+  --color-text: 94 86 83;
+  --color-muted: 123 127 138;
+  --color-brand-fg: 67 77 96;
+  --color-brand-fg-strong: 35 41 50;
 
   color-scheme: light;
 }
@@ -38,17 +42,17 @@ html {
 body {
   @apply bg-bg text-text antialiased text-[15px] leading-6;
   background-image:
-    radial-gradient(circle at top left, rgba(99, 102, 241, 0.18), transparent 22%),
-    radial-gradient(circle at top right, rgba(45, 212, 191, 0.12), transparent 18%),
-    linear-gradient(180deg, #090d19 0%, #060816 100%);
+    radial-gradient(circle at top left, rgba(107, 124, 152, 0.16), transparent 22%),
+    radial-gradient(circle at top right, rgba(171, 151, 140, 0.12), transparent 18%),
+    linear-gradient(180deg, #161413 0%, #0d0b0b 100%);
   transition: background-color 0.3s ease, color 0.3s ease, border-color 0.2s ease;
 }
 
 html.light body {
   background-image:
-    radial-gradient(circle at top left, rgba(99, 102, 241, 0.08), transparent 22%),
-    radial-gradient(circle at top right, rgba(45, 212, 191, 0.06), transparent 18%),
-    linear-gradient(180deg, #fafbfc 0%, #f8f9fb 100%);
+    radial-gradient(circle at top left, rgba(107, 124, 152, 0.08), transparent 22%),
+    radial-gradient(circle at top right, rgba(171, 151, 140, 0.06), transparent 18%),
+    linear-gradient(180deg, #fbfaf9 0%, #f2f0ef 100%);
 }
 
 #root {
@@ -66,16 +70,16 @@ a,
 }
 
 ::selection {
-  background: rgba(99, 102, 241, 0.35);
+  background: rgba(107, 124, 152, 0.4);
   color: #fff;
 }
 
 .glass-panel {
-  @apply border border-white/10 bg-white/5 shadow-soft backdrop-blur-xl;
+  @apply border border-border/10 bg-overlay/5 shadow-soft backdrop-blur-xl;
 }
 
 .glass-panel-strong {
-  @apply border border-white/10 bg-white/10 shadow-glow backdrop-blur-2xl;
+  @apply border border-border/10 bg-overlay/10 shadow-glow backdrop-blur-2xl;
 }
 
 .text-balance {

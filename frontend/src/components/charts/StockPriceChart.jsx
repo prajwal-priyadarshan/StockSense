@@ -26,7 +26,7 @@ export function StockPriceChart({ data, loading = false, error = null }) {
     return (
       <div className="glass-panel rounded-3xl p-6 h-80 flex items-center justify-center">
         <div className="text-center">
-          <p className="text-danger text-sm">{error}</p>
+          <p className="text-rose-700 dark:text-rose-300 text-sm">{error}</p>
         </div>
       </div>
     );
@@ -65,37 +65,40 @@ export function StockPriceChart({ data, loading = false, error = null }) {
         <LineChart data={chartData} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
           <defs>
             <linearGradient id="colorClose" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
-              <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+              <stop offset="5%" stopColor="#6b7c98" stopOpacity={0.3} />
+              <stop offset="95%" stopColor="#6b7c98" stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+          {/* rgb(var(--x) / a) is plain CSS, so these literal strings still
+              resolve against the live theme variables and flip with light/dark
+              — no re-render needed. */}
+          <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--color-border) / 0.08)" />
           <XAxis
             dataKey="date"
-            stroke="rgba(255,255,255,0.3)"
+            stroke="rgb(var(--color-muted) / 0.7)"
             style={{ fontSize: '12px' }}
           />
           <YAxis
             domain={[minPrice, maxPrice]}
-            stroke="rgba(255,255,255,0.3)"
+            stroke="rgb(var(--color-muted) / 0.7)"
             style={{ fontSize: '12px' }}
             width={60}
           />
           <Tooltip
             contentStyle={{
-              backgroundColor: 'rgba(6, 8, 22, 0.95)',
-              border: '1px solid rgba(255,255,255,0.1)',
+              backgroundColor: 'rgb(var(--color-panel) / 0.97)',
+              border: '1px solid rgb(var(--color-border) / 0.14)',
               borderRadius: '0.75rem',
-              boxShadow: '0 20px 60px rgba(0,0,0,0.5)',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.35)',
             }}
-            labelStyle={{ color: '#f5f7fb' }}
+            labelStyle={{ color: 'rgb(var(--color-text))' }}
             formatter={(value) => [`₹${value.toFixed(2)}`, 'Price']}
-            cursor={{ stroke: 'rgba(99,102,241,0.3)' }}
+            cursor={{ stroke: 'rgba(107,124,152,0.35)' }}
           />
           <Line
             type="monotone"
             dataKey="close"
-            stroke="#6366f1"
+            stroke="#6b7c98"
             dot={false}
             strokeWidth={2}
             name="Close Price"
@@ -105,22 +108,22 @@ export function StockPriceChart({ data, loading = false, error = null }) {
       </ResponsiveContainer>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
-        <div className="p-3 bg-white/5 rounded-lg border border-white/10">
+        <div className="p-3 bg-overlay/5 rounded-lg border border-border/10">
           <p className="text-muted text-xs mb-1">Min Price</p>
           <p className="text-text font-semibold">₹{minPrice.toFixed(2)}</p>
         </div>
-        <div className="p-3 bg-white/5 rounded-lg border border-white/10">
+        <div className="p-3 bg-overlay/5 rounded-lg border border-border/10">
           <p className="text-muted text-xs mb-1">Max Price</p>
           <p className="text-text font-semibold">₹{maxPrice.toFixed(2)}</p>
         </div>
-        <div className="p-3 bg-white/5 rounded-lg border border-white/10">
+        <div className="p-3 bg-overlay/5 rounded-lg border border-border/10">
           <p className="text-muted text-xs mb-1">Change</p>
           {data[0].close ? (
             <p
               className={
                 data[data.length - 1].close >= data[0].close
-                  ? 'text-success font-semibold'
-                  : 'text-danger font-semibold'
+                  ? 'text-emerald-700 dark:text-emerald-300 font-semibold'
+                  : 'text-rose-700 dark:text-rose-300 font-semibold'
               }
             >
               {((data[data.length - 1].close - data[0].close) / data[0].close * 100).toFixed(2)}%

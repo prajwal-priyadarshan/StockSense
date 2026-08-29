@@ -20,7 +20,7 @@ const workflow = [
 export default function Home() {
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-5 sm:p-6 lg:p-8">
+      <section className="rounded-3xl border border-border/10 bg-overlay/[0.04] p-5 sm:p-6 lg:p-8">
         <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="space-y-5">
             <Badge variant="brand" className="w-fit">
@@ -31,7 +31,7 @@ export default function Home() {
               <h2 className="max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
                 An investor-demo ready platform for stock nowcasting and decision support.
               </h2>
-              <p className="max-w-2xl text-sm leading-6 text-white/72 sm:text-base">
+              <p className="max-w-2xl text-sm leading-6 text-text/72 sm:text-base">
                 StockSense AI combines pricing, sentiment, and signal scoring into a polished experience for Indian markets. The interface is designed to feel like a modern SaaS product: clear, confident, and easy to present.
               </p>
             </div>
@@ -45,7 +45,7 @@ export default function Home() {
               </Link>
               <Link
                 to="/dashboard"
-                className="inline-flex h-12 items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-5 text-sm font-medium text-text transition-all duration-200 hover:bg-white/10"
+                className="inline-flex h-12 items-center gap-2 rounded-2xl border border-border/10 bg-overlay/5 px-5 text-sm font-medium text-text transition-all duration-200 hover:bg-overlay/10"
               >
                 View dashboard
               </Link>
@@ -53,7 +53,7 @@ export default function Home() {
           </motion.div>
 
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.05 }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-            <Card className="bg-white/[0.03]">
+            <Card className="bg-overlay/[0.03]">
               <CardHeader>
                 <div>
                   <p className="text-xs uppercase tracking-[0.24em] text-muted">Why it matters</p>
@@ -67,7 +67,7 @@ export default function Home() {
                     { label: 'Sentiment', value: 'News and Reddit cues' },
                     { label: 'AI score', value: 'Actionable 1d / 1w / 1m view' },
                   ].map((item) => (
-                    <div key={item.label} className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                    <div key={item.label} className="rounded-2xl border border-border/10 bg-overlay/5 p-4">
                       <p className="text-xs uppercase tracking-[0.24em] text-muted">{item.label}</p>
                       <p className="mt-2 text-sm leading-6 text-text/90">{item.value}</p>
                     </div>
@@ -84,9 +84,9 @@ export default function Home() {
           const Icon = item.icon;
           return (
             <motion.div key={item.title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, delay: index * 0.08 }}>
-              <Card className="h-full bg-white/[0.03]">
+              <Card className="h-full bg-overlay/[0.03]">
                 <CardHeader>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-brand-200">
+                  <div className="rounded-2xl border border-border/10 bg-overlay/5 p-3 text-brand-fg">
                     <Icon className="h-5 w-5" />
                   </div>
                 </CardHeader>
@@ -101,7 +101,7 @@ export default function Home() {
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
-        <Card className="bg-white/[0.03]">
+        <Card className="bg-overlay/[0.03]">
           <CardHeader>
             <div>
               <Badge variant="brand" className="mb-3">
@@ -114,8 +114,8 @@ export default function Home() {
           </CardHeader>
           <CardBody className="space-y-3">
             {workflow.map((step, index) => (
-              <div key={step} className="flex gap-4 rounded-2xl border border-white/10 bg-white/5 p-4">
-                <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-brand-500/15 text-sm font-semibold text-brand-200">
+              <div key={step} className="flex gap-4 rounded-2xl border border-border/10 bg-overlay/5 p-4">
+                <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-brand-500/15 text-sm font-semibold text-brand-fg">
                   {index + 1}
                 </div>
                 <p className="text-sm leading-6 text-text/90">{step}</p>
@@ -124,7 +124,7 @@ export default function Home() {
           </CardBody>
         </Card>
 
-        <Card className="bg-white/[0.03]">
+        <Card className="bg-overlay/[0.03]">
           <CardHeader>
             <div>
               <Badge variant="success" className="mb-3">
@@ -141,7 +141,7 @@ export default function Home() {
               'Clear mobile and desktop presentation',
               'Immediate understanding of the AI output',
             ].map((value) => (
-              <div key={value} className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm leading-6 text-text/90">
+              <div key={value} className="rounded-2xl border border-border/10 bg-overlay/5 p-4 text-sm leading-6 text-text/90">
                 {value}
               </div>
             ))}

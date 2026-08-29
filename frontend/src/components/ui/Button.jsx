@@ -3,11 +3,11 @@ import { cn } from '../../lib/utils';
 
 const variants = {
   primary:
-    'bg-brand-500 text-white shadow-glow hover:bg-brand-400 hover:shadow-[0_0_0_1px_rgba(165,180,252,0.35),0_18px_42px_rgba(79,70,229,0.35)] focus-visible:ring-brand-400 active:scale-[0.98]',
+    'bg-brand-500 text-white shadow-glow hover:bg-brand-400 hover:shadow-[0_0_0_1px_rgba(107,124,152,0.35),0_18px_42px_rgba(107,124,152,0.35)] focus-visible:ring-brand-400 active:scale-[0.98]',
   secondary:
-    'border border-white/10 bg-white/5 text-text hover:border-brand-300/40 hover:bg-white/15 hover:text-text focus-visible:ring-brand-300/40 active:scale-[0.98]',
+    'border border-border/10 bg-overlay/5 text-text hover:border-brand-300/40 hover:bg-overlay/15 hover:text-text focus-visible:ring-brand-300/40 active:scale-[0.98]',
   ghost:
-    'bg-transparent text-text hover:bg-white/10 hover:text-brand-200 focus-visible:ring-brand-300/30 active:scale-[0.98]',
+    'bg-transparent text-text hover:bg-overlay/10 hover:text-brand-fg focus-visible:ring-brand-300/30 active:scale-[0.98]',
 };
 
 const sizes = {

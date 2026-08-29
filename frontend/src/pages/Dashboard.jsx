@@ -28,14 +28,14 @@ function demoTopPicksFromStocks(stocks) {
 function DashboardStat({ title, value, description, icon: Icon, tone = 'brand' }) {
   return (
     <Card className="relative overflow-hidden">
-      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-border/30 to-transparent" />
       <CardBody className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-xs uppercase tracking-[0.24em] text-muted">{title}</p>
             <p className="mt-2 text-3xl font-semibold tracking-tight">{value}</p>
           </div>
-          <div className={`rounded-2xl border border-white/10 p-3 ${tone === 'green' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-brand-500/10 text-brand-200'}`}>
+          <div className={`rounded-2xl border border-border/10 p-3 ${tone === 'green' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-brand-500/10 text-brand-fg'}`}>
             <Icon className="h-5 w-5" />
           </div>
         </div>
@@ -109,7 +109,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-5 sm:p-6 lg:p-7">
+      <section className="rounded-3xl border border-border/10 bg-overlay/[0.04] p-5 sm:p-6 lg:p-7">
         <div className="grid gap-8 lg:grid-cols-[1.35fr_0.9fr] lg:items-end">
           <div className="space-y-5">
             <Badge variant="brand" className="w-fit">
@@ -120,7 +120,7 @@ export default function Dashboard() {
               <h2 className="max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-[2.35rem]">
                 A premium dashboard for Indian stock intelligence, built for fast decisions.
               </h2>
-              <p className="max-w-2xl text-sm leading-6 text-white/70 sm:text-base">
+              <p className="max-w-2xl text-sm leading-6 text-text/70 sm:text-base">
                 Search the universe, review live scoring, and jump directly into a stock analysis with a polished workflow designed for demos and real usage.
               </p>
             </div>
@@ -177,7 +177,7 @@ export default function Dashboard() {
         />
       </div>
 
-      <Card className="bg-white/[0.03]">
+      <Card className="bg-overlay/[0.03]">
         <CardHeader className="flex-col gap-4 lg:flex-row lg:items-end">
           <div>
             <Badge variant="brand" className="mb-3">
@@ -198,10 +198,10 @@ export default function Dashboard() {
             <select
               value={sortBy}
               onChange={(event) => setSortBy(event.target.value)}
-              className="h-12 rounded-2xl border border-white/10 bg-white/5 px-4 text-sm text-text outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20"
+              className="h-12 rounded-2xl border border-border/10 bg-overlay/5 px-4 text-sm text-text outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20"
             >
               {sortOptions.map((option) => (
-                <option key={option.value} value={option.value} className="bg-slate-950 text-white">
+                <option key={option.value} value={option.value} className="bg-panel text-text">
                   Sort by {option.label}
                 </option>
               ))}
@@ -214,7 +214,7 @@ export default function Dashboard() {
         ) : (
           <div className="space-y-4">
             {error ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-4 text-rose-100">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-4 text-rose-700 dark:text-rose-100">
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                   <p className="text-sm leading-6">{error}</p>
@@ -232,7 +232,7 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
+              <div className="rounded-3xl border border-border/10 bg-overlay/5 p-8 text-center">
                 <p className="text-lg font-semibold">No stocks match your search</p>
                 <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-muted">
                   Try a different ticker, sector, or exchange suffix. You can also clear the filter to return to the full universe.

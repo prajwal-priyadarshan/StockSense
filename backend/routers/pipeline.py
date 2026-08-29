@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import os
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 
+from auth import User, get_current_user
 from pipeline.runner import run_pipeline
 from schemas import RunPipelineRequest
 
@@ -11,7 +12,16 @@ router = APIRouter()
 
 
 @router.post("/run", summary="Run the scoring pipeline on demand")
-def trigger_pipeline(payload: RunPipelineRequest | None = None):
+def trigger_pipeline(
+    payload: RunPipelineRequest | None = None,
+    user: User = Depends(get_current_user),
+):
+    """Score the whole active universe on demand.
+
+    The costliest endpoint in the app - one LLM call per tracked ticker - so it
+    requires a signed-in Supabase user. The unattended nightly run comes in
+    through the GET variant below, authenticated by CRON_SECRET instead.
+    """
     tickers = payload.tickers if payload else None
     results = run_pipeline(tickers=tickers)
     return {"ran": len(results), "results": results}

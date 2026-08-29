@@ -58,7 +58,7 @@ export default function TopPicks({ stocks = [] }) {
             <Link
               key={`${symbol}-${index}`}
               to={`/stock/${symbol}`}
-              className="group rounded-3xl border border-white/10 bg-white/[0.04] p-4 transition-all duration-300 hover:-translate-y-1 hover:bg-white/[0.07] hover:shadow-glow"
+              className="group rounded-3xl border border-border/10 bg-overlay/[0.04] p-4 transition-all duration-300 hover:-translate-y-1 hover:bg-overlay/[0.07] hover:shadow-glow"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -71,16 +71,16 @@ export default function TopPicks({ stocks = [] }) {
               <div className="mt-4 flex items-end justify-between gap-4">
                 <div>
                   <p className="text-xs uppercase tracking-[0.24em] text-muted">Long-term score</p>
-                  <p className={cn('mt-2 text-2xl font-semibold', score >= 0 ? 'text-emerald-300' : 'text-rose-300')}>
+                  <p className={cn('mt-2 text-2xl font-semibold', score >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300')}>
                     {score >= 0 ? '+' : ''}
                     {score.toFixed(2)}
                   </p>
                 </div>
-                <ArrowRight className="h-5 w-5 text-brand-200 transition-transform duration-200 group-hover:translate-x-1" />
+                <ArrowRight className="h-5 w-5 text-brand-fg transition-transform duration-200 group-hover:translate-x-1" />
               </div>
 
-              <div className="mt-4 rounded-2xl border border-white/10 bg-black/10 p-3">
-                <Sparkline values={miniTrend} className="h-10 w-full" stroke="#8b5cf6" />
+              <div className="mt-4 rounded-2xl border border-border/10 bg-black/10 p-3">
+                <Sparkline values={miniTrend} className="h-10 w-full" stroke="#ab978c" />
               </div>
             </Link>
           );

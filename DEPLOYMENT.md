@@ -42,6 +42,33 @@ Before starting, ensure you have:
 
 The database tables will be auto-created when your backend starts (FastAPI handles this via SQLAlchemy).
 
+### 1.4 Enable Supabase Auth
+
+The app uses Supabase Auth to gate the expensive endpoints only — running a
+live AI analysis (`/stocks/analyze/{symbol}`) and the bulk pipeline run
+(`POST /pipeline/run`). Browsing the dashboard and viewing a stock's last
+stored analysis stay public.
+
+1. In the Supabase dashboard, go to **Authentication** → **Providers**.
+2. **Email** is on by default — leave it enabled for email/password sign-up.
+3. Enable **Google**:
+   - Follow Supabase's [Google guide](https://supabase.com/docs/guides/auth/social-login/auth-google)
+     to create an OAuth client in Google Cloud Console.
+   - Add the **Authorized redirect URI** Supabase shows on that page
+     (`https://PROJECT_ID.supabase.co/auth/v1/callback`) to the Google client.
+   - Paste the Google **Client ID** and **Client Secret** into Supabase and save.
+4. Under **Authentication** → **URL Configuration**, add your deployed
+   frontend URL (and `http://localhost:5173` for local dev) to **Redirect URLs**.
+5. Go to **Settings** → **API** and copy:
+   - **Project URL** → used as `SUPABASE_URL` (backend) and `VITE_SUPABASE_URL` (frontend)
+   - **anon public** key → used as `VITE_SUPABASE_ANON_KEY` (frontend only —
+     never put this or any Supabase key in the backend's env as a secret,
+     it's meant to be public)
+
+The backend never needs a Supabase secret key: it verifies tokens by fetching
+the project's public JWKS from `SUPABASE_URL`, the same way any OAuth resource
+server verifies a JWT.
+
 ---
 
 ## 🎨 Step 2: Deploy Frontend on Vercel
@@ -79,11 +106,13 @@ git push origin main
 
 5. **Output Directory**: `dist`
 
-6. **Environment Variables**: Add this
+6. **Environment Variables**: Add these
    ```
    VITE_API_BASE_URL=https://your-backend.onrender.com
+   VITE_SUPABASE_URL=https://your-project-id.supabase.co
+   VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
    ```
-   (Replace with your backend's base URL, no `/api/v1` suffix — the frontend appends that itself. Must be named exactly `VITE_API_BASE_URL` to match `frontend/src/services/api.js` and `frontend/vercel.json`.)
+   (Replace `VITE_API_BASE_URL` with your backend's base URL, no `/api/v1` suffix — the frontend appends that itself. Names must match exactly — `frontend/src/services/api.js` and `frontend/vercel.json` read `VITE_API_BASE_URL`; `frontend/src/lib/supabaseClient.js` reads the two Supabase vars. Omitting the Supabase pair is fine — sign-in simply stays disabled and the app runs as before.)
 
 7. Click **Deploy**
 
@@ -178,7 +207,13 @@ git push origin main
    GROQ_API_KEY=<your-key>
    BACKEND_CORS_ORIGINS=["https://your-frontend-url.vercel.app"]
    DATABASE_URL=postgresql://postgres:PASSWORD@db.PROJECT_ID.supabase.co:5432/postgres
+   SUPABASE_URL=https://your-project-id.supabase.co
+   AUTH_REQUIRED=true
    ```
+   `SUPABASE_URL` is the same Project URL from step 1.4 — the backend uses it
+   only to verify tokens (fetches the public JWKS), no secret key needed.
+   `AUTH_REQUIRED=true` makes the gated endpoints fail closed if this var is
+   ever missing, instead of silently running with auth off.
 
 7. **Plan**: Select **Free**
 8. Click **Create Web Service**
@@ -232,6 +267,8 @@ works, but has real trade-offs vs. Render — read the caveats before choosing i
    FINNHUB_API_KEY=your_finnhub_api_key
    BACKEND_CORS_ORIGINS=["https://your-frontend-url.vercel.app"]
    CRON_SECRET=<generate a random string>
+   SUPABASE_URL=https://your-project-id.supabase.co
+   AUTH_REQUIRED=true
    ```
    `CRON_SECRET` is optional but recommended — Vercel automatically signs its
    own cron requests with it, so `GET /api/v1/pipeline/run` rejects anyone
@@ -250,11 +287,13 @@ it's committed and deployed.
 ### 4.1 Update Vercel Environment Variable
 
 1. Go to your Vercel project → **Settings** → **Environment Variables**
-2. Update `VITE_API_URL`:
+2. Update `VITE_API_BASE_URL` (no `/api/v1` suffix — the frontend appends that itself):
    ```
-   https://stocksense-ai-api.onrender.com/api/v1
+   https://stocksense-ai-api.onrender.com
    ```
-3. Redeploy frontend:
+3. If you set up Supabase Auth (step 1.4), also add `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_ANON_KEY` here if you haven't already (step 2.3.6).
+4. Redeploy frontend:
    ```bash
    git push origin main
    ```
@@ -291,6 +330,17 @@ https://stocksense-ai-api.onrender.com/docs
 2. Navigate to Dashboard
 3. Verify data loads from API
 4. Check browser console for errors
+
+### Test Auth (if Supabase Auth is configured)
+
+1. Without signing in, open a stock's detail page — it should load the last
+   stored analysis (or demo data) without prompting for sign-in.
+2. Click **Sign in** in the header, create an account or use Google, and confirm
+   the header now shows your email.
+3. Click **Run live analysis** — it should call `/stocks/analyze/{symbol}`
+   successfully. Signing out and trying the same button should reopen the sign-in modal.
+4. `curl -i https://your-backend-url/api/v1/stocks/analyze/TCS.NS` with no
+   `Authorization` header should return `401 Unauthorized`.
 
 ### Check Logs
 
@@ -370,6 +420,24 @@ npm run build
 - Free Render tier spins down after 15 min of inactivity
 - First request after spin-down takes 10-30 seconds
 - Upgrade to paid plan for always-on service
+
+### Issue: "Run live analysis" always fails with 401, even signed in
+
+**Solutions**:
+1. Confirm `VITE_SUPABASE_URL` on the frontend and `SUPABASE_URL` on the
+   backend point at the **same** Supabase project — a token from one project
+   will never verify against another's JWKS.
+2. Open browser dev tools → Network → the failing request → check the
+   `Authorization: Bearer ...` header is actually present. If it's missing,
+   the session may have expired; sign out and back in.
+3. Check the backend's startup log line `Supabase Auth: ...` — if it says
+   `DISABLED`, `SUPABASE_URL` isn't reaching the backend process.
+
+### Issue: Sign-in button doesn't appear at all
+
+This is expected, not a bug, when `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
+aren't set on the frontend — auth is fully optional, and the app runs with
+every endpoint open (matching pre-auth behavior) rather than breaking the UI.
 
 ---
 

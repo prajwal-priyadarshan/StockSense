@@ -10,6 +10,9 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
       REDDIT_DEFAULT_SUBREDDITS: ${REDDIT_DEFAULT_SUBREDDITS:-stocks,investing,wallstreetbets}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-false}
     volumes:
       - backend-data:/app/data
     restart: unless-stopped
@@ -19,6 +22,8 @@ services:
       context: ./frontend
       args:
         VITE_API_BASE_URL: http://localhost:8000
+        VITE_SUPABASE_URL: ${SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
     ports:
       - "8080:80"
     depends_on:

@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import logging
+
 from groq import Groq
 
 from agent.parser import parse_scores
 from agent.prompt_builder import build_prompt
 from config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def _heuristic_score(context: dict) -> dict:
@@ -50,17 +54,21 @@ def score_stock(ticker: str, context: dict) -> dict:
     if not settings.GROQ_API_KEY:
         return _heuristic_score(context)
 
-    client = Groq(api_key=settings.GROQ_API_KEY)
-    response = client.chat.completions.create(
-        model=getattr(settings, "LLM_MODEL", "llama-3.1-70b-versatile"),
-        max_tokens=1500,
-        temperature=0.2,
-        messages=[
-            {"role": "system", "content": "Return only the requested scoring JSON or tagged output."},
-            {"role": "user", "content": prompt},
-        ],
-    )
-
-    full_text = response.choices[0].message.content or ""
-
-    return parse_scores(full_text)
+    try:
+        client = Groq(api_key=settings.GROQ_API_KEY)
+        response = client.chat.completions.create(
+            model=settings.LLM_MODEL,
+            max_tokens=1500,
+            temperature=0.2,
+            messages=[
+                {"role": "system", "content": "Return only the requested scoring JSON or tagged output."},
+                {"role": "user", "content": prompt},
+            ],
+        )
+        full_text = response.choices[0].message.content or ""
+        return parse_scores(full_text)
+    except Exception as exc:
+        # A bad key, a decommissioned model or a rate limit should degrade to
+        # heuristic scoring, not 500 the whole /analyze request.
+        logger.warning("Groq scoring failed for %s (%s); using heuristic fallback", ticker, exc)
+        return _heuristic_score(context)

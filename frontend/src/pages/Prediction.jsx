@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Globe2, Loader2, Search, ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
 import { analyzeStock } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { INDIAN_TICKERS } from '../data/tickers';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -31,9 +32,9 @@ function scoreBars(aiScore) {
 
 function ResultMetric({ title, value, tone = 'brand', subtext }) {
   return (
-    <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
+    <div className="rounded-3xl border border-border/10 bg-overlay/[0.04] p-4">
       <p className="text-xs uppercase tracking-[0.24em] text-muted">{title}</p>
-      <p className={`mt-3 text-2xl font-semibold ${tone === 'green' ? 'text-emerald-300' : tone === 'rose' ? 'text-rose-300' : 'text-text'}`}>
+      <p className={`mt-3 text-2xl font-semibold ${tone === 'green' ? 'text-emerald-700 dark:text-emerald-300' : tone === 'rose' ? 'text-rose-700 dark:text-rose-300' : 'text-text'}`}>
         {value}
       </p>
       {subtext ? <p className="mt-2 text-sm leading-6 text-muted">{subtext}</p> : null}
@@ -56,6 +57,7 @@ function ResultSkeleton() {
 }
 
 export default function Prediction() {
+  const { isAuthConfigured, user, openLogin } = useAuth();
   const [symbol, setSymbol] = useState('TCS.NS');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -76,6 +78,15 @@ export default function Prediction() {
       return;
     }
 
+    // Live analysis burns an LLM + market-data call, so it requires a signed-in
+    // user (see backend/routers/stocks.py). Prompt for sign-in instead of
+    // silently falling back to demo data.
+    if (isAuthConfigured && !user) {
+      setHelper('Sign in to run a live analysis.');
+      openLogin('Sign in to run a live analysis on a real ticker.');
+      return;
+    }
+
     setLoading(true);
     setResult(null);
 
@@ -85,6 +96,11 @@ export default function Prediction() {
       setSymbol(normalized);
       setHelper(`Loaded live analysis for ${normalized}`);
     } catch (requestError) {
+      if (requestError?.response?.status === 401) {
+        setHelper('Your session expired. Sign in again to run a live analysis.');
+        openLogin('Your session expired — sign in again to continue.');
+        return;
+      }
       const fallback = buildDemoAnalysis(normalized);
       setResult(fallback);
       setSymbol(normalized);
@@ -100,7 +116,7 @@ export default function Prediction() {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-3xl border border-white/10 bg-white/[0.04] p-5 sm:p-6 lg:p-7">
+      <section className="rounded-3xl border border-border/10 bg-overlay/[0.04] p-5 sm:p-6 lg:p-7">
         <div className="grid gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-start">
           <div className="space-y-5">
             <Badge variant="brand" className="w-fit">
@@ -109,7 +125,7 @@ export default function Prediction() {
             </Badge>
             <div className="space-y-4">
               <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-[2.3rem]">Fast, readable stock analysis with a polished investor-grade presentation.</h2>
-              <p className="max-w-xl text-sm leading-6 text-white/72 sm:text-base">
+              <p className="max-w-xl text-sm leading-6 text-text/72 sm:text-base">
                 Enter a ticker, validate the exchange suffix, and review the scoring summary, sentiment pulse, and recommendation in a modern decision surface.
               </p>
             </div>
@@ -122,9 +138,9 @@ export default function Prediction() {
               ].map((item) => {
                 const Icon = item.icon;
                 return (
-                  <div key={item.label} className="rounded-3xl border border-white/10 bg-white/[0.04] p-4">
+                  <div key={item.label} className="rounded-3xl border border-border/10 bg-overlay/[0.04] p-4">
                     <div className="flex items-center gap-3">
-                      <div className="rounded-2xl border border-white/10 bg-white/5 p-2 text-brand-200">
+                      <div className="rounded-2xl border border-border/10 bg-overlay/5 p-2 text-brand-fg">
                         <Icon className="h-4 w-4" />
                       </div>
                       <div>
@@ -138,7 +154,7 @@ export default function Prediction() {
             </div>
           </div>
 
-          <Card className="bg-white/[0.03]">
+          <Card className="bg-overlay/[0.03]">
             <CardHeader>
               <div>
                 <Badge variant="brand" className="mb-3">
@@ -177,12 +193,12 @@ export default function Prediction() {
                 </div>
 
                 {error ? (
-                  <div className="flex items-start gap-3 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-4 text-rose-100">
+                  <div className="flex items-start gap-3 rounded-3xl border border-rose-500/20 bg-rose-500/10 p-4 text-rose-700 dark:text-rose-100">
                     <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                     <p className="text-sm leading-6">{error}</p>
                   </div>
                 ) : (
-                  <div className="flex items-start gap-3 rounded-3xl border border-emerald-500/15 bg-emerald-500/10 p-4 text-emerald-100">
+                  <div className="flex items-start gap-3 rounded-3xl border border-emerald-500/15 bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-100">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" />
                     <p className="text-sm leading-6">{helper}</p>
                   </div>
@@ -198,7 +214,7 @@ export default function Prediction() {
         </div>
       </section>
 
-      <Card className="bg-white/[0.03]">
+      <Card className="bg-overlay/[0.03]">
         <CardHeader>
           <div>
             <Badge variant="brand" className="mb-3">
@@ -218,7 +234,7 @@ export default function Prediction() {
           ) : result ? (
             <div className="space-y-6">
               <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-                <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5">
+                <div className="rounded-3xl border border-border/10 bg-overlay/[0.03] p-5">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                       <p className="text-xs uppercase tracking-[0.24em] text-muted">Stock</p>
@@ -237,21 +253,21 @@ export default function Prediction() {
                   </div>
                 </div>
 
-                <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5">
+                <div className="rounded-3xl border border-border/10 bg-overlay/[0.03] p-5">
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="text-xs uppercase tracking-[0.24em] text-muted">Confidence</p>
                       <p className="mt-2 text-3xl font-semibold">{analysis.confidence || 'medium'}</p>
                     </div>
-                    <div className="rounded-3xl border border-white/10 bg-white/5 p-4 text-brand-200">
+                    <div className="rounded-3xl border border-border/10 bg-overlay/5 p-4 text-brand-fg">
                       <TrendingUp className="h-6 w-6" />
                     </div>
                   </div>
-                  <div className="mt-5 rounded-3xl border border-white/10 bg-black/10 p-4">
+                  <div className="mt-5 rounded-3xl border border-border/10 bg-black/10 p-4">
                     <p className="text-xs uppercase tracking-[0.24em] text-muted">Signal chart</p>
                     <div className="mt-3 grid grid-cols-3 gap-3">
                       {scoreBars(analysis).map((item) => (
-                        <div key={item.label} className="flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-white/5 p-3">
+                        <div key={item.label} className="flex flex-col items-center gap-2 rounded-2xl border border-border/10 bg-overlay/5 p-3">
                           <div className="flex h-28 w-full items-end rounded-2xl bg-black/20 p-2">
                             <div
                               className={`w-full rounded-2xl ${item.value >= 0 ? 'bg-emerald-400/80' : 'bg-rose-400/80'}`}
@@ -263,7 +279,7 @@ export default function Prediction() {
                         </div>
                       ))}
                     </div>
-                    <Sparkline values={sparkValues} className="mt-4 h-14 w-full" stroke="#8b5cf6" />
+                    <Sparkline values={sparkValues} className="mt-4 h-14 w-full" stroke="#6b7c98" />
                   </div>
                 </div>
               </div>
@@ -275,7 +291,7 @@ export default function Prediction() {
               </div>
 
               <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
-                <Card className="bg-white/[0.03]">
+                <Card className="bg-overlay/[0.03]">
                   <CardHeader>
                     <div>
                       <p className="text-xs uppercase tracking-[0.24em] text-muted">Rationale</p>
@@ -289,7 +305,7 @@ export default function Prediction() {
                   </CardBody>
                 </Card>
 
-                <Card className="bg-white/[0.03]">
+                <Card className="bg-overlay/[0.03]">
                   <CardHeader>
                     <div>
                       <p className="text-xs uppercase tracking-[0.24em] text-muted">Context</p>
@@ -303,7 +319,7 @@ export default function Prediction() {
                       ['Symbol', stockData.symbol || symbol],
                       ['Source', result?.stock_data?.demo ? 'Demo fallback' : 'Live backend'],
                     ].map(([label, value]) => (
-                      <div key={label} className="flex items-center justify-between rounded-2xl border border-white/10 bg-black/10 px-4 py-3">
+                      <div key={label} className="flex items-center justify-between rounded-2xl border border-border/10 bg-black/10 px-4 py-3">
                         <span className="text-sm text-muted">{label}</span>
                         <span className="text-sm font-medium text-text">{value}</span>
                       </div>
@@ -313,7 +329,7 @@ export default function Prediction() {
               </div>
             </div>
           ) : (
-            <div className="rounded-3xl border border-dashed border-white/15 bg-white/[0.03] p-8 text-center">
+            <div className="rounded-3xl border border-dashed border-border/15 bg-overlay/[0.03] p-8 text-center">
               <p className="text-lg font-semibold">Ready for a ticker</p>
               <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-muted">
                 Enter an Indian stock symbol, choose from the autocomplete suggestions, and the screen will render a compact analysis view with scores, confidence, and a recommendation.

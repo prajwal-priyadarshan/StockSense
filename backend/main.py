@@ -1,8 +1,10 @@
+import logging
 import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from auth import auth_configured, describe_auth
 from config import settings
 from database import Base, SessionLocal, engine
 from routers.api import api_router
@@ -14,6 +16,8 @@ from pipeline.seed import seed_stocks
 # reliably fires there, so skip it and drive scoring via the /api/v1/pipeline/run
 # endpoint + Vercel Cron (see vercel.json) instead.
 IS_SERVERLESS = bool(os.environ.get("VERCEL"))
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="AI Stock Nowcasting System", version="0.1.0")
 
@@ -39,6 +43,14 @@ def on_startup() -> None:
 
     if not IS_SERVERLESS:
         start_scheduler()
+
+    logger.warning("Supabase Auth: %s", describe_auth())
+    if not auth_configured() and not settings.AUTH_REQUIRED:
+        logger.warning(
+            "Anyone can call /stocks/analyze and POST /pipeline/run and burn your "
+            "Groq/market-data quota. Set SUPABASE_URL to enable auth, and "
+            "AUTH_REQUIRED=true so a missing config fails instead of falling open."
+        )
 
 
 app.include_router(api_router, prefix=f"{settings.API_V1_STR}")

@@ -17,3 +17,8 @@ services:
       - key: BACKEND_CORS_ORIGINS
         value: '["https://your-frontend-url.vercel.app"]'
         sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: AUTH_REQUIRED
+        value: "true"
+        sync: false

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 from data.fundamentals_fetcher import fetch_fundamentals
@@ -7,6 +9,21 @@ from data.news_fetcher import fetch_news
 from data.price_fetcher import fetch_price_history
 from data.sentiment_fetcher import fetch_reddit_sentiment
 from signals.technical import compute_bb_position, compute_macd_signal, compute_rsi
+
+
+def _clean(value):
+    """NaN/inf -> None, recursively.
+
+    Technical indicators return NaN on short histories and json.dumps refuses
+    to encode it, which surfaced as a 500 from /stocks/analyze.
+    """
+    if isinstance(value, dict):
+        return {key: _clean(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_clean(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
 
 
 def build_signal_context(ticker: str) -> dict:
@@ -28,7 +45,7 @@ def build_signal_context(ticker: str) -> dict:
     prev_close = close.iloc[-6] if len(close) >= 6 else close.iloc[0]
     price_change_5d_pct = float(((latest["Close"] / prev_close) - 1) * 100) if prev_close else None
 
-    return {
+    return _clean({
         "ticker": ticker,
         "current_price": float(latest["Close"]),
         "price_change_5d_pct": price_change_5d_pct,
@@ -47,4 +64,4 @@ def build_signal_context(ticker: str) -> dict:
         "52w_high": fundamentals.get("52WeekHigh"),
         "52w_low": fundamentals.get("52WeekLow"),
         "news_articles": news,
-    }
+    })
