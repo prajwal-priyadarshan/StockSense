@@ -3,7 +3,7 @@ import {
   ArrowRight,
   BarChart3,
   BrainCircuit,
-  Compass,
+  Lock,
   Layers3,
   LineChart,
   LogIn,
@@ -25,15 +25,15 @@ const highlights = [
 ];
 
 const workflow = [
-  'Open the dashboard or the prediction page.',
+  'Sign in with your email or continue with Google.',
   'Pick a ticker or search the universe.',
   'Review the AI signal, sentiment, and price context.',
   'Share the result with a clean, production-ready presentation.',
 ];
 
-// The three product surfaces, each linked so the landing page is a real
-// jumping-off point rather than a description of features you have to hunt for.
-const features = [
+// The three surfaces that open after sign-in. Shown here (locked) so a visitor
+// knows exactly what an account unlocks before being asked for one.
+const gatedFeatures = [
   {
     title: 'Market dashboard',
     description: 'The tracked universe with market caps, movers, and AI-ranked top picks.',
@@ -78,7 +78,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="space-y-3">
+            {user ? (
               <div className="flex flex-wrap gap-3">
                 <Link
                   to="/predict"
@@ -93,22 +93,31 @@ export default function Home() {
                 >
                   View dashboard
                 </Link>
-                {!user && (
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-3">
                   <Link
                     to="/signin"
-                    className="inline-flex h-12 items-center gap-2 rounded-2xl border border-border/10 bg-overlay/5 px-5 text-sm font-medium text-text transition-all duration-200 hover:bg-overlay/10"
+                    className="inline-flex h-12 items-center gap-2 rounded-2xl bg-brand-500 px-5 text-sm font-medium text-white shadow-glow transition-all duration-200 hover:bg-brand-400"
                   >
                     <LogIn className="h-4 w-4" />
-                    Sign in
+                    Sign in to continue
                   </Link>
-                )}
-              </div>
-              {!user && (
-                <p className="text-xs text-muted">
-                  Browse everything without an account — signing in is only needed to run a fresh live analysis.
+                  <Link
+                    to="/signup"
+                    className="inline-flex h-12 items-center gap-2 rounded-2xl border border-border/10 bg-overlay/5 px-5 text-sm font-medium text-text transition-all duration-200 hover:bg-overlay/10"
+                  >
+                    Create an account
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+                <p className="flex items-center gap-1.5 text-xs text-muted">
+                  <Lock className="h-3.5 w-3.5" />
+                  The dashboard, predictions, and stock pages open once you sign in.
                 </p>
-              )}
-            </div>
+              </div>
+            )}
           </motion.div>
 
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.05 }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
@@ -163,32 +172,53 @@ export default function Home() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <Badge variant="brand" className="mb-3 w-fit">
-              <Compass className="mr-1 h-3.5 w-3.5" />
-              Explore
+              <Lock className="mr-1 h-3.5 w-3.5" />
+              {user ? 'Your workspace' : 'Unlocked with an account'}
             </Badge>
-            <h3 className="text-xl font-semibold tracking-tight sm:text-2xl">Where to go from here</h3>
+            <h3 className="text-xl font-semibold tracking-tight sm:text-2xl">
+              {user ? 'Where to go from here' : 'What sign-in unlocks'}
+            </h3>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-text/72">
-              Three surfaces make up the product. Pick the one that matches what you want to see.
+              {user
+                ? 'You are signed in, so every surface below is open. Jump straight into the one you need.'
+                : 'These three surfaces make up the product. Sign in once and they stay available for the whole session.'}
             </p>
           </div>
+          {!user && (
+            <Link
+              to="/signin"
+              className="inline-flex h-11 items-center gap-2 rounded-2xl bg-brand-500 px-5 text-sm font-medium text-white shadow-glow transition-all duration-200 hover:bg-brand-400"
+            >
+              Sign in
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
         </div>
 
         <div className="mt-5 grid gap-4 md:grid-cols-3">
-          {features.map((feature) => {
+          {gatedFeatures.map((feature) => {
             const Icon = feature.icon;
+            // Signed out, the card points at /signin and remembers where the
+            // user was headed, so signing in drops them on that exact page.
+            const to = user ? feature.to : '/signin';
+            const state = user ? undefined : { from: feature.to };
             return (
               <Link
                 key={feature.title}
-                to={feature.to}
+                to={to}
+                state={state}
                 className="group flex flex-col rounded-2xl border border-border/10 bg-overlay/5 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-border/20 hover:bg-overlay/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40"
               >
-                <div className="w-fit rounded-xl bg-brand-500/15 p-2.5 text-brand-fg">
-                  <Icon className="h-4 w-4" />
+                <div className="flex items-center justify-between">
+                  <div className="w-fit rounded-xl bg-brand-500/15 p-2.5 text-brand-fg">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  {!user && <Lock className="h-3.5 w-3.5 text-muted" />}
                 </div>
                 <p className="mt-3 text-sm font-medium text-text">{feature.title}</p>
                 <p className="mt-1 text-xs leading-5 text-muted">{feature.description}</p>
                 <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand-fg">
-                  {feature.cta}
+                  {user ? feature.cta : 'Sign in to open'}
                   <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                 </span>
               </Link>
