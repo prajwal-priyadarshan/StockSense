@@ -4,6 +4,8 @@ An intelligent stock analysis and nowcasting system powered by AI. StockSense-AI
 
 **🚀 [Quick Deployment Guide](./DEPLOYMENT.md)** - Deploy to Vercel + Render + Supabase
 
+**🗺️ [Enhancement Plan](./ENHANCEMENT_PLAN.md)** - Roadmap for market-wide news scraping → catalyst modelling → short/swing/medium/long-term stock baskets
+
 ## 🎯 Overview
 
 StockSense-AI is a full-stack application that leverages artificial intelligence to analyze stocks and provide data-driven investment insights. It aggregates data from multiple sources including news feeds, Reddit discussions, technical indicators, and fundamental metrics to deliver holistic stock analysis.

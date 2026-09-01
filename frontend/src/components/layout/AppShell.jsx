@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { LogIn, LogOut, Menu, MoonStar, PanelLeftClose, Sparkles, SunMedium, ChartLine, House, LayoutDashboard, User as UserIcon } from 'lucide-react';
+import { Lock, LogIn, LogOut, Menu, MoonStar, PanelLeftClose, Sparkles, SunMedium, ChartLine, House, LayoutDashboard, User as UserIcon } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
 import { LoginModal } from '../auth/LoginModal';
@@ -45,7 +45,10 @@ function AccountControl() {
             Demo
           </span>
         )}
-        <Button variant="secondary" size="sm" onClick={() => setMenuOpen((value) => !value)}>
+        <Button variant="secondary" size="sm" onClick={(e) => {
+          e.stopPropagation();
+          setMenuOpen((value) => !value);
+        }}>
           <UserIcon className="h-4 w-4" />
           <span className="hidden max-w-[10rem] truncate sm:inline">{user.email}</span>
         </Button>
@@ -83,10 +86,12 @@ function AccountControl() {
   );
 }
 
+// `protected: true` mirrors the route guards in App.jsx — those destinations
+// bounce to /signin, so signed-out users see them marked with a lock.
 const navItems = [
   { to: '/', label: 'Home', icon: House, exact: true },
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/predict', label: 'Prediction', icon: ChartLine },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, protected: true },
+  { to: '/predict', label: 'Prediction', icon: ChartLine, protected: true },
 ];
 
 function getInitialDarkMode() {
@@ -105,6 +110,8 @@ export function AppShell({ children }) {
   // update landed, silently reverting the user's choice on next reload.
   const [darkMode, setDarkMode] = useState(getInitialDarkMode);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
 
   useEffect(() => {
     if (darkMode) {
@@ -121,34 +128,50 @@ export function AppShell({ children }) {
     setMobileOpen(false);
   }, [location.pathname]);
 
+  const navItemClass =
+    'group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40';
+  const navIdleClass = 'text-muted hover:-translate-y-0.5 hover:bg-panel/70 hover:text-text';
+
   const nav = useMemo(
     () =>
-      navItems.map((item) => (
-        <NavLink
-          key={item.to}
-          to={item.to}
-          end={item.exact}
-          className={({ isActive }) =>
-            cn(
-              'group flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40',
-              isActive
-                ? 'bg-panel text-text shadow-glow'
-                : 'text-muted hover:-translate-y-0.5 hover:bg-panel/70 hover:text-text',
-            )
-          }
-        >
-          {({ isActive }) => {
-            const Icon = item.icon;
-            return (
+      navItems.map((item) => {
+        const Icon = item.icon;
+
+        // Signed out, a gated entry still shows — it just routes to /signin and
+        // remembers the destination, so the user lands there after signing in.
+        if (item.protected && !user) {
+          return (
+            <button
+              key={item.to}
+              type="button"
+              title="Sign in to unlock"
+              onClick={() => navigate('/signin', { state: { from: item.to } })}
+              className={cn(navItemClass, navIdleClass)}
+            >
+              <Icon className="h-4 w-4 transition-transform duration-200 group-hover:-translate-y-0.5" />
+              <span>{item.label}</span>
+              <Lock className="ml-auto h-3.5 w-3.5 opacity-60" />
+            </button>
+          );
+        }
+
+        return (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.exact}
+            className={({ isActive }) => cn(navItemClass, isActive ? 'bg-panel text-text shadow-glow' : navIdleClass)}
+          >
+            {({ isActive }) => (
               <>
                 <Icon className={cn('h-4 w-4 transition-transform duration-200 group-hover:-translate-y-0.5', isActive && 'text-brand-fg')} />
                 <span>{item.label}</span>
               </>
-            );
-          }}
-        </NavLink>
-      )),
-    [],
+            )}
+          </NavLink>
+        );
+      }),
+    [user, navigate],
   );
 
   return (

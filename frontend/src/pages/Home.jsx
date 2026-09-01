@@ -1,9 +1,22 @@
 import React from 'react';
-import { ArrowRight, BarChart3, BrainCircuit, Layers3, ShieldCheck, Sparkles, Workflow } from 'lucide-react';
+import {
+  ArrowRight,
+  BarChart3,
+  BrainCircuit,
+  Compass,
+  Layers3,
+  LineChart,
+  LogIn,
+  Newspaper,
+  ShieldCheck,
+  Sparkles,
+  Workflow,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Badge } from '../components/ui/Badge';
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
+import { useAuth } from '../context/AuthContext';
 
 const highlights = [
   { title: 'Live signal pipeline', description: 'Blend price, fundamentals, news, and Reddit sentiment into one polished output.', icon: Workflow },
@@ -12,12 +25,41 @@ const highlights = [
 ];
 
 const workflow = [
+  'Open the dashboard or the prediction page.',
   'Pick a ticker or search the universe.',
   'Review the AI signal, sentiment, and price context.',
   'Share the result with a clean, production-ready presentation.',
 ];
 
+// The three product surfaces, each linked so the landing page is a real
+// jumping-off point rather than a description of features you have to hunt for.
+const features = [
+  {
+    title: 'Market dashboard',
+    description: 'The tracked universe with market caps, movers, and AI-ranked top picks.',
+    icon: BarChart3,
+    to: '/dashboard',
+    cta: 'Open dashboard',
+  },
+  {
+    title: 'Live prediction',
+    description: 'Run the full pipeline on any NSE or BSE ticker and get 1D / 1W / 1M scores.',
+    icon: LineChart,
+    to: '/predict',
+    cta: 'Run a prediction',
+  },
+  {
+    title: 'Stock deep dive',
+    description: 'Per-symbol price history, fundamentals, and the news behind the sentiment.',
+    icon: Newspaper,
+    to: '/stock/TCS.NS',
+    cta: 'See an example',
+  },
+];
+
 export default function Home() {
+  const { user } = useAuth();
+
   return (
     <div className="space-y-6">
       <section className="rounded-3xl border border-border/10 bg-overlay/[0.04] p-5 sm:p-6 lg:p-8">
@@ -35,20 +77,37 @@ export default function Home() {
                 StockSense AI combines pricing, sentiment, and signal scoring into a polished experience for Indian markets. The interface is designed to feel like a modern SaaS product: clear, confident, and easy to present.
               </p>
             </div>
-            <div className="flex flex-wrap gap-3">
-              <Link
-                to="/predict"
-                className="inline-flex h-12 items-center gap-2 rounded-2xl bg-brand-500 px-5 text-sm font-medium text-white shadow-glow transition-all duration-200 hover:bg-brand-400"
-              >
-                Try prediction
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                to="/dashboard"
-                className="inline-flex h-12 items-center gap-2 rounded-2xl border border-border/10 bg-overlay/5 px-5 text-sm font-medium text-text transition-all duration-200 hover:bg-overlay/10"
-              >
-                View dashboard
-              </Link>
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  to="/predict"
+                  className="inline-flex h-12 items-center gap-2 rounded-2xl bg-brand-500 px-5 text-sm font-medium text-white shadow-glow transition-all duration-200 hover:bg-brand-400"
+                >
+                  Try prediction
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  to="/dashboard"
+                  className="inline-flex h-12 items-center gap-2 rounded-2xl border border-border/10 bg-overlay/5 px-5 text-sm font-medium text-text transition-all duration-200 hover:bg-overlay/10"
+                >
+                  View dashboard
+                </Link>
+                {!user && (
+                  <Link
+                    to="/signin"
+                    className="inline-flex h-12 items-center gap-2 rounded-2xl border border-border/10 bg-overlay/5 px-5 text-sm font-medium text-text transition-all duration-200 hover:bg-overlay/10"
+                  >
+                    <LogIn className="h-4 w-4" />
+                    Sign in
+                  </Link>
+                )}
+              </div>
+              {!user && (
+                <p className="text-xs text-muted">
+                  Browse everything without an account — signing in is only needed to run a fresh live analysis.
+                </p>
+              )}
             </div>
           </motion.div>
 
@@ -98,6 +157,44 @@ export default function Home() {
             </motion.div>
           );
         })}
+      </section>
+
+      <section className="rounded-3xl border border-border/10 bg-overlay/[0.04] p-5 sm:p-6 lg:p-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <Badge variant="brand" className="mb-3 w-fit">
+              <Compass className="mr-1 h-3.5 w-3.5" />
+              Explore
+            </Badge>
+            <h3 className="text-xl font-semibold tracking-tight sm:text-2xl">Where to go from here</h3>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-text/72">
+              Three surfaces make up the product. Pick the one that matches what you want to see.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-4 md:grid-cols-3">
+          {features.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <Link
+                key={feature.title}
+                to={feature.to}
+                className="group flex flex-col rounded-2xl border border-border/10 bg-overlay/5 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-border/20 hover:bg-overlay/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40"
+              >
+                <div className="w-fit rounded-xl bg-brand-500/15 p-2.5 text-brand-fg">
+                  <Icon className="h-4 w-4" />
+                </div>
+                <p className="mt-3 text-sm font-medium text-text">{feature.title}</p>
+                <p className="mt-1 text-xs leading-5 text-muted">{feature.description}</p>
+                <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand-fg">
+                  {feature.cta}
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+                </span>
+              </Link>
+            );
+          })}
+        </div>
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
