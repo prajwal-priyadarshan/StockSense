@@ -203,6 +203,16 @@ torch              # ~2GB; only if FINBERT_ENABLED=true
 > Default to VADER + LLM. FinBERT should be opt-in so the Docker image stays small and
 > Render's free tier still builds.
 
+Optional, gated the same way, for the NSE-specific free data sources in §4.7:
+
+```
+jugaad-data        # NSE/BSE bhavcopy + historical data, no API key — only if NSE_LIBS_ENABLED=true
+```
+
+> These scrape NSE's own site under the hood and break when NSE reshapes its frontend.
+> Never let a failure here interrupt the core pipeline — same deterministic-fallback
+> principle as everything else in this list.
+
 ---
 
 ## 4. Phase 1 — Market-wide news ingestion
@@ -216,7 +226,7 @@ A declarative list, not code scattered across fetchers:
 class NewsSource:
     key: str              # "moneycontrol_markets"
     name: str             # "Moneycontrol"
-    kind: str             # "rss" | "api" | "sitemap"
+    kind: str             # "rss" | "api" | "sitemap" | "screener"
     url: str
     tier: int             # 1 = wire/exchange, 2 = major outlet, 3 = aggregator/blog
     region: str           # "IN" | "US" | "GLOBAL"
@@ -237,6 +247,10 @@ Starting set (India-first, matching the seeded NSE universe):
 | `thehindu_business` | The Hindu BusinessLine RSS | 2 | |
 | `finnhub_general` | Finnhub `/news?category=general` | 2 | Already have the key + client |
 | `yahoo_headline` | Existing per-ticker RSS | 3 | Keep as the ticker-targeted fallback |
+| `nse_top_movers` | NSE most-active / top gainers-losers / 52w-high-low | 1 | `kind: "screener"` — see §4.8, not an article feed |
+| `moneycontrol_top_gainers` | Moneycontrol gainers/losers/most-active pages | 2 | `kind: "screener"` |
+| `screener_in_screens` | Screener.in public screens (e.g. Coffee Can, Piotroski) | 3 | `kind: "screener"`; throttle hard, see §4.8 |
+| `trendlyne_analyst_ratings` | Trendlyne upgrade/downgrade lists | 3 | `kind: "screener"` |
 
 **Do this before adding any source:** check `robots.txt` and terms of service, and
 prefer the publisher's own RSS/API over scraping article HTML. See §13.1.
@@ -305,6 +319,95 @@ def ingest_news(source_keys: list[str] | None = None, since_hours: int = 24) -> 
 Returns counts of fetched / new / duplicate / failed per source. Log the report — this
 is the operational health check for the whole feature.
 
+### 4.7 Free market-data & news API catalogue (research pass — Sept 2026)
+
+Free-tier limits move often — re-check each provider's own docs at signup time before
+hardcoding a rate limit into `market_data_providers.py`. What follows is the current
+shape of the landscape and where each one fits this project.
+
+**General market data (price/fundamentals) — candidates to sit behind `price_fetcher.py`
+and `fundamentals_fetcher.py` as fallbacks when yfinance rate-limits:**
+
+| Provider | Free tier (approx., verify at signup) | Coverage | Fit for this project |
+|---|---|---|---|
+| **Finnhub** *(already integrated)* | 60 calls/min | Company news, quotes, fundamentals; mostly US/global large-cap | Keep as primary — the most generous free cadence of the group |
+| **Twelve Data** | ~800 requests/day, ~8/min | 50+ exchanges incl. NSE (`XNSE`) and BSE, quotes + technicals, WebSocket on higher tiers | Best free fallback for NSE-listed price data specifically — confirm the ticker you need resolves under `XNSE`/`XBOM` before relying on it |
+| **Alpha Vantage** | ~25 requests/day | Global equities/FX/crypto, 50+ pre-built technical indicators | Too thin a budget to poll a universe with; useful only as an occasional technicals cross-check on a handful of names |
+| **Financial Modeling Prep (FMP)** | Free tier, several hundred req/day, endpoint-gated | Fundamentals, statements, ratios — US-heavy | Secondary fundamentals cross-check for US tickers only; thin NSE coverage |
+| **Tiingo** | ~1,000 req/day | US equities EOD + news | Skip while the universe stays NSE-first; revisit if §18's US-universe decision goes yes |
+| **Marketstack** | ~100 req/month | Global EOD | Too small to build a dependency on; mention only as a last resort |
+
+**News & sentiment — candidates alongside the RSS registry in §4.1:**
+
+| Provider | Free tier (approx.) | What it adds |
+|---|---|---|
+| **Marketaux** | Free key, limited daily requests, delayed/limited article bodies | Ships **entity-tagged sentiment for 5,000+ tickers already resolved** — genuinely useful as a second opinion for §5's entity linker on the names it covers, and as tier-3 corroboration |
+| **NewsData.io** | Free tier available (daily request cap) | General/business news backup alongside the RSS registry |
+| **Finnhub** *(already integrated)* | Shares the 60 calls/min budget above | Company news endpoint already wired into `news_fetcher.py` |
+
+**NSE/BSE-specific, free, no API key (Indian-market-first — use these before reaching
+for a paid provider):**
+
+| Tool | What it gives |
+|---|---|
+| `jugaad-data` (PyPI) | Historical/live NSE + RBI data straight from NSE's own site; actively maintained, has a CLI |
+| `nsepython` (PyPI) | NSE India functions migrated from the unmaintained NSEpY/NSETools |
+| `nselib` (PyPI) | Bhavcopy, India VIX, index and F&O derivative stats |
+| NSE/BSE official bhavcopy CSV | Free, no key, official EOD data — the right source for §11.2's point-in-time backtests |
+
+These unofficial NSE libraries scrape NSE's own site under the hood and periodically
+break when NSE changes its frontend — treat them as optional and gated exactly like
+FinBERT (§3.3): a config flag, a deterministic skip on failure, never a hard dependency.
+
+**Recommendation for this project:** keep Finnhub + yfinance as primary (as today), add
+Twelve Data as the NSE-aware price/technicals fallback, add `jugaad-data` as the
+bhavcopy/backtest source of record, and prototype Marketaux as a second entity-linking
+signal before spending any budget on a paid tier. None of §12's signature features
+require a paid API to be worth building.
+
+### 4.8 Stock-pick discovery scraping — from lists to candidate tickers
+
+§4.1's crawl produces articles to *read*. This is a second, cheaper source type that
+produces tickers to *notice* — it directly closes gap 1.2.6 (the hardcoded 12-name
+universe) without waiting for an article to mention a name nobody seeded yet.
+
+**Sources** (the `kind: "screener"` rows in §4.1's table; check `robots.txt` and ToS
+before enabling each one, per §13.1 — NSE's own pages are the highest-trust, lowest-risk
+option since they're the primary source anyway):
+
+- NSE's own "Most Active Securities", "Top Gainers/Losers", "52-Week High/Low" pages —
+  official, free, same trust tier as `nse_announcements`.
+- Moneycontrol "Top Gainers/Losers", "52-Week High/Low", "Most Active" pages.
+- Screener.in public screens (e.g. "Coffee Can", "Piotroski") — throttle hard (1 req/2s
+  minimum, per §13.1) and prefer their CSV export where one exists over scraping the
+  rendered page.
+- Trendlyne analyst-rating pages (upgrades/downgrades) — tier 3, corroborate before
+  acting on a single listing.
+
+**Parser** — `backend/data/discovery_scraper.py` (new). These are structured HTML
+tables, not prose, so `pandas.read_html` (already a dependency) or a targeted
+BeautifulSoup table parse is enough — no `trafilatura` needed. Normalises every row to:
+
+```python
+class DiscoverySignal(Base):
+    id, symbol, source_key, signal_type,
+    # "TOP_GAINER" | "TOP_LOSER" | "52W_HIGH" | "52W_LOW"
+    # | "MOST_ACTIVE" | "ANALYST_UPGRADE" | "ANALYST_DOWNGRADE"
+    rank, value, detected_at
+```
+
+**Wire-in:**
+
+- Any symbol in a `DiscoverySignal` that isn't already in `stocks` is inserted with
+  `is_active=False` — the same on-ramp §5.1 uses for the full exchange list — so entity
+  linking and, eventually, scoring can pick it up without a code change.
+- A small `discovery_score` feeds `fit_short` in §7.2: a fresh 52-week high or a
+  top-gainer appearance landing the same day as a positive catalyst is corroboration,
+  not noise, and a lone appearance with no catalyst behind it is a much weaker signal
+  than a corroborated one.
+- Runs on the same cadence as `ingest_news` (§10) — no LLM involved, purely a scrape +
+  upsert, so it's free to run often.
+
 ---
 
 ## 5. Phase 2 — Entity linking (news → ticker)
@@ -334,7 +437,9 @@ Seed it from `pipeline/seed.py`'s 12 names plus generated variants:
 Then expand the universe properly: load the **NSE + BSE full equity lists** (published
 as CSV by both exchanges) into `stocks` with `is_active=False`, so news can link to any
 listed company while the scoring pipeline still only spends LLM tokens on the active
-universe. This directly fixes gap 1.2.6.
+universe. §4.8's discovery scraper feeds the same on-ramp continuously — any ticker
+that shows up on a gainers/losers/52-week list gets inserted here too, not just names
+found in article text. This directly fixes gap 1.2.6.
 
 ### 5.2 Linker — `backend/nlp/entity_linker.py` (new)
 
@@ -1137,6 +1242,14 @@ ENTITY_LINK_USE_LLM: bool = True
 FINBERT_ENABLED: bool = False
 MAX_LLM_CALLS_PER_DAY: int = 500
 
+# Free API fallbacks (§4.7)
+NSE_LIBS_ENABLED: bool = False          # jugaad-data / nsepython bhavcopy pulls
+TWELVEDATA_API_KEY: str | None = None   # NSE-aware price fallback
+MARKETAUX_API_KEY: str | None = None    # entity-tagged news corroboration
+NEWSDATA_API_KEY: str | None = None     # backup news source
+DISCOVERY_SOURCES_ENABLED: list[str] = ["nse_top_movers", "moneycontrol_top_gainers"]
+DISCOVERY_INTERVAL_MINUTES: int = 30
+
 BASKET_MIN_FIT_THRESHOLD: float = 0.55
 BASKET_MAX_HOLDINGS: int = 15
 BASKET_MAX_WEIGHT_PER_NAME: float = 0.20
@@ -1204,7 +1317,7 @@ Mock every external call. The suite must pass with no API keys and no network.
 | # | Milestone | Delivers | Est. |
 |---|---|---|---|
 | **M0** | Alembic + Postgres + deps | Safe schema evolution | 1 day |
-| **M1** | Crawler + dedup + persistence | `GET /news/` returns real articles | 3–4 days |
+| **M1** | Crawler + dedup + persistence + discovery scraping (§4.8) | `GET /news/` returns real articles; universe auto-expands via gainers/losers/52w lists | 4–5 days |
 | **M2** | Entity linking + expanded universe | Articles linked to tickers ≥0.90 precision | 3–4 days |
 | **M3** | Event classification + catalyst features | Per-stock catalyst scores by horizon | 3–4 days |
 | **M4** | Basket engine + snapshots | `GET /baskets/{key}` returns real holdings | 4–5 days |
@@ -1230,6 +1343,7 @@ model layers in behind the same API contract afterwards.
 backend/alembic/                          backend/alembic.ini
 backend/data/news_sources.py              backend/data/news_crawler.py
 backend/data/extractor.py                 backend/data/ticker_registry.py
+backend/data/discovery_scraper.py §4.8    backend/data/market_data_providers.py §4.7
 backend/nlp/__init__.py                   backend/nlp/entity_linker.py
 backend/nlp/event_taxonomy.py             backend/nlp/text_utils.py
 backend/nlp/narrative.py         §12.1    backend/nlp/calibration.py     §12.4
@@ -1258,7 +1372,7 @@ backend/models.py            + Basket, BasketSnapshot, BasketHolding, NewsMentio
                                NewsAnalysis, TickerAlias, SourceState,
                                NewsArticleSource, BasketPerformance, PipelineRun,
                                NarrativeThread, ThreadMembership, PeerEdge,
-                               EventTypeCalibration
+                               EventTypeCalibration, DiscoverySignal §4.8
                              ~ NewsArticle: content_hash, source_tier, published_at→dt,
                                processed_at, corroboration
 backend/config.py            + ~25 settings (§13.4)
@@ -1273,7 +1387,7 @@ backend/signals/aggregator.py~ merge catalyst + divergence features into the con
 backend/agent/prompt_builder.py ~ RECENT CATALYSTS section
 backend/data/news_fetcher.py ~ import shared extractor, write to NewsArticle
 backend/requirements.txt     + rapidfuzz, simhash, httpx, tenacity, python-dateutil,
-                               scikit-learn, networkx
+                               scikit-learn, networkx, jugaad-data (optional, §4.7)
 frontend/src/App.jsx         + /baskets, /news, /narratives routes
 frontend/src/services/api.js + ~9 endpoints
 frontend/src/components/layout/AppShell.jsx ~ nav (has uncommitted local edits)
@@ -1294,7 +1408,12 @@ Worth settling before M2, because each one changes the schema or the source list
    US-only, and Yahoo RSS is stale for many non-US symbols (already documented in
    `news_fetcher.py`). A mixed universe needs a second India-capable news source.
 2. **Paid news API?** Free RSS caps coverage and freshness. NewsAPI / Marketaux / Alpha
-   Vantage News would improve both at a monthly cost.
+   Vantage News would improve both at a monthly cost. Researched Sept 2026: Marketaux
+   and NewsData.io both have usable free tiers for entity-tagged/global news, and
+   Marketaux specifically ships pre-resolved ticker sentiment (§4.7) — worth prototyping
+   as a free corroboration source before paying for anything. Alpha Vantage's news
+   endpoint shares its ~25 req/day cap, so it's not viable as a primary feed regardless
+   of budget.
 3. **Per-user baskets or one global set?** Supabase Auth is already wired, so
    personalised baskets (risk profile, sector preferences, watchlist-constrained) are
    reachable — but they multiply the compute and the schema.
@@ -1304,3 +1423,8 @@ Worth settling before M2, because each one changes the schema or the source list
    inference; it costs ~2GB of image size and will not fit Render's free tier.
 6. **Which signature features (§12) to commit to?** See the effort/payoff table in
    §12.8 — the recommendation is §12.2 + §12.3 + §12.1.
+7. **Which free market-data API backs up yfinance/Finnhub?** Of the free options
+   researched in §4.7, Twelve Data (~800 req/day) is the only one that explicitly lists
+   NSE (`XNSE`) and BSE (`XBOM`) symbols, making it the natural second source for
+   `price_fetcher.py`. `jugaad-data` covers the point-in-time bhavcopy need for §11.2
+   separately. Re-verify both providers' limits at signup — free tiers change often.

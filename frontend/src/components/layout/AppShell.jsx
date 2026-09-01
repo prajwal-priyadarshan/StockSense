@@ -6,6 +6,7 @@ import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
 import { LoginModal } from '../auth/LoginModal';
 import { Button } from '../ui/Button';
+import { Navbar } from '../landing/Navbar';
 
 function AccountControl() {
   const { isAuthConfigured, isDemoMode, user, signOut } = useAuth();
@@ -174,34 +175,45 @@ export function AppShell({ children }) {
     [user, navigate],
   );
 
+  // The landing page ("/") is a standalone marketing pitch with its own
+  // Navbar (components/landing/Navbar.jsx) — brand, in-page section anchors,
+  // Sign in / Get Started — and says nothing about Dashboard/Prediction. The
+  // app header below links to exactly those pages, so it's swapped out for
+  // every other route, which need it to navigate the app and sign out.
+  const isLandingPage = location.pathname === '/';
+
   return (
     <div className="min-h-screen bg-bg text-text">
-      <header className="sticky top-0 z-30 border-b border-border/10 bg-bg/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setMobileOpen(true)}>
-              <Menu className="h-4 w-4" />
-            </Button>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-overlay/5 text-brand-fg">
-              <Sparkles className="h-5 w-5" />
+      {isLandingPage ? (
+        <Navbar />
+      ) : (
+        <header className="sticky top-0 z-30 border-b border-border/10 bg-bg/90 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3">
+              <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setMobileOpen(true)}>
+                <Menu className="h-4 w-4" />
+              </Button>
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-overlay/5 text-brand-fg">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-[0.28em] text-muted">StockSense AI</p>
+                <p className="text-sm text-text/80">Indian stock intelligence</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs uppercase tracking-[0.28em] text-muted">StockSense AI</p>
-              <p className="text-sm text-text/80">Indian stock intelligence</p>
+
+            <nav className="hidden items-center gap-1 rounded-2xl border border-border/10 bg-panel/50 p-1 lg:flex">{nav}</nav>
+
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setDarkMode((value) => !value)}>
+                {darkMode ? <SunMedium className="h-4 w-4" /> : <MoonStar className="h-4 w-4" />}
+                <span className="hidden sm:inline">{darkMode ? 'Light' : 'Dark'}</span>
+              </Button>
+              <AccountControl />
             </div>
           </div>
-
-          <nav className="hidden items-center gap-1 rounded-2xl border border-border/10 bg-panel/50 p-1 lg:flex">{nav}</nav>
-
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setDarkMode((value) => !value)}>
-              {darkMode ? <SunMedium className="h-4 w-4" /> : <MoonStar className="h-4 w-4" />}
-              <span className="hidden sm:inline">{darkMode ? 'Light' : 'Dark'}</span>
-            </Button>
-            <AccountControl />
-          </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8">
         <main className="min-w-0 pb-8">

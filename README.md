@@ -4,7 +4,7 @@ An intelligent stock analysis and nowcasting system powered by AI. StockSense-AI
 
 **🚀 [Quick Deployment Guide](./DEPLOYMENT.md)** - Deploy to Vercel + Render + Supabase
 
-**🗺️ [Enhancement Plan](./ENHANCEMENT_PLAN.md)** - Roadmap for market-wide news scraping → catalyst modelling → short/swing/medium/long-term stock baskets
+**🗺️ [Enhancement Plan](./ENHANCEMENT_PLAN.md)** - Roadmap for market-wide news scraping → catalyst modelling → short/swing/medium/long-term stock baskets, including a **stock-pick discovery scraper** (§4.8 — top gainers/losers, 52-week highs, analyst upgrade lists) and a **free API catalogue** (§4.7) for price/fundamentals/news fallbacks
 
 ## 🎯 Overview
 
@@ -361,6 +361,34 @@ Modify `STOCK_UNIVERSE` to analyze different stocks.
    - Create app at: https://www.reddit.com/prefs/apps
    - Not required for the default setup: sentiment is pulled from Reddit's public search endpoint
 
+### 🌐 Free Data & News API Options
+
+The core stack (yfinance + Finnhub + RSS/Trafilatura + Reddit) needs no paid keys.
+These are additional **free-tier** providers worth wiring in as fallbacks or for the
+scraping/basket work in [ENHANCEMENT_PLAN.md §4.7](./ENHANCEMENT_PLAN.md#47-free-market-data--news-api-catalogue-research-pass--sept-2026).
+Free-tier limits change often — confirm current numbers at signup before depending on
+them.
+
+| Provider | Free tier (approx.) | Use it for |
+|---|---|---|
+| [Finnhub](https://finnhub.io/) *(already used)* | 60 calls/min | Fundamentals, company news — current primary |
+| [Twelve Data](https://twelvedata.com/) | ~800 req/day | NSE (`XNSE`)/BSE (`XBOM`)-aware price fallback when yfinance rate-limits |
+| [Alpha Vantage](https://www.alphavantage.co/) | ~25 req/day | 50+ built-in technical indicators for occasional cross-checks (too thin to poll a whole universe) |
+| [Financial Modeling Prep](https://financialmodelingprep.com/) | Several hundred req/day (endpoint-gated) | US fundamentals/statements cross-check |
+| [Marketaux](https://www.marketaux.com/) | Free key, limited daily requests | News with **pre-resolved ticker sentiment** for 5,000+ symbols — a free second opinion for entity linking |
+| [NewsData.io](https://newsdata.io/) | Free tier available | Backup general/business news source |
+| `jugaad-data` / `nsepython` / `nselib` (PyPI, no key) | N/A — direct from NSE | Free NSE/BSE bhavcopy, historical data, India VIX — best source for point-in-time backtesting |
+| NSE/BSE official bhavcopy CSV | Free, no key | Official EOD data export |
+
+**Stock-pick discovery via scraping.** Beyond article news, the enhancement plan adds a
+lightweight scraper (§4.8) over structured "top picks" pages — NSE's own Most
+Active/Top Gainers-Losers/52-Week High-Low pages, Moneycontrol's gainers/losers pages,
+Screener.in public screens, and Trendlyne analyst-rating lists — to surface candidate
+tickers the moment they show up on a list, not only when an article mentions them. This
+uses `pandas.read_html`/BeautifulSoup on structured tables (no LLM involved) and always
+checks `robots.txt`/ToS and rate-limits politely first, per the scraping etiquette in
+[ENHANCEMENT_PLAN.md §13.1](./ENHANCEMENT_PLAN.md#131-scraping-etiquette-do-this-properly).
+
 ### Environment Variables Template
 
 Use `.env.example` as a reference, then create your own `.env` with actual credentials:
@@ -477,6 +505,13 @@ For issues and questions, please create an issue in the repository.
 
 ## 🗺️ Roadmap
 
+See [ENHANCEMENT_PLAN.md](./ENHANCEMENT_PLAN.md) for the full, detailed build plan. Highlights:
+
+- [ ] Market-wide news crawling with entity linking (news → ticker)
+- [ ] Stock-pick discovery scraping — top gainers/losers, 52-week highs, analyst upgrade lists (§4.8)
+- [ ] Free multi-provider API fallback chain for price/fundamentals/news (§4.7)
+- [ ] Catalyst modelling & durability-based basket routing (short/swing/medium/long-term)
+- [ ] Narrative threads, divergence radar, bear-case engine (§12 signature features)
 - [ ] Advanced portfolio analysis
 - [ ] Backtesting engine
 - [ ] User authentication & personal watchlists
@@ -493,3 +528,6 @@ For issues and questions, please create an issue in the repository.
 - Finnhub for financial fundamentals
 - VADER for sentiment analysis
 - Reddit for community insights
+- Twelve Data, Marketaux, NewsData.io, and the NSE/BSE community libraries
+  (`jugaad-data`, `nsepython`, `nselib`) for the free-tier fallback data sources
+  explored in the enhancement plan

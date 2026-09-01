@@ -74,6 +74,21 @@ a,
   color: #fff;
 }
 
+/* Global reduced-motion support: framer-motion's `whileInView`/`initial`
+   animations are per-component and each would need its own check, so this
+   catches every animation and CSS transition (including smooth-scroll) in one
+   place for anyone with the OS-level preference set. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 .glass-panel {
   @apply border border-border/10 bg-overlay/5 shadow-soft backdrop-blur-xl;
 }
