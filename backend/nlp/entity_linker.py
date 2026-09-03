@@ -53,7 +53,6 @@ class AliasIndex:
             (re.compile(r"\b" + re.escape(e.alias) + r"\b", re.IGNORECASE), e) for e in self.entries
         ]
         self.by_alias_lower: dict[str, AliasEntry] = {e.alias.lower(): e for e in reversed(self.entries)}
-        self.ticker_by_symbol: dict[str, str] = {e.ticker: e.ticker for e in self.entries}
         self.stock_id_by_ticker: dict[str, int] = {e.ticker: e.stock_id for e in self.entries}
 
     def exact_matches(self, text: str) -> list[tuple[AliasEntry, str, int]]:

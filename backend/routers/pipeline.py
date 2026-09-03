@@ -7,8 +7,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 
 from auth import User, get_current_user
 from pipeline.discovery_ingest import ingest_discovery_signals
+from pipeline.entity_link_ingest import link_pending_articles
 from pipeline.news_ingest import ingest_news
 from pipeline.runner import run_pipeline
+from pipeline.universe_ingest import ingest_expanded_universe
 from schemas import RunPipelineRequest
 
 router = APIRouter()
@@ -80,4 +82,23 @@ def trigger_discovery_ingest(user: User = Depends(get_current_user)):
 def trigger_discovery_ingest_cron(authorization: str | None = Header(default=None)):
     _require_cron_secret(authorization)
     report = ingest_discovery_signals()
+    return asdict(report)
+
+
+@router.post("/link-entities", summary="Entity-link unlinked news articles to tickers on demand")
+def trigger_entity_link(user: User = Depends(get_current_user)):
+    """Run the §5.2 linker over every NewsArticle not yet linked.
+
+    No LLM call for the common case (exact/fuzzy tiers only) - the Groq call
+    only fires per-article when tier 3 is actually needed (ambiguous alias or
+    nothing found), so this is much cheaper than /run.
+    """
+    report = link_pending_articles()
+    return asdict(report)
+
+
+@router.get("/link-entities", summary="Entity-link news articles (Vercel Cron entrypoint)")
+def trigger_entity_link_cron(authorization: str | None = Header(default=None)):
+    _require_cron_secret(authorization)
+    report = link_pending_articles()
     return asdict(report)
