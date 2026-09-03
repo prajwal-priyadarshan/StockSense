@@ -187,7 +187,7 @@ export function AppShell({ children }) {
   return (
     <div className="min-h-screen bg-bg text-text">
       {isLandingPage ? (
-        <Navbar />
+        <Navbar darkMode={darkMode} onToggleDarkMode={() => setDarkMode((value) => !value)} />
       ) : (
         <header className="sticky top-0 z-30 border-b border-border/10 bg-bg/90 backdrop-blur-xl">
           <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">

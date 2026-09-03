@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Menu, X } from 'lucide-react';
+import { Menu, MoonStar, SunMedium, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { CtaLink } from './primitives';
 import { Brand } from '../ui/Brand';
+import { Button } from '../ui/Button';
 
 // In-page sections only — the landing page never names or links to the
 // authenticated app's own pages (Dashboard, Prediction, stock detail). These
@@ -24,7 +25,7 @@ function BrandLink() {
   );
 }
 
-export function Navbar() {
+export function Navbar({ darkMode, onToggleDarkMode }) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -69,6 +70,9 @@ export function Navbar() {
         </nav>
 
         <div className="hidden items-center gap-2 lg:flex">
+          <Button variant="secondary" size="sm" onClick={onToggleDarkMode} aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
+            {darkMode ? <SunMedium className="h-4 w-4" /> : <MoonStar className="h-4 w-4" />}
+          </Button>
           <Link
             to="/signin"
             className="rounded-2xl px-4 py-2 text-sm font-medium text-text/85 transition-colors duration-200 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40"
@@ -81,6 +85,14 @@ export function Navbar() {
         </div>
 
         <div className="flex items-center gap-2 lg:hidden">
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border border-border/10 bg-overlay/5 text-text transition-colors duration-200 hover:bg-overlay/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40"
+          >
+            {darkMode ? <SunMedium className="h-4 w-4" /> : <MoonStar className="h-4 w-4" />}
+          </button>
           <CtaLink to="/signup" size="sm">
             Get Started
           </CtaLink>
