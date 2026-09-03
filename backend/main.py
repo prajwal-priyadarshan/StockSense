@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from auth import auth_configured, describe_auth
 from config import settings
 from database import DATABASE_URL, Base, SessionLocal, engine
+from data.ticker_registry import seed_ticker_aliases
 from routers.api import api_router
 from pipeline.scheduler import start_scheduler
 from pipeline.seed import seed_stocks
@@ -44,6 +45,7 @@ def on_startup() -> None:
     db = SessionLocal()
     try:
         seed_stocks(db)
+        seed_ticker_aliases(db)
     finally:
         db.close()
 

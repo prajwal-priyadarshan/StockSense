@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import csv
 import logging
 from collections.abc import Iterator
 
@@ -115,3 +116,42 @@ def fetch_52week(direction: str, limit: int = 20) -> list[dict]:
     with _session() as client:
         payload = _get_json(client, path)
     return _find_symbol_rows(payload)[:limit]
+
+
+# NSE's own bulk equity-list CSV (nsearchives.nseindia.com/content/equity/EQUITY_L.csv,
+# formerly on archives.nseindia.com) 404s as of this writing - the path has
+# moved before without notice and doing so again is exactly the kind of drift
+# §4.7 warns about. NSE Indices Ltd's own Nifty 500 constituent list is used
+# instead (ENHANCEMENT_PLAN.md §5.1's "full exchange list" on-ramp): it's an
+# official NSE-group publication, free, needs no cookie handshake, and covers
+# the names that actually show up in market news - unlike the ~2000-row full
+# list, this one doesn't need re-verification every time NSE reshuffles its
+# frontend. BSE's equivalent is skipped for the same reason bse_announcements
+# was deferred in Phase 1: its full-list API shape isn't verified.
+_NIFTY500_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"
+
+
+def fetch_nifty500_list() -> list[dict]:
+    """Each row: company_name, sector, symbol, isin."""
+    with httpx.Client(headers=_HEADERS, timeout=20.0, follow_redirects=True) as client:
+        try:
+            response = client.get(_NIFTY500_URL)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise NSEFetchError(f"could not fetch Nifty 500 list: {exc}") from exc
+
+    reader = csv.DictReader(response.text.splitlines())
+    rows: list[dict] = []
+    for record in reader:
+        symbol = (record.get("Symbol") or "").strip().upper()
+        if not symbol:
+            continue
+        rows.append(
+            {
+                "company_name": (record.get("Company Name") or "").strip(),
+                "sector": (record.get("Industry") or "").strip() or None,
+                "symbol": symbol,
+                "isin": (record.get("ISIN Code") or "").strip() or None,
+            }
+        )
+    return rows

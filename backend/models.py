@@ -86,7 +86,11 @@ class NewsArticle(Base):
     processed_at = Column(DateTime(timezone=True), nullable=True, index=True)  # set once Phase 3 enrichment runs
     corroboration = Column(Integer, nullable=False, default=1)  # distinct sources carrying this story
 
+    # --- Phase 2 addition (ENHANCEMENT_PLAN.md §5) ---
+    linked_at = Column(DateTime(timezone=True), nullable=True, index=True)  # set once entity linking has run
+
     sources = relationship("NewsArticleSource", back_populates="article", cascade="all, delete-orphan")
+    mentions = relationship("NewsMention", back_populates="article", cascade="all, delete-orphan")
 
 
 class NewsArticleSource(Base):
@@ -147,3 +151,45 @@ class DiscoverySignal(Base):
     rank = Column(Integer, nullable=True)
     value = Column(Float, nullable=True)
     detected_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+
+class TickerAlias(Base):
+    """A name/spelling variant that the entity linker (§5.2) can match against
+    a `Stock`. Seeded from `data/ticker_registry.py` for the tracked universe;
+    grows without a code change as new tickers get on-ramped (§4.8, §5.1).
+    """
+
+    __tablename__ = "ticker_aliases"
+    __table_args__ = (UniqueConstraint("stock_id", "alias", name="uq_stock_alias"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=False, index=True)
+    alias = Column(String(255), nullable=False, index=True)
+    alias_type = Column(String(16), nullable=False)  # "legal_name" | "common" | "brand" | "ticker" | "abbrev"
+    # True for a name that collides with another company/meaning (e.g. "ITC",
+    # "Reliance", "SBI") - always escalate these to tier-3 LLM disambiguation
+    # rather than trusting an exact/fuzzy match on their own (§5.2).
+    is_ambiguous = Column(Boolean, nullable=False, default=False)
+
+    stock = relationship("Stock")
+
+
+class NewsMention(Base):
+    """One (article, stock) link the entity linker produced (§5.3)."""
+
+    __tablename__ = "news_mentions"
+    __table_args__ = (UniqueConstraint("article_id", "stock_id", name="uq_article_stock_mention"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    article_id = Column(Integer, ForeignKey("news_articles.id"), nullable=False, index=True)
+    stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=False, index=True)
+    confidence = Column(Float, nullable=False)
+    # Primary subject vs. merely quoted/referenced - only primary mentions
+    # should move a basket downstream (§5.2's "load-bearing" flag).
+    is_primary = Column(Boolean, nullable=False, default=False)
+    matched_via = Column(String(16), nullable=False)  # "exact" | "fuzzy" | "llm"
+    matched_text = Column(String(255), nullable=True)  # literal matched span - audit trail
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    article = relationship("NewsArticle", back_populates="mentions")
+    stock = relationship("Stock")
