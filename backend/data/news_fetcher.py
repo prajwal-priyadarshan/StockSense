@@ -5,39 +5,15 @@ from datetime import datetime, timezone
 from urllib.parse import quote_plus
 
 import feedparser
-import requests
-from bs4 import BeautifulSoup
 
-try:
-    import trafilatura
-except Exception:  # pragma: no cover
-    trafilatura = None  # type: ignore
-
-from config import settings
 from data import finnhub_news
+from data.extractor import extract_body
 
 logger = logging.getLogger(__name__)
 
 
 def _article_text(url: str) -> str | None:
-    try:
-        response = requests.get(
-            url,
-            headers={"User-Agent": settings.NEWS_USER_AGENT},
-            timeout=20,
-        )
-        response.raise_for_status()
-        html = response.text
-        if trafilatura is not None:
-            text = trafilatura.extract(html, include_comments=False, include_tables=False)
-            if text:
-                return text.strip()
-        soup = BeautifulSoup(html, "html.parser")
-        paragraphs = [p.get_text(" ", strip=True) for p in soup.find_all("p")]
-        joined = "\n".join([paragraph for paragraph in paragraphs if paragraph])
-        return joined.strip() or None
-    except Exception:
-        return None
+    return extract_body(url).text
 
 
 def _fetch_news_yahoo(ticker: str, days: int, limit: int) -> list[dict]:

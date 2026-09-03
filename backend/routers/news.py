@@ -19,8 +19,10 @@ def list_news(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db
             "title": article.title,
             "url": article.url,
             "summary": article.summary,
-            "published_at": article.published_at,
+            "published_at": article.published_at.isoformat() if article.published_at else None,
             "collected_at": article.collected_at.isoformat(),
+            "source_tier": article.source_tier,
+            "corroboration": article.corroboration,
         }
         for article in articles
     ]

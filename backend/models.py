@@ -68,8 +68,82 @@ class NewsArticle(Base):
     source = Column(String(255), nullable=False)
     url = Column(String(1024), unique=True, nullable=False, index=True)
     title = Column(String(512), nullable=False)
-    published_at = Column(String(64), nullable=True)
+    # Proper datetime (ENHANCEMENT_PLAN.md §4.5) - this used to be a raw
+    # String(64) copied straight from whatever each feed sent. The Phase 1
+    # migration backfills existing rows with dateutil before swapping the
+    # column type, so don't hand-edit this without going through Alembic.
+    published_at = Column(DateTime(timezone=True), nullable=True, index=True)
     summary = Column(Text, nullable=True)
     content = Column(Text, nullable=True)
     collected_from = Column(String(32), nullable=False, default="rss")
     collected_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    # --- Phase 1 additions (ENHANCEMENT_PLAN.md §4.5) ---
+    content_hash = Column(String(64), index=True, nullable=True)  # SimHash hex, near-dup detection
+    source_key = Column(String(64), index=True, nullable=True)  # -> data/news_sources.py registry key
+    source_tier = Column(Integer, nullable=False, default=3)  # 1 = wire/exchange, 2 = major outlet, 3 = aggregator
+    language = Column(String(8), nullable=False, default="en")
+    processed_at = Column(DateTime(timezone=True), nullable=True, index=True)  # set once Phase 3 enrichment runs
+    corroboration = Column(Integer, nullable=False, default=1)  # distinct sources carrying this story
+
+    sources = relationship("NewsArticleSource", back_populates="article", cascade="all, delete-orphan")
+
+
+class NewsArticleSource(Base):
+    """One distinct source that has carried a given article.
+
+    A near-duplicate (same story, different outlet) attaches here instead of
+    inserting a second NewsArticle row - see the dedup pass in
+    pipeline/news_ingest.py. Row count for an article == its corroboration.
+    """
+
+    __tablename__ = "news_article_sources"
+    __table_args__ = (UniqueConstraint("article_id", "source_key", name="uq_article_source"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    article_id = Column(Integer, ForeignKey("news_articles.id"), nullable=False, index=True)
+    source_key = Column(String(64), nullable=False)
+    url = Column(String(1024), nullable=False)
+    seen_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    article = relationship("NewsArticle", back_populates="sources")
+
+
+class SourceState(Base):
+    """Per-source crawl bookkeeping: conditional-GET caching and health.
+
+    One row per data/news_sources.py registry key. Lets repeat polls send
+    If-None-Match/If-Modified-Since (cheap 304s) and lets a dead source be
+    logged and skipped instead of silently retried forever.
+    """
+
+    __tablename__ = "source_state"
+
+    id = Column(Integer, primary_key=True, index=True)
+    source_key = Column(String(64), unique=True, nullable=False, index=True)
+    etag = Column(String(255), nullable=True)
+    last_modified = Column(String(255), nullable=True)
+    last_polled_at = Column(DateTime(timezone=True), nullable=True)
+    last_success_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(Text, nullable=True)
+    consecutive_failures = Column(Integer, nullable=False, default=0)
+
+
+class DiscoverySignal(Base):
+    """A row from a screener-style source (§4.8): gainers/losers, 52w
+    high/low, most-active, analyst rating changes. Cheap to produce (no LLM),
+    and the on-ramp that gets a ticker into `stocks` before any article ever
+    mentions it by name.
+    """
+
+    __tablename__ = "discovery_signals"
+
+    id = Column(Integer, primary_key=True, index=True)
+    symbol = Column(String(32), nullable=False, index=True)
+    source_key = Column(String(64), nullable=False, index=True)
+    signal_type = Column(String(32), nullable=False)
+    # "TOP_GAINER" | "TOP_LOSER" | "52W_HIGH" | "52W_LOW" | "MOST_ACTIVE"
+    # | "ANALYST_UPGRADE" | "ANALYST_DOWNGRADE"
+    rank = Column(Integer, nullable=True)
+    value = Column(Float, nullable=True)
+    detected_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)

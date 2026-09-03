@@ -1,14 +1,23 @@
 from __future__ import annotations
 
 import os
+from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from auth import User, get_current_user
+from pipeline.discovery_ingest import ingest_discovery_signals
+from pipeline.news_ingest import ingest_news
 from pipeline.runner import run_pipeline
 from schemas import RunPipelineRequest
 
 router = APIRouter()
+
+
+def _require_cron_secret(authorization: str | None) -> None:
+    secret = os.environ.get("CRON_SECRET")
+    if secret and authorization != f"Bearer {secret}":
+        raise HTTPException(status_code=401, detail="Unauthorized")
 
 
 @router.post("/run", summary="Run the scoring pipeline on demand")
@@ -37,9 +46,38 @@ def trigger_pipeline_cron(authorization: str | None = Header(default=None)):
     runs on serverless (see backend/main.py), so this is the only thing
     that keeps the nightly scoring pipeline running once deployed there.
     """
-    secret = os.environ.get("CRON_SECRET")
-    if secret and authorization != f"Bearer {secret}":
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
+    _require_cron_secret(authorization)
     results = run_pipeline()
     return {"ran": len(results), "results": results}
+
+
+@router.post("/ingest-news", summary="Crawl market-wide news sources on demand")
+def trigger_news_ingest(user: User = Depends(get_current_user)):
+    """Poll every implemented data/news_sources.py source once.
+
+    Cheap relative to /run (no LLM calls, just RSS/API fetches), but still
+    gated the same way - it burns each source's rate limit and, for
+    fetch_body sources, one page fetch per article.
+    """
+    report = ingest_news()
+    return asdict(report)
+
+
+@router.get("/ingest-news", summary="Crawl news sources (Vercel Cron entrypoint)")
+def trigger_news_ingest_cron(authorization: str | None = Header(default=None)):
+    _require_cron_secret(authorization)
+    report = ingest_news()
+    return asdict(report)
+
+
+@router.post("/ingest-discovery", summary="Scrape NSE gainers/losers/52w lists for new tickers on demand")
+def trigger_discovery_ingest(user: User = Depends(get_current_user)):
+    report = ingest_discovery_signals()
+    return asdict(report)
+
+
+@router.get("/ingest-discovery", summary="Scrape discovery signals (Vercel Cron entrypoint)")
+def trigger_discovery_ingest_cron(authorization: str | None = Header(default=None)):
+    _require_cron_secret(authorization)
+    report = ingest_discovery_signals()
+    return asdict(report)

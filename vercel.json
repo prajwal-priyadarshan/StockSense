@@ -8,6 +8,14 @@
     {
       "path": "/api/v1/pipeline/run",
       "schedule": "30 15 * * *"
+    },
+    {
+      "path": "/api/v1/pipeline/ingest-news",
+      "schedule": "*/30 2-14 * * 1-5"
+    },
+    {
+      "path": "/api/v1/pipeline/ingest-discovery",
+      "schedule": "*/30 2-14 * * 1-5"
     }
   ]
 }

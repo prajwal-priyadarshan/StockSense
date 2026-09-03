@@ -109,3 +109,46 @@ def fetch_company_news(ticker: str, days: int = 7, limit: int = 10) -> list[dict
         )
 
     return items
+
+
+def fetch_general_news(limit: int = 40) -> list[dict]:
+    """Market-wide headlines (not scoped to one ticker) - Finnhub's
+    `/news?category=general` endpoint, used by the news_key market crawl
+    (ENHANCEMENT_PLAN.md §4.1's `finnhub_general` source).
+
+    Returns [] rather than raising when no key is set, matching
+    `fetch_company_news`; genuine API failures raise FinnhubError.
+    """
+    if not configured():
+        return []
+
+    payload = _get("/news", {"category": "general"})
+    if not isinstance(payload, list):
+        return []
+
+    articles = sorted(payload, key=lambda item: item.get("datetime") or 0, reverse=True)
+
+    items: list[dict] = []
+    for article in articles[:limit]:
+        url = article.get("url")
+        headline = article.get("headline")
+        if not url or not headline:
+            continue
+
+        published = None
+        if article.get("datetime"):
+            published = datetime.fromtimestamp(article["datetime"], tz=timezone.utc).isoformat()
+
+        summary = (article.get("summary") or "").strip()
+        items.append(
+            {
+                "title": headline,
+                "summary": summary,
+                "published": published,
+                "url": url,
+                "content": summary or None,
+                "source": article.get("source") or "Finnhub",
+            }
+        )
+
+    return items

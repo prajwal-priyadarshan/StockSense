@@ -61,11 +61,13 @@ class NewsArticleRead(BaseModel):
     source: str
     url: str
     title: str
-    published_at: str | None = None
+    published_at: datetime | None = None
     summary: str | None = None
     content: str | None = None
     collected_from: str
     collected_at: datetime
+    source_tier: int
+    corroboration: int
 
     class Config:
         from_attributes = True
