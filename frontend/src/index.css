@@ -135,6 +135,35 @@ html.light .glass-panel-strong {
   box-shadow: 0 1px 2px rgb(45 41 40 / 0.05), 0 16px 40px rgb(45 41 40 / 0.10);
 }
 
+/*
+ * Body copy across the app is dimmed with text-text/70..90 (secondary
+ * paragraphs, nav links, footer links) to sit a step below full-strength
+ * headings. Tailwind bakes that alpha into `color: rgb(var(--color-text) /
+ * <n>)` at build time, so the same 70-90% multiplies dark mode's near-white
+ * ink (fine — even at 70% it's still light-on-near-black, ~5:1+) and light
+ * mode's dark ink (not fine — 72% ink fades most of the way to white,
+ * landing around 3.6:1, below the 4.5:1 AA floor for body text). Since the
+ * alpha is fixed per class rather than themeable via the CSS variable,
+ * light mode gets its own alpha per tier here, exact-matched by class token
+ * so it doesn't care where in the class list it appears.
+ */
+html.light [class~="text-text/70"],
+html.light [class~="text-text/72"] {
+  color: rgb(var(--color-text) / 0.85);
+}
+
+html.light [class~="text-text/80"] {
+  color: rgb(var(--color-text) / 0.9);
+}
+
+html.light [class~="text-text/85"] {
+  color: rgb(var(--color-text) / 0.93);
+}
+
+html.light [class~="text-text/90"] {
+  color: rgb(var(--color-text) / 0.97);
+}
+
 .text-balance {
   text-wrap: balance;
 }
