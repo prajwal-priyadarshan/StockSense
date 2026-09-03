@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChartCandlestick, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { CtaLink } from './primitives';
+import { Brand } from '../ui/Brand';
 
 // In-page sections only — the landing page never names or links to the
 // authenticated app's own pages (Dashboard, Prediction, stock detail). These
@@ -15,15 +16,10 @@ const LINKS = [
   { href: '#pricing', label: 'Pricing' },
 ];
 
-function Brand() {
+function BrandLink() {
   return (
-    <Link to="/" className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40 rounded-xl">
-      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-fg">
-        <ChartCandlestick className="h-4 w-4" aria-hidden="true" />
-      </span>
-      <span className="text-[15px] font-semibold leading-none tracking-tight text-text">
-        StockSense<span className="ml-1 font-medium text-brand-fg">AI</span>
-      </span>
+    <Link to="/" className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40">
+      <Brand />
     </Link>
   );
 }
@@ -58,7 +54,7 @@ export function Navbar() {
       )}
     >
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <Brand />
+        <BrandLink />
 
         <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
           {LINKS.map((link) => (

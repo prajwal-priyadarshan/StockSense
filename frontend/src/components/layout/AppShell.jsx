@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Lock, LogIn, LogOut, Menu, MoonStar, PanelLeftClose, Sparkles, SunMedium, ChartLine, House, LayoutDashboard, User as UserIcon } from 'lucide-react';
+import { Lock, LogIn, LogOut, Menu, MoonStar, PanelLeftClose, SunMedium, ChartLine, LayoutDashboard, User as UserIcon } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../context/AuthContext';
 import { LoginModal } from '../auth/LoginModal';
 import { Button } from '../ui/Button';
+import { Brand } from '../ui/Brand';
 import { Navbar } from '../landing/Navbar';
 
 function AccountControl() {
@@ -89,8 +90,9 @@ function AccountControl() {
 
 // `protected: true` mirrors the route guards in App.jsx — those destinations
 // bounce to /signin, so signed-out users see them marked with a lock.
+// No entry for "/" here: once signed in, the way back to the landing page
+// is the StockSense logo/wordmark at the left of the header, not a tab.
 const navItems = [
-  { to: '/', label: 'Home', icon: House, exact: true },
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, protected: true },
   { to: '/predict', label: 'Prediction', icon: ChartLine, protected: true },
 ];
@@ -193,13 +195,12 @@ export function AppShell({ children }) {
               <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setMobileOpen(true)}>
                 <Menu className="h-4 w-4" />
               </Button>
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-overlay/5 text-brand-fg">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs uppercase tracking-[0.28em] text-muted">StockSense AI</p>
-                <p className="text-sm text-text/80">Indian stock intelligence</p>
-              </div>
+              <Link
+                to="/"
+                className="rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40"
+              >
+                <Brand size="md" tagline="Indian stock intelligence" />
+              </Link>
             </div>
 
             <nav className="hidden items-center gap-1 rounded-2xl border border-border/10 bg-panel/50 p-1 lg:flex">{nav}</nav>
@@ -244,10 +245,13 @@ export function AppShell({ children }) {
               className="relative flex h-full w-[320px] flex-col gap-4 border-r border-border/10 bg-bg p-4 shadow-soft"
             >
               <div className="flex items-center justify-between rounded-3xl border border-border/10 bg-panel/60 p-4">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.28em] text-muted">StockSense</p>
-                  <p className="font-semibold">AI Nowcasting</p>
-                </div>
+                <Link
+                  to="/"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300/40"
+                >
+                  <Brand />
+                </Link>
                 <Button variant="secondary" size="sm" onClick={() => setMobileOpen(false)}>
                   <PanelLeftClose className="h-4 w-4" />
                 </Button>

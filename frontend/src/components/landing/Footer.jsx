@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChartCandlestick } from 'lucide-react';
+import { Brand } from '../ui/Brand';
 
 // Product column links to real, working destinations — the sections on this
 // very page. Company/Legal don't: there's no About, Contact, Privacy, Terms,
@@ -30,14 +30,7 @@ export function Footer() {
     <footer className="rounded-3xl border border-border/10 bg-overlay/[0.03] p-6 sm:p-8">
       <div className="grid gap-10 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
         <div className="max-w-xs space-y-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-fg">
-              <ChartCandlestick className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="text-[15px] font-semibold leading-none tracking-tight text-text">
-              StockSense<span className="ml-1 font-medium text-brand-fg">AI</span>
-            </span>
-          </div>
+          <Brand />
           <p className="text-sm leading-6 text-muted">AI-powered stock research for NSE &amp; BSE.</p>
         </div>
 
