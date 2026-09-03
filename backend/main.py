@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from auth import auth_configured, describe_auth
 from config import settings
-from database import Base, SessionLocal, engine
+from database import DATABASE_URL, Base, SessionLocal, engine
 from routers.api import api_router
 from pipeline.scheduler import start_scheduler
 from pipeline.seed import seed_stocks
@@ -33,7 +33,13 @@ if settings.BACKEND_CORS_ORIGINS:
 
 @app.on_event("startup")
 def on_startup() -> None:
-    Base.metadata.create_all(bind=engine)
+    # SQLite (local dev, and the Vercel /tmp fallback) has no migration
+    # runner in front of it, so keep auto-creating tables there. Postgres
+    # (Docker/Render) is expected to already be at `alembic upgrade head` -
+    # see backend/alembic/README.md - so schema changes go through a
+    # migration instead of create_all() silently skipping ALTERs.
+    if DATABASE_URL.startswith("sqlite"):
+        Base.metadata.create_all(bind=engine)
 
     db = SessionLocal()
     try:

@@ -25,4 +25,8 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Run pending migrations, then start the API. DATABASE_URL (see
+# docker-compose.yml) points this at the postgres service; main.py only
+# auto-creates tables for the sqlite fallback, so Postgres schema changes
+# need this to land before uvicorn starts serving.
+CMD ["sh", "-c", "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000"]

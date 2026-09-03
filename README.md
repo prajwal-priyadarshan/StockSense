@@ -262,10 +262,11 @@ docker compose up --build
 
 - Backend API: `http://localhost:8000` (docs at `/docs`)
 - Frontend: `http://localhost:8080`
-- The backend seeds its own SQLite database on first boot and persists it in a named Docker volume (`backend-data`).
+- Compose also starts a `postgres:16` container (the same engine as production — Supabase/Render are both Postgres) and persists it in a named volume (`postgres-data`). The backend runs `alembic upgrade head` against it on every boot before starting; see `backend/alembic/README.md`.
 - To use real AI scoring and fundamentals, export `GROQ_API_KEY` / `FINNHUB_API_KEY` in your shell before running `docker compose up` (they're passed through automatically) — without them the app falls back to heuristic scoring.
+- To point at a hosted Postgres instead of the local container, set `DATABASE_URL` before running `docker compose up` — it overrides the container default.
 
-Build/run each service independently if you only need one:
+Build/run the backend on its own (no Postgres) if you only need it and are fine with the SQLite fallback:
 
 ```bash
 docker build -t stocksense-backend ./backend

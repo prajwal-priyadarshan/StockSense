@@ -6,8 +6,10 @@
  * Theme palette — E9E6E7 (paper) / 5E5653 (ink) / 7B7F8A (slate) / AB978C (clay) / 6B7C98 (denim).
  * Dark and light mode both derive from the same five colors: dark mode is a
  * deepened version of `ink` with `paper` as foreground text; light mode is
- * `paper` exactly with `ink` as foreground text. See tailwind.config.js for
- * the brand (denim) and clay accent scales built from the same swatches.
+ * `paper` exactly with `ink` as foreground text. --color-border is the one
+ * exception — see the comment on html.light below for why it uses its own
+ * darker tone instead of reusing `ink`. See tailwind.config.js for the
+ * brand (denim) and clay accent scales built from the same swatches.
  */
 :root {
   --color-bg: 19 17 17;
@@ -26,9 +28,19 @@ html.light {
   --color-bg: 233 230 231;
   --color-surface: 255 255 255;
   --color-panel: 255 255 255;
-  --color-border: 94 86 83;
+  /* Unlike dark mode, --color-border can't just reuse `ink` (--color-text):
+     ink is tuned for 7:1 text contrast, but border/overlay utilities are
+     applied at 3-15% alpha (border-border/10, bg-overlay/5, etc.) all over
+     the app. At that alpha, ink-on-white washes out to a ~1.2:1 delta —
+     borders and "glass" fills both disappear into the near-white page. A
+     dedicated, darker tone gives those same low-alpha utilities a visible
+     edge without touching every call site.
+   */
+  --color-border: 45 41 40;
   --color-text: 94 86 83;
-  --color-muted: 123 127 138;
+  /* Darkened from the dark-mode slate (123 127 138) so muted labels clear
+     4.5:1 against white/paper — the lighter slate only hit ~4:1. */
+  --color-muted: 100 104 115;
   --color-brand-fg: 67 77 96;
   --color-brand-fg-strong: 35 41 50;
 
@@ -49,10 +61,14 @@ body {
 }
 
 html.light body {
+  /* Gradient stops stay near the `paper` token (#E9E6E7) rather than
+     near-white: the old #fbfaf9→#f2f0ef stops were lighter than paper
+     itself, which left white panels (--color-panel) with almost no
+     headroom to read as a distinct, elevated surface. */
   background-image:
-    radial-gradient(circle at top left, rgba(107, 124, 152, 0.08), transparent 22%),
-    radial-gradient(circle at top right, rgba(171, 151, 140, 0.06), transparent 18%),
-    linear-gradient(180deg, #fbfaf9 0%, #f2f0ef 100%);
+    radial-gradient(circle at top left, rgba(107, 124, 152, 0.10), transparent 22%),
+    radial-gradient(circle at top right, rgba(171, 151, 140, 0.08), transparent 18%),
+    linear-gradient(180deg, #efece9 0%, #e3dedb 100%);
 }
 
 #root {
@@ -89,12 +105,34 @@ a,
   }
 }
 
+/*
+ * `.glass-panel` is the app's one shared card/surface treatment — Card,
+ * StockPriceChart, the mobile nav drawer, dropdowns, etc. all get their
+ * background from it. It used to fill with `bg-overlay` (a wash of the
+ * border color) at 5-10% alpha: in dark mode that's a light wash over a
+ * near-black page, which reads fine, but the same trick doesn't mirror in
+ * light mode — a light or dark wash a few percent off an already
+ * near-white page is imperceptible, so cards had no visible fill or
+ * border at all. Filling with the panel color instead (white in light
+ * mode, a lighter charcoal in dark mode — see --color-panel) gives real,
+ * theme-appropriate separation from the page in both modes; the backdrop
+ * blur still keeps the glass feel.
+ */
 .glass-panel {
-  @apply border border-border/10 bg-overlay/5 shadow-soft backdrop-blur-xl;
+  @apply border border-border/10 bg-panel/70 shadow-soft backdrop-blur-xl;
 }
 
 .glass-panel-strong {
-  @apply border border-border/10 bg-overlay/10 shadow-glow backdrop-blur-2xl;
+  @apply border border-border/10 bg-panel/85 shadow-glow backdrop-blur-2xl;
+}
+
+html.light .glass-panel,
+html.light .glass-panel-strong {
+  /* Panel fill alone isn't quite enough in light mode since paper and
+     panel are close in value — a slightly stronger border and a
+     conventional (not glow-style) elevation shadow finish the separation. */
+  border-color: rgb(var(--color-border) / 0.16);
+  box-shadow: 0 1px 2px rgb(45 41 40 / 0.05), 0 16px 40px rgb(45 41 40 / 0.10);
 }
 
 .text-balance {
