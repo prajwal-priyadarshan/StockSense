@@ -26,7 +26,7 @@ export function StatBand() {
           transition={{ duration: 0.35, delay: index * 0.06 }}
           className="flex items-baseline gap-2.5 px-5 py-4 sm:flex-col sm:items-start sm:gap-1"
         >
-          <p className="text-xl font-semibold tracking-tight text-brand-fg-strong sm:text-2xl">{stat.value}</p>
+          <p className="font-mono text-xl font-medium tracking-tight text-brand-fg-strong sm:text-2xl">{stat.value}</p>
           <p className="text-xs leading-5 text-muted">{stat.label}</p>
         </motion.div>
       ))}

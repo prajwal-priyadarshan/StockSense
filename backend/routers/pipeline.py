@@ -102,3 +102,16 @@ def trigger_entity_link_cron(authorization: str | None = Header(default=None)):
     _require_cron_secret(authorization)
     report = link_pending_articles()
     return asdict(report)
+
+
+@router.post("/ingest-universe", summary="Load the Nifty 500 list into the ticker universe on demand")
+def trigger_universe_ingest(user: User = Depends(get_current_user)):
+    report = ingest_expanded_universe()
+    return asdict(report)
+
+
+@router.get("/ingest-universe", summary="Load the expanded ticker universe (Vercel Cron entrypoint)")
+def trigger_universe_ingest_cron(authorization: str | None = Header(default=None)):
+    _require_cron_secret(authorization)
+    report = ingest_expanded_universe()
+    return asdict(report)

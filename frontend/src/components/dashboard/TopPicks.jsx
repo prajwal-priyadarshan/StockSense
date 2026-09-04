@@ -3,6 +3,7 @@ import { ArrowRight, BadgeCheck, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../ui/Badge';
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '../ui/Card';
+import { FieldLabel } from '../ui/Label';
 import { Sparkline } from '../ui/Sparkline';
 import { cn } from '../../lib/utils';
 
@@ -62,16 +63,16 @@ export default function TopPicks({ stocks = [] }) {
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-sm font-semibold text-text">{symbol}</p>
-                  <p className="mt-1 text-xs uppercase tracking-[0.24em] text-muted">#{index + 1}</p>
+                  <p className="font-mono text-sm font-medium text-text">{symbol}</p>
+                  <FieldLabel className="mt-1">Rank {index + 1}</FieldLabel>
                 </div>
                 <Badge variant={recommendationVariant(recommendation)}>{recommendation}</Badge>
               </div>
 
               <div className="mt-4 flex items-end justify-between gap-4">
                 <div>
-                  <p className="text-xs uppercase tracking-[0.24em] text-muted">Long-term score</p>
-                  <p className={cn('mt-2 text-2xl font-semibold', score >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300')}>
+                  <FieldLabel>Long-term score</FieldLabel>
+                  <p className={cn('mt-2 font-mono text-2xl font-medium', score >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300')}>
                     {score >= 0 ? '+' : ''}
                     {score.toFixed(2)}
                   </p>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Brand } from '../ui/Brand';
+import { FieldLabel } from '../ui/Label';
 
 // Product column links to real, working destinations — the sections on this
 // very page. Company/Legal don't: there's no About, Contact, Privacy, Terms,
@@ -19,7 +20,7 @@ const LEGAL_ITEMS = ['Privacy', 'Terms', 'Risk Disclosure'];
 function FooterColumn({ title, children }) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted">{title}</p>
+      <FieldLabel className="text-text/80">{title}</FieldLabel>
       <ul className="mt-4 space-y-2.5">{children}</ul>
     </div>
   );

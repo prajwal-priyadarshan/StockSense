@@ -57,7 +57,12 @@ export default {
         glow: '0 0 0 1px rgba(107, 124, 152, 0.18), 0 20px 70px rgba(107, 124, 152, 0.16)',
       },
       fontFamily: {
+        // Two voices: Inter narrates (body copy, descriptions), IBM Plex
+        // Mono quantifies (headlines, the wordmark, every number on the
+        // site). See index.css for the rationale — it's the one deliberate
+        // typographic idea this app is built around.
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       borderRadius: {
         '2xl': '1.25rem',

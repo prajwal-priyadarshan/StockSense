@@ -7,6 +7,7 @@ import { StockPriceChart } from '../components/charts/StockPriceChart';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
+import { FieldLabel } from '../components/ui/Label';
 import { Skeleton } from '../components/ui/Skeleton';
 import { Sparkline } from '../components/ui/Sparkline';
 import { formatCurrency, scoreLabel } from '../lib/formatters';
@@ -29,8 +30,8 @@ function DetailSkeleton() {
 function ScoreChip({ label, value }) {
   return (
     <div className="rounded-2xl border border-border/10 bg-black/10 px-4 py-3 text-center">
-      <p className="text-xs uppercase tracking-[0.24em] text-muted">{label}</p>
-      <p className="mt-2 text-lg font-semibold">{Number(value || 0).toFixed(2)}</p>
+      <FieldLabel>{label}</FieldLabel>
+      <p className="mt-2 font-mono text-lg font-medium">{Number(value || 0).toFixed(2)}</p>
     </div>
   );
 }
@@ -147,9 +148,9 @@ export default function StockDetailPage() {
               Stock detail
             </Badge>
             <div>
-              <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-[2.35rem]">{stock.name || symbol}</h2>
+              <h2 className="font-mono text-3xl font-medium tracking-tight text-balance sm:text-[2.35rem]">{stock.name || symbol}</h2>
               <p className="mt-2 text-sm text-text/72 sm:text-base">
-                {stock.symbol || symbol} · {stock.exchange || 'NSE'} · {stock.sector || 'Sector unavailable'}
+                {stock.symbol || symbol}, {stock.exchange || 'NSE'}, {stock.sector || 'sector unavailable'}
               </p>
             </div>
           </div>
@@ -185,22 +186,22 @@ export default function StockDetailPage() {
           <div className="grid gap-4 md:grid-cols-3">
             <Card>
               <CardBody>
-                <p className="text-xs uppercase tracking-[0.24em] text-muted">Last traded price</p>
-                <p className="mt-2 text-2xl font-semibold sm:text-3xl">{formatCurrency(stock.price || stock.current_price)}</p>
+                <FieldLabel>Last traded price</FieldLabel>
+                <p className="mt-2 font-mono text-2xl font-medium sm:text-3xl">{formatCurrency(stock.price || stock.current_price)}</p>
                 <p className="mt-1 text-sm text-muted">Most recent quote surfaced by the backend or demo fallback</p>
               </CardBody>
             </Card>
             <Card>
               <CardBody>
-                <p className="text-xs uppercase tracking-[0.24em] text-muted">Action</p>
-                <p className="mt-2 text-2xl font-semibold sm:text-3xl">{score.decision || score.recommendation || 'Hold'}</p>
+                <FieldLabel>Action</FieldLabel>
+                <p className="mt-2 font-mono text-2xl font-medium sm:text-3xl">{score.decision || score.recommendation || 'Hold'}</p>
                 <p className="mt-1 text-sm text-muted">Long-term interpretation: {scoreLabel(score.score_1m)}</p>
               </CardBody>
             </Card>
             <Card>
               <CardBody>
-                <p className="text-xs uppercase tracking-[0.24em] text-muted">Confidence level</p>
-                <p className="mt-2 text-2xl font-semibold sm:text-3xl">{score.confidence || 'medium'}</p>
+                <FieldLabel>Confidence level</FieldLabel>
+                <p className="mt-2 font-mono text-2xl font-medium sm:text-3xl">{score.confidence || 'medium'}</p>
                 <p className="mt-1 text-sm text-muted">Confidence reported by the latest analysis pass</p>
               </CardBody>
             </Card>
@@ -210,7 +211,7 @@ export default function StockDetailPage() {
             <Card className="bg-overlay/[0.03]">
               <CardHeader>
                 <div>
-                  <p className="text-xs uppercase tracking-[0.24em] text-muted">Signal breakdown</p>
+                  <FieldLabel>Signal breakdown</FieldLabel>
                   <CardTitle className="mt-2 text-base sm:text-lg">1D, 1W, and 1M score snapshot</CardTitle>
                   <CardDescription>
                     These values show the model&apos;s short-term, medium-term, and longer-term directional bias.
@@ -232,7 +233,7 @@ export default function StockDetailPage() {
             <Card className="bg-overlay/[0.03]">
               <CardHeader>
                 <div>
-                  <p className="text-xs uppercase tracking-[0.24em] text-muted">Stock facts</p>
+                  <FieldLabel>Stock facts</FieldLabel>
                   <CardTitle className="mt-2 text-base sm:text-lg">More precise stock details</CardTitle>
                 </div>
               </CardHeader>
@@ -255,7 +256,7 @@ export default function StockDetailPage() {
           <Card className="bg-overlay/[0.03]">
             <CardHeader>
               <div>
-                <p className="text-xs uppercase tracking-[0.24em] text-muted">Rationale</p>
+                <FieldLabel>Rationale</FieldLabel>
                 <CardTitle className="mt-2 text-base sm:text-lg">Why the model reached this view</CardTitle>
               </div>
             </CardHeader>

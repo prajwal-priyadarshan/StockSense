@@ -18,8 +18,29 @@ logger = logging.getLogger(__name__)
 _FUZZY_THRESHOLD = 88
 _EXACT_BODY_CHARS = 1000  # tier 1 scans title + first 1000 chars of body
 _LLM_BODY_CHARS = 1500  # keep the tier-3 prompt small/cheap
-_PRIMARY_WINDOW_CHARS = 200  # "early in the piece" heuristic for is_primary
 _JOIN_WORDS = {"and", "of", "the", "&"}
+
+# Regulator/institution names that are a superstring of a real ticker's alias
+# ("Reserve Bank of India" contains listed Bank of India's alias "Bank of
+# India") - discovered via validate_entity_linking.py's negative-3 case.
+# A match fully inside one of these is discarded outright rather than
+# attributed to the unrelated company it happens to be a substring of.
+_INSTITUTIONAL_PHRASES = [
+    "Reserve Bank of India",
+    "Securities and Exchange Board of India",
+    "Small Industries Development Bank of India",
+    "Export-Import Bank of India",
+    "National Bank for Agriculture and Rural Development",
+    "Insurance Regulatory and Development Authority of India",
+]
+_INSTITUTIONAL_PATTERNS = [re.compile(r"\b" + re.escape(p) + r"\b", re.IGNORECASE) for p in _INSTITUTIONAL_PHRASES]
+
+
+def _institutional_spans(text: str) -> list[tuple[int, int]]:
+    spans = []
+    for pattern in _INSTITUTIONAL_PATTERNS:
+        spans.extend(m.span() for m in pattern.finditer(text))
+    return spans
 
 
 @dataclass(frozen=True)
@@ -178,11 +199,22 @@ def link_article(title: str, content: str | None, index: AliasIndex) -> list[Lin
     found: dict[int, LinkResult] = {}
     ambiguous_hit = False
     earliest_offset: dict[int, int] = {}
+    # An ambiguous alias ("SBI") in the title that a non-ambiguous alias
+    # ("State Bank of India") elsewhere in the same article confirms should
+    # still count as that stock being named in the headline - tracked
+    # separately from `found` since an ambiguous hit alone is never trusted.
+    ambiguous_title_hit: set[int] = set()
     title_len = len(title)
+    institutional_spans = _institutional_spans(exact_scan_text)
 
     for entry, matched_text, offset in index.exact_matches(exact_scan_text):
+        match_end = offset + len(matched_text)
+        if any(offset >= s[0] and match_end <= s[1] for s in institutional_spans):
+            continue  # "Bank of India" inside "Reserve Bank of India" etc - not a real mention
         if entry.is_ambiguous:
             ambiguous_hit = True
+            if offset < title_len:
+                ambiguous_title_hit.add(entry.stock_id)
             continue  # never trust an ambiguous alias on tier 1/2 alone
         existing = found.get(entry.stock_id)
         if existing is None or 0.95 > existing.confidence:
@@ -233,15 +265,18 @@ def link_article(title: str, content: str | None, index: AliasIndex) -> list[Lin
             stock_id = index.stock_id_by_ticker.get(symbol)
             if stock_id is None:
                 continue
+            # An ambiguous alias elsewhere in the article (for this stock or
+            # another one) triggers tier 3 for the whole article, but that
+            # must not clobber a stock this article already exact-matched
+            # confidently on an unrelated, unambiguous alias - only fill in
+            # what tier 1 actually left unresolved.
+            if stock_id in found and found[stock_id].matched_via == "exact":
+                continue
             try:
                 confidence = float(row.get("confidence", 0.5))
             except (TypeError, ValueError):
                 confidence = 0.5
             confidence = max(0.0, min(1.0, confidence))
-            # LLM tier already reasons about primary-vs-mentioned directly -
-            # trust it rather than the position heuristic below, and let it
-            # override a lower-confidence guess tier 1/2 made on the same
-            # ambiguous alias.
             found[stock_id] = LinkResult(
                 stock_id=stock_id,
                 ticker=symbol,
@@ -255,14 +290,19 @@ def link_article(title: str, content: str | None, index: AliasIndex) -> list[Lin
     # own; an LLM-tier result already carries its own is_primary from above ---
     if found:
         non_llm = {sid: r for sid, r in found.items() if r.matched_via != "llm"}
-        if len(non_llm) == 1:
-            (only_id,) = non_llm.keys()
-            found[only_id] = _with_primary(found[only_id], True)
-        elif non_llm:
-            # Earliest mention (title counts as offset 0..title_len) wins primary;
-            # a single dominant subject is almost always named first.
-            primary_id = min(non_llm, key=lambda sid: earliest_offset.get(sid, title_len))
-            found[primary_id] = _with_primary(found[primary_id], True)
+        if non_llm:
+            # Everyone named in the headline is a primary subject - a roundup
+            # ("SBI, ICICI Bank, Axis Bank all gain") genuinely has several
+            # co-equal subjects, not one primary and two incidental mentions.
+            # Only when nothing made it into the title does the earliest body
+            # mention stand in as the single primary.
+            title_hits = {
+                sid for sid in non_llm
+                if earliest_offset.get(sid, title_len) < title_len or sid in ambiguous_title_hit
+            }
+            primary_ids = title_hits or {min(non_llm, key=lambda sid: earliest_offset.get(sid, title_len))}
+            for sid in primary_ids:
+                found[sid] = _with_primary(found[sid], True)
 
     return list(found.values())
 

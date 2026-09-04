@@ -3,6 +3,7 @@ import { ArrowUpRight, IndianRupee, Building2, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '../ui/Card';
 import { Badge } from '../ui/Badge';
+import { FieldLabel } from '../ui/Label';
 import { Sparkline } from '../ui/Sparkline';
 import { formatCompactCurrency, formatCurrency } from '../../lib/formatters';
 import { cn } from '../../lib/utils';
@@ -34,12 +35,12 @@ export default function StockCard({ stock }) {
           <CardDescription className="mt-1">{stock.symbol}</CardDescription>
         </div>
         <div className="rounded-2xl border border-border/10 bg-overlay/5 p-3 text-right">
-          <div className="flex items-center gap-1 text-xs uppercase tracking-[0.24em] text-muted">
+          <FieldLabel as="div" className="flex items-center gap-1">
             <IndianRupee className="h-3.5 w-3.5" />
             Price
-          </div>
-          <p className="mt-1 text-lg font-semibold">{formatCurrency(price)}</p>
-          <p className={cn('text-sm font-medium', getTrendColor(change))}>{change > 0 ? '+' : ''}{change.toFixed(2)}%</p>
+          </FieldLabel>
+          <p className="mt-1 font-mono text-lg font-medium">{formatCurrency(price)}</p>
+          <p className={cn('font-mono text-sm', getTrendColor(change))}>{change > 0 ? '+' : ''}{change.toFixed(2)}%</p>
         </div>
       </CardHeader>
 
@@ -50,13 +51,13 @@ export default function StockCard({ stock }) {
               <Building2 className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs uppercase tracking-[0.24em] text-muted">Sector</p>
+              <FieldLabel>Sector</FieldLabel>
               <p className="mt-1 font-medium">{stock.sector || 'Diversified'}</p>
             </div>
           </div>
           <div className="text-right">
-            <p className="text-xs uppercase tracking-[0.24em] text-muted">Market cap</p>
-            <p className="mt-1 font-medium">{formatCompactCurrency(stock.market_cap)}</p>
+            <FieldLabel>Market cap</FieldLabel>
+            <p className="mt-1 font-mono font-medium">{formatCompactCurrency(stock.market_cap)}</p>
           </div>
         </div>
 

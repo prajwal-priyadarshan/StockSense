@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowDown, ArrowRight } from 'lucide-react';
 import { Badge } from '../ui/Badge';
+import { FieldLabel } from '../ui/Label';
 import { ScoreBar, Section, SectionHeading } from './primitives';
 import { SAMPLE_BREAKDOWN, SAMPLE_CONFIDENCE, SAMPLE_DECISION, SAMPLE_SCORE } from './sampleAnalysis';
 
@@ -39,12 +40,12 @@ export function SignalOverview() {
             transition={{ duration: 0.45, delay: 0.3 }}
             className="relative flex w-full flex-col items-center gap-3 rounded-3xl border border-brand-400/25 bg-overlay/[0.06] p-6 text-center shadow-glow lg:w-64"
           >
-            <p className="text-xs uppercase tracking-[0.24em] text-muted">StockSense score</p>
-            <p className="text-4xl font-semibold tracking-tight tabular-nums text-brand-fg-strong">
+            <FieldLabel>StockSense score</FieldLabel>
+            <p className="font-mono text-4xl font-medium tracking-tight tabular-nums text-brand-fg-strong">
               {SAMPLE_SCORE.toFixed(2)}
             </p>
             <Badge variant="success">
-              {SAMPLE_DECISION} · {SAMPLE_CONFIDENCE}
+              {SAMPLE_DECISION}, {SAMPLE_CONFIDENCE.toLowerCase()}
             </Badge>
           </motion.div>
         </div>

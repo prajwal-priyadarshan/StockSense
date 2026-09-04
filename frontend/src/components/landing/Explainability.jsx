@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2 } from 'lucide-react';
 import { Badge } from '../ui/Badge';
+import { Eyebrow, FieldLabel } from '../ui/Label';
 import { Section } from './primitives';
 import { SAMPLE_CONFIDENCE, SAMPLE_DECISION, SAMPLE_REASONS } from './sampleAnalysis';
 
@@ -10,8 +11,8 @@ export function Explainability() {
     <Section>
       <div className="grid gap-8 lg:grid-cols-[1fr_1fr] lg:items-center">
         <div className="max-w-md space-y-4">
-          <p className="text-xs uppercase tracking-[0.24em] text-muted">Explainable by design</p>
-          <h2 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+          <Eyebrow>Explainable by design</Eyebrow>
+          <h2 className="font-mono text-2xl font-medium tracking-tight text-balance sm:text-3xl">
             Don&apos;t just get a signal.
             <br />
             Understand why.
@@ -30,9 +31,9 @@ export function Explainability() {
           className="rounded-2xl border border-border/10 bg-overlay/5 p-5 sm:p-6"
         >
           <Badge variant="success">
-            {SAMPLE_DECISION} · {SAMPLE_CONFIDENCE}
+            {SAMPLE_DECISION}, {SAMPLE_CONFIDENCE.toLowerCase()}
           </Badge>
-          <p className="mt-4 text-xs uppercase tracking-[0.24em] text-muted">Why?</p>
+          <FieldLabel className="mt-4">Why this call</FieldLabel>
           <ul className="mt-3 space-y-2.5">
             {SAMPLE_REASONS.map((reason) => (
               <li key={reason} className="flex items-start gap-2.5 text-sm leading-6 text-text/90">

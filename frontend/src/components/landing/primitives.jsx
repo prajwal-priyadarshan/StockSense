@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { cn } from '../../lib/utils';
+import { Eyebrow } from '../ui/Label';
 
 // The landing page needs button-shaped links in half a dozen places. <Button>
 // renders a real <button>, so these mirror its primary/secondary variants for
@@ -48,8 +49,8 @@ export function Section({ className, ...props }) {
 export function SectionHeading({ eyebrow, title, description, centered = false, className }) {
   return (
     <div className={cn('max-w-2xl', centered && 'mx-auto text-center', className)}>
-      {eyebrow && <p className="text-xs uppercase tracking-[0.24em] text-muted">{eyebrow}</p>}
-      <h2 className="mt-3 text-2xl font-semibold tracking-tight text-balance sm:text-3xl">{title}</h2>
+      {eyebrow && <Eyebrow className={cn(centered && 'justify-center')}>{eyebrow}</Eyebrow>}
+      <h2 className="mt-3 font-mono text-2xl font-medium tracking-tight text-balance sm:text-3xl">{title}</h2>
       {description && <p className="mt-3 text-sm leading-6 text-text/72 sm:text-base">{description}</p>}
     </div>
   );
@@ -70,7 +71,7 @@ export function ScoreBar({ label, value, tone = 'brand', delay = 0, className })
 
   return (
     <div className={cn('flex items-center gap-3', className)}>
-      {label && <span className="w-16 flex-shrink-0 text-xs font-medium text-muted">{label}</span>}
+      {label && <span className="w-16 flex-shrink-0 font-mono text-xs text-muted">{label}</span>}
       <div
         className="h-2 flex-1 overflow-hidden rounded-full bg-overlay/10"
         role="img"
@@ -84,7 +85,7 @@ export function ScoreBar({ label, value, tone = 'brand', delay = 0, className })
           transition={{ duration: 0.7, delay, ease: 'easeOut' }}
         />
       </div>
-      <span className="w-10 flex-shrink-0 text-right text-xs tabular-nums text-text/80">{value.toFixed(2)}</span>
+      <span className="w-10 flex-shrink-0 text-right font-mono text-xs tabular-nums text-text/80">{value.toFixed(2)}</span>
     </div>
   );
 }

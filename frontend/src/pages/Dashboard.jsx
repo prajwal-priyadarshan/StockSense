@@ -8,6 +8,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
+import { FieldLabel } from '../components/ui/Label';
 import { Skeleton } from '../components/ui/Skeleton';
 import { formatCompactCurrency, formatNumber } from '../lib/formatters';
 
@@ -32,8 +33,8 @@ function DashboardStat({ title, value, description, icon: Icon, tone = 'brand' }
       <CardBody className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-[0.24em] text-muted">{title}</p>
-            <p className="mt-2 text-3xl font-semibold tracking-tight">{value}</p>
+            <FieldLabel>{title}</FieldLabel>
+            <p className="mt-2 font-mono text-3xl font-medium tracking-tight">{value}</p>
           </div>
           <div className={`rounded-2xl border border-border/10 p-3 ${tone === 'green' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-brand-500/10 text-brand-fg'}`}>
             <Icon className="h-5 w-5" />
@@ -117,7 +118,7 @@ export default function Dashboard() {
               Investor demo mode
             </Badge>
             <div className="space-y-4">
-              <h2 className="max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-[2.35rem]">
+              <h2 className="max-w-3xl font-mono text-3xl font-medium tracking-tight text-balance sm:text-[2.2rem]">
                 A premium dashboard for Indian stock intelligence, built for fast decisions.
               </h2>
               <p className="max-w-2xl text-sm leading-6 text-text/70 sm:text-base">

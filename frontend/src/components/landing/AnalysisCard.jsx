@@ -1,6 +1,7 @@
 import React from 'react';
 import { Activity, MessagesSquare, Newspaper } from 'lucide-react';
 import { Badge } from '../ui/Badge';
+import { FieldLabel } from '../ui/Label';
 import { Sparkline } from '../ui/Sparkline';
 import { formatCurrency, formatPercent } from '../../lib/formatters';
 import { cn } from '../../lib/utils';
@@ -24,13 +25,13 @@ function Header() {
   return (
     <div className="flex items-start justify-between gap-4">
       <div>
-        <p className="text-base font-semibold tracking-tight text-text">{SAMPLE_STOCK.symbol}</p>
+        <p className="font-mono text-base font-medium tracking-tight text-text">{SAMPLE_STOCK.symbol}</p>
         <p className="text-xs text-muted">
-          {SAMPLE_STOCK.name} · {SAMPLE_STOCK.exchange}
+          {SAMPLE_STOCK.name}, {SAMPLE_STOCK.exchange}
         </p>
       </div>
       <Badge variant="success" className="flex-shrink-0">
-        {SAMPLE_DECISION} · {SAMPLE_CONFIDENCE}
+        {SAMPLE_DECISION}, {SAMPLE_CONFIDENCE.toLowerCase()}
       </Badge>
     </div>
   );
@@ -40,10 +41,10 @@ function PriceRow({ withSparkline = true }) {
   return (
     <div className="mt-5 flex items-end justify-between gap-4">
       <div>
-        <p className="text-2xl font-semibold tracking-tight tabular-nums text-text">
+        <p className="font-mono text-2xl font-medium tracking-tight tabular-nums text-text">
           {formatCurrency(SAMPLE_STOCK.price)}
         </p>
-        <p className="mt-1 text-xs font-medium text-emerald-600 dark:text-emerald-300">
+        <p className="mt-1 font-mono text-xs text-emerald-600 dark:text-emerald-300">
           +{formatPercent(SAMPLE_STOCK.changePct)} today
         </p>
       </div>
@@ -69,7 +70,7 @@ export function AnalysisCard({ size = 'compact', className }) {
   if (size === 'large') {
     return (
       <div className={cn('glass-panel-strong rounded-3xl p-6 sm:p-8', className)}>
-        <p className="text-xs uppercase tracking-[0.24em] text-muted">Sample analysis · illustrative output</p>
+        <FieldLabel>Illustrative sample, not live data</FieldLabel>
         <div className="mt-4 grid gap-8 lg:grid-cols-2 lg:items-start">
           <div>
             <Header />
@@ -78,7 +79,7 @@ export function AnalysisCard({ size = 'compact', className }) {
           </div>
 
           <div>
-            <p className="text-xs uppercase tracking-[0.24em] text-muted">Signal breakdown</p>
+            <FieldLabel>Signal breakdown</FieldLabel>
             <div className="mt-4 space-y-3.5">
               {SAMPLE_BREAKDOWN.map((signal, index) => (
                 <ScoreBar key={signal.key} label={signal.key} value={signal.value} delay={0.2 + index * 0.1} />
@@ -111,7 +112,7 @@ export function AnalysisCard({ size = 'compact', className }) {
 
   return (
     <div className={cn('glass-panel-strong rounded-3xl p-5 sm:p-6', className)}>
-      <p className="text-xs uppercase tracking-[0.24em] text-muted">Sample output</p>
+      <FieldLabel>Sample output</FieldLabel>
       <div className="mt-3">
         <Header />
       </div>
@@ -122,7 +123,7 @@ export function AnalysisCard({ size = 'compact', className }) {
         {SAMPLE_BREAKDOWN.map((signal) => (
           <div key={signal.key} className="flex items-center justify-between text-xs">
             <span className="text-muted">{signal.key}</span>
-            <span className="font-medium tabular-nums text-text/85">+{signal.value.toFixed(2)}</span>
+            <span className="font-mono tabular-nums text-text/85">+{signal.value.toFixed(2)}</span>
           </div>
         ))}
       </div>

@@ -20,7 +20,7 @@ export function Hero() {
             AI-powered research for NSE &amp; BSE
           </Badge>
 
-          <h1 className="max-w-xl text-4xl font-semibold leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-[3.25rem]">
+          <h1 className="max-w-xl font-mono text-4xl font-medium leading-[1.1] tracking-tight text-balance sm:text-5xl lg:text-[3.1rem]">
             Every signal on a stock.
             <br />
             One explainable view.
@@ -46,7 +46,7 @@ export function Hero() {
           </div>
 
           <div className="space-y-1">
-            <p className="text-xs text-muted">No credit card required · Start with 3 live analyses/day</p>
+            <p className="text-xs text-muted">No credit card required. Start with 3 live analyses a day.</p>
             <p className="text-xs text-muted">
               Already have an account?{' '}
               <Link

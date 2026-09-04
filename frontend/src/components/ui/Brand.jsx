@@ -21,8 +21,8 @@ export function Brand({ size = 'sm', tagline, className }) {
         <ChartCandlestick className={s.icon} aria-hidden="true" />
       </span>
       <div>
-        <span className={cn('font-semibold leading-none tracking-tight text-text', s.text)}>
-          StockSense<span className="ml-1 font-medium text-brand-fg">AI</span>
+        <span className={cn('font-mono font-medium leading-none tracking-tight text-text', s.text)}>
+          StockSense<span className="ml-1 text-brand-fg">AI</span>
         </span>
         {tagline && <p className="mt-0.5 text-sm text-text/80">{tagline}</p>}
       </div>

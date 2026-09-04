@@ -20,6 +20,10 @@
     {
       "path": "/api/v1/pipeline/link-entities",
       "schedule": "5,35 2-14 * * 1-5"
+    },
+    {
+      "path": "/api/v1/pipeline/ingest-universe",
+      "schedule": "30 0 * * *"
     }
   ]
 }

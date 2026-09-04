@@ -7,6 +7,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
+import { FieldLabel } from '../components/ui/Label';
 import { Skeleton } from '../components/ui/Skeleton';
 import { Sparkline } from '../components/ui/Sparkline';
 import { formatCurrency, formatNumber, formatPercent, scoreLabel } from '../lib/formatters';
@@ -33,8 +34,8 @@ function scoreBars(aiScore) {
 function ResultMetric({ title, value, tone = 'brand', subtext }) {
   return (
     <div className="rounded-3xl border border-border/10 bg-overlay/[0.04] p-4">
-      <p className="text-xs uppercase tracking-[0.24em] text-muted">{title}</p>
-      <p className={`mt-3 text-2xl font-semibold ${tone === 'green' ? 'text-emerald-700 dark:text-emerald-300' : tone === 'rose' ? 'text-rose-700 dark:text-rose-300' : 'text-text'}`}>
+      <FieldLabel>{title}</FieldLabel>
+      <p className={`mt-3 font-mono text-2xl font-medium ${tone === 'green' ? 'text-emerald-700 dark:text-emerald-300' : tone === 'rose' ? 'text-rose-700 dark:text-rose-300' : 'text-text'}`}>
         {value}
       </p>
       {subtext ? <p className="mt-2 text-sm leading-6 text-muted">{subtext}</p> : null}
@@ -237,8 +238,8 @@ export default function Prediction() {
                 <div className="rounded-3xl border border-border/10 bg-overlay/[0.03] p-5">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                      <p className="text-xs uppercase tracking-[0.24em] text-muted">Stock</p>
-                      <h3 className="mt-2 text-2xl font-semibold tracking-tight">{stockData.name || 'Demo Company'}</h3>
+                      <FieldLabel>Stock</FieldLabel>
+                      <h3 className="mt-2 font-mono text-2xl font-medium tracking-tight">{stockData.name || 'Demo Company'}</h3>
                       <p className="mt-1 text-sm text-muted">{stockData.symbol || symbol}</p>
                     </div>
                     <Badge variant={analysis.decision === 'buy' || analysis.decision === 'strong buy' ? 'success' : analysis.decision === 'sell' ? 'danger' : 'warning'}>
@@ -256,15 +257,15 @@ export default function Prediction() {
                 <div className="rounded-3xl border border-border/10 bg-overlay/[0.03] p-5">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <p className="text-xs uppercase tracking-[0.24em] text-muted">Confidence</p>
-                      <p className="mt-2 text-3xl font-semibold">{analysis.confidence || 'medium'}</p>
+                      <FieldLabel>Confidence</FieldLabel>
+                      <p className="mt-2 font-mono text-3xl font-medium">{analysis.confidence || 'medium'}</p>
                     </div>
                     <div className="rounded-3xl border border-border/10 bg-overlay/5 p-4 text-brand-fg">
                       <TrendingUp className="h-6 w-6" />
                     </div>
                   </div>
                   <div className="mt-5 rounded-3xl border border-border/10 bg-black/10 p-4">
-                    <p className="text-xs uppercase tracking-[0.24em] text-muted">Signal chart</p>
+                    <FieldLabel>Signal chart</FieldLabel>
                     <div className="mt-3 grid grid-cols-3 gap-3">
                       {scoreBars(analysis).map((item) => (
                         <div key={item.label} className="flex flex-col items-center gap-2 rounded-2xl border border-border/10 bg-overlay/5 p-3">
@@ -274,8 +275,8 @@ export default function Prediction() {
                               style={{ height: `${Math.max(10, Math.min(100, Math.abs(item.value) * 120 + 14))}%` }}
                             />
                           </div>
-                          <p className="text-xs uppercase tracking-[0.24em] text-muted">{item.label}</p>
-                          <p className="text-sm font-semibold text-text">{item.value.toFixed(2)}</p>
+                          <FieldLabel>{item.label}</FieldLabel>
+                          <p className="font-mono text-sm font-medium text-text">{item.value.toFixed(2)}</p>
                         </div>
                       ))}
                     </div>
@@ -294,7 +295,7 @@ export default function Prediction() {
                 <Card className="bg-overlay/[0.03]">
                   <CardHeader>
                     <div>
-                      <p className="text-xs uppercase tracking-[0.24em] text-muted">Rationale</p>
+                      <FieldLabel>Rationale</FieldLabel>
                       <CardTitle className="mt-2">What the AI is seeing</CardTitle>
                     </div>
                   </CardHeader>
@@ -308,7 +309,7 @@ export default function Prediction() {
                 <Card className="bg-overlay/[0.03]">
                   <CardHeader>
                     <div>
-                      <p className="text-xs uppercase tracking-[0.24em] text-muted">Context</p>
+                      <FieldLabel>Context</FieldLabel>
                       <CardTitle className="mt-2">Stock metadata</CardTitle>
                     </div>
                   </CardHeader>
