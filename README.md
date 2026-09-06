@@ -42,31 +42,55 @@ StockSense-AI is a full-stack application that leverages artificial intelligence
 
 ## 📋 Tech Stack
 
-### Backend
-- **Framework**: FastAPI (Python)
-- **Database**: SQLAlchemy with SQLite (default) or PostgreSQL
-- **AI/LLM**: Groq API (Free tier available)
-- **Data Processing**: Pandas, NumPy
-- **Web Scraping**: BeautifulSoup, Trafilatura
-- **Job Scheduling**: APScheduler
-- **Stock Data**: yfinance, Finnhub API
-- **Sentiment Analysis**: VADER Sentiment
-- **Reddit Integration**: Public Reddit search endpoint (no API credentials required)
-- **News Feeds**: feedparser
-- **Server**: Uvicorn
-- **Auth**: Supabase Auth (JWT verified via PyJWT, optional)
+**Backend**
 
-### Frontend
-- **Framework**: React 18
-- **Build Tool**: Vite
-- **Routing**: React Router v6
-- **Styling**: Tailwind CSS
-- **HTTP Client**: Axios
-- **Charts**: Recharts
-- **Animations**: Framer Motion
-- **Icons**: Lucide React
-- **UI Components**: Custom components with Tailwind
-- **Auth**: Supabase JS client (email/password + Google OAuth)
+![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq_LLM-F55036?style=for-the-badge&logo=groq&logoColor=white)
+![Pandas](https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white)
+![APScheduler](https://img.shields.io/badge/APScheduler-4B8BBE?style=for-the-badge&logo=python&logoColor=white)
+![Uvicorn](https://img.shields.io/badge/Uvicorn-2A2A2A?style=for-the-badge&logo=gunicorn&logoColor=white)
+
+**Frontend**
+
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![React Router](https://img.shields.io/badge/React_Router-CA4245?style=for-the-badge&logo=reactrouter&logoColor=white)
+![Axios](https://img.shields.io/badge/Axios-5A29E4?style=for-the-badge&logo=axios&logoColor=white)
+![Recharts](https://img.shields.io/badge/Recharts-FF6384?style=for-the-badge&logo=chartdotjs&logoColor=white)
+![Framer Motion](https://img.shields.io/badge/Framer_Motion-0055FF?style=for-the-badge&logo=framer&logoColor=white)
+
+**Infra & Services**
+
+![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)
+![Render](https://img.shields.io/badge/Render-46E3B7?style=for-the-badge&logo=render&logoColor=white)
+
+## 🔄 How It Works
+
+```mermaid
+flowchart LR
+    A[Market Data<br/>yfinance + Finnhub] --> D[Processing<br/>Technical signals + Sentiment]
+    B[News & Reddit<br/>RSS + Sentiment] --> D
+    D --> E[AI Scoring<br/>Groq LLM]
+    E --> F[(Database<br/>SQLite / PostgreSQL)]
+    F --> G[FastAPI<br/>REST API]
+    G --> H[React Dashboard<br/>Picks, charts & predictions]
+```
+
+1. **Collect** — prices from yfinance/Finnhub, news from RSS feeds, sentiment from Reddit
+2. **Process** — technical indicators are calculated and sentiment is scored (VADER)
+3. **Analyze** — Groq's LLM turns the combined signals into a recommendation + score
+4. **Store** — results are saved to the database via SQLAlchemy
+5. **Serve** — FastAPI exposes it all as a REST API
+6. **Display** — the React dashboard shows top picks, stock details, and predictions
+
+A nightly scheduler (APScheduler) re-runs this pipeline automatically for the whole tracked stock universe.
 
 ## 📁 Project Structure
 
