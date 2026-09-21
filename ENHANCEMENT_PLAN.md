@@ -11,7 +11,7 @@ below is a real file; every "create" path is new.
 
 > **Not investment advice.** Everything this system produces is a research artifact.
 > See [Compliance & disclaimers](#14-compliance--disclaimers) before showing baskets
-> to anyone but yourself.
+> to anyone but yourself.̆
 
 ---
 
