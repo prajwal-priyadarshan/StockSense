@@ -8,7 +8,7 @@ lint:
 	uv run ruff format --check .
 
 typecheck:
-	uv run mypy packages services
+	uv run mypy packages/*/src
 
 test:
 	uv run pytest

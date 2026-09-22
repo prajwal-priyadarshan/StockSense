@@ -28,7 +28,7 @@ jobs:
           uv run ruff format --check .
 
       - name: Type-check
-        run: uv run mypy packages services
+        run: uv run mypy packages/*/src
 
       - name: Test
         run: uv run pytest --cov
