@@ -3,6 +3,11 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+uv.lock.tmp
 
 # Node
 node_modules/
@@ -10,12 +15,16 @@ dist/
 
 # Env files (secrets)
 .env
-backend/.env
-frontend/.env
+.env.*
+!.env.example
 
 # Databases
 *.db
 *.sqlite3
+
+# Coverage
+.coverage
+htmlcov/
 
 # OS/Editor
 .DS_Store
