@@ -1,0 +1,32 @@
+[project]
+name = "stocksense_tick_ingest"
+version = "0.1.0"
+description = "StockSense tick ingestor - broker WebSocket connection, normalisation, gap detection (PHASE-02 §6.4)"
+requires-python = ">=3.11"
+dependencies = [
+    "kiteconnect>=5.2",
+    "cryptography>=43",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "stocksense_clock",
+    "stocksense_data_access",
+    "stocksense_domain",
+    "stocksense_events",
+    "stocksense_observability",
+    "stocksense_schemas",
+]
+
+[tool.uv.sources]
+stocksense_clock = { workspace = true }
+stocksense_data_access = { workspace = true }
+stocksense_domain = { workspace = true }
+stocksense_events = { workspace = true }
+stocksense_observability = { workspace = true }
+stocksense_schemas = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stocksense_tick_ingest"]

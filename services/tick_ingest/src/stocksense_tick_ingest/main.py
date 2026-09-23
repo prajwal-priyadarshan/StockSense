@@ -1,0 +1,144 @@
+"""Tick ingestor entrypoint (PHASE-02 §6.4): connects to the broker feed, normalises and
+publishes ticks, detects gaps, and exposes `/healthz`, `/readyz`, `/metrics`.
+
+Without `KITE_API_KEY`/`KITE_ACCESS_TOKEN` configured, this starts in health-only mode (no feed
+connection attempted) — that's the expected state until a real Kite Connect account is wired up;
+see `docs/PHASE-01-foundation.md`-style honesty note in PHASE-02's outcome log.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import timedelta
+from typing import Protocol
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse, Response
+from stocksense_clock import LiveClock
+from stocksense_config import Settings
+from stocksense_data_access import RedisClient
+from stocksense_events import EventProducer
+from stocksense_observability import (
+    HealthCheck,
+    configure_logging,
+    configure_tracing,
+    render_latest,
+    run_checks,
+)
+
+from stocksense_tick_ingest.connection_manager import ConnectionManager
+from stocksense_tick_ingest.gap_detector import GapDetector
+from stocksense_tick_ingest.handlers import TickIngestHandler
+from stocksense_tick_ingest.subscription_manager import SubscriptionManager
+
+SERVICE_NAME = "tick-ingest"
+GAP_THRESHOLD = timedelta(seconds=30)
+GAP_CHECK_INTERVAL_SECONDS = 10.0
+
+
+class AppState:
+    def __init__(self, settings: Settings | None = None) -> None:
+        self.settings = settings if settings is not None else Settings()
+        self.clock = LiveClock()
+        self.redis = RedisClient(self.settings.redis_url)
+        self.producer = EventProducer(
+            self.settings.kafka_bootstrap_servers, SERVICE_NAME, self.clock
+        )
+        self.subscription_manager = SubscriptionManager()
+        self.gap_detector = GapDetector(GAP_THRESHOLD)
+        self._connection: ConnectionManager | None = None
+        self._instrument_to_symbol: dict[int, str] = {}
+        self._tasks: list[asyncio.Task[None]] = []
+
+    async def start(self) -> None:
+        configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
+        configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
+        await self.producer.start()
+
+        if not self.settings.kite_api_key or self.settings.kite_access_token is None:
+            return  # health-only mode: no broker credentials configured
+
+        self._connection = ConnectionManager(
+            self.settings.kite_api_key, self.settings.kite_access_token.get_secret_value()
+        )
+        handler = TickIngestHandler(
+            self.clock,
+            self.producer,
+            self.gap_detector,
+            archive=None,
+            instrument_to_symbol=self._instrument_to_symbol,
+        )
+        self._connection.start()
+        self._tasks.append(asyncio.create_task(self._consume_ticks(handler)))
+        self._tasks.append(asyncio.create_task(self._periodic_gap_check(handler)))
+
+    async def _consume_ticks(self, handler: TickIngestHandler) -> None:
+        assert self._connection is not None
+        async for batch in self._connection.ticks():
+            await handler.handle_batch(batch)
+
+    async def _periodic_gap_check(self, handler: TickIngestHandler) -> None:
+        while True:
+            await asyncio.sleep(GAP_CHECK_INTERVAL_SECONDS)
+            await handler.check_gaps()
+
+    async def stop(self) -> None:
+        for task in self._tasks:
+            task.cancel()
+        if self._connection is not None:
+            self._connection.stop()
+        await self.producer.stop()
+        await self.redis.close()
+
+    async def readiness_checks(self) -> dict[str, HealthCheck]:
+        return {"redis": self.redis.ping}
+
+
+class AppStateProtocol(Protocol):
+    async def start(self) -> None: ...
+    async def stop(self) -> None: ...
+    async def readiness_checks(self) -> dict[str, HealthCheck]: ...
+
+
+def create_app(app_state: AppStateProtocol) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await app_state.start()
+        try:
+            yield
+        finally:
+            await app_state.stop()
+
+    app = FastAPI(title="StockSense Tick Ingestor", lifespan=lifespan)
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/readyz")
+    async def readyz() -> Response:
+        status = await run_checks(await app_state.readiness_checks())
+        return JSONResponse(
+            {"healthy": status.healthy, "checks": status.checks},
+            status_code=200 if status.healthy else 503,
+        )
+
+    @app.get("/metrics")
+    async def metrics() -> Response:
+        body, content_type = render_latest()
+        return Response(content=body, media_type=content_type)
+
+    return app
+
+
+def main() -> None:
+    import uvicorn
+
+    app = create_app(AppState())
+    uvicorn.run(app, host="0.0.0.0", port=8002)  # noqa: S104 - dev/container bind-all is intended
+
+
+if __name__ == "__main__":
+    main()

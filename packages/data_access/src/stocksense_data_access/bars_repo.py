@@ -1,5 +1,10 @@
 """Bars repository: writes/reads OHLCV bars in TimescaleDB (`market.bars_1s/1m/1d`) - PHASE-02
 §6.6.
+
+`known_time` is always the bar's own `bar_end`, for both live and backfilled bars: a bar becomes
+knowable the instant its session closes, never before, and — for backfilled data especially —
+never at "whenever the backfill script happened to run" (PHASE-02 §6.3.4: backfilled bars must
+carry their true historical `known_time`, or replays would have look-ahead bias baked in).
 """
 
 from __future__ import annotations
@@ -25,8 +30,9 @@ class BarsRepository:
         table = _TABLE_BY_INTERVAL[interval]
         query = (
             f"INSERT INTO {table} "  # noqa: S608 - table is looked up from a fixed allowlist
-            "(symbol, bar_start, bar_end, open, high, low, close, volume, vwap, trades, is_final) "
-            "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)"
+            "(symbol, bar_start, bar_end, open, high, low, close, volume, vwap, trades, "
+            "is_final, known_time) "
+            "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)"
         )
         async with self._pool.connection() as conn:
             await conn.execute(
@@ -42,6 +48,7 @@ class BarsRepository:
                 bar.vwap,
                 bar.trades,
                 bar.is_final,
+                bar.bar_end,
             )
 
     async def read_bars(
