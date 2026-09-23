@@ -10,7 +10,7 @@ lint:
 	uv run ruff format --check .
 
 typecheck:
-	uv run mypy packages/*/src services/*/src replay/src
+	uv run mypy packages/*/src services/*/src services/scouts/price/src replay/src
 	uv run mypy --scripts-are-modules infra/scripts/run_migrations infra/scripts/create_topics infra/scripts/wait_for_infra infra/scripts/reset_dev
 
 test:

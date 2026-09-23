@@ -1,0 +1,210 @@
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from fastapi.testclient import TestClient
+from stocksense_domain import Bar, MarketSessionState, Symbol
+from stocksense_gateway.auth import create_token
+from stocksense_gateway.main import create_app
+from stocksense_observability import HealthCheck
+
+JWT_SECRET = "test-secret"
+NOW = datetime(2026, 9, 23, 4, 0, tzinfo=UTC)
+
+
+class _FakeClock:
+    def now(self) -> datetime:
+        # Real time, not the fixed NOW above: /v1/auth/login mints a JWT from this, and PyJWT
+        # validates `exp` against the real wall clock internally (no injectable Clock there).
+        return datetime.now(UTC)
+
+    def market_session(self, now: datetime | None = None) -> MarketSessionState:
+        return MarketSessionState.NORMAL
+
+
+class _FakeWatchlistRepo:
+    def __init__(self) -> None:
+        self._symbols: list[str] = ["INFY"]
+
+    async def current(self, user_id: uuid.UUID, as_of: datetime) -> list[str]:
+        return self._symbols
+
+    async def set_watchlist(
+        self, user_id: uuid.UUID, symbols: list[str], known_time: datetime
+    ) -> None:
+        self._symbols = symbols
+
+
+class _FakeBarsRepo:
+    async def read_bars(
+        self, interval: str, symbol: Symbol, start: datetime, end: datetime
+    ) -> list[Bar]:
+        return [
+            Bar(
+                symbol=symbol,
+                bar_start=NOW,
+                bar_end=NOW + timedelta(minutes=1),
+                open=100,
+                high=101,
+                low=99,
+                close=100.5,
+                volume=1000,
+            )
+        ]
+
+
+class _FakeLiveState:
+    def __init__(self, has_quote: bool = True) -> None:
+        self._has_quote = has_quote
+
+    async def get_quote(self, symbol: str) -> dict[str, str]:
+        if not self._has_quote:
+            return {}
+        return {"ltp": "1500.5", "volume": "1000"}
+
+
+class _FakeRedis:
+    async def hgetall(self, key: str) -> dict[str, str]:
+        return {"status": "connected"}
+
+    async def ping(self) -> None:
+        return None
+
+
+class _FakeSettings:
+    def __init__(self) -> None:
+        self.gateway_login_password = _FakeSecret("test-password")
+        self.gateway_jwt_secret = _FakeSecret(JWT_SECRET)
+
+
+class _FakeSecret:
+    def __init__(self, value: str) -> None:
+        self._value = value
+
+    def get_secret_value(self) -> str:
+        return self._value
+
+
+class _FakeAppState:
+    def __init__(self, *, has_quote: bool = True, ready: bool = True) -> None:
+        self.clock = _FakeClock()
+        self.settings = _FakeSettings()
+        self.watchlist_repo = _FakeWatchlistRepo()
+        self.bars_repo = _FakeBarsRepo()
+        self.live_state = _FakeLiveState(has_quote=has_quote)
+        self.redis = _FakeRedis()
+        self.default_user_id = uuid.uuid4()
+        self._ready = ready
+
+    async def start(self) -> None:
+        pass
+
+    async def stop(self) -> None:
+        pass
+
+    async def readiness_checks(self) -> dict[str, HealthCheck]:
+        async def ok() -> None:
+            return None
+
+        async def failing() -> None:
+            raise RuntimeError("db down")
+
+        return {"postgres": ok if self._ready else failing}
+
+
+def _auth_headers() -> dict[str, str]:
+    # PyJWT checks `exp` against the real wall clock, so mint against real "now" - NOW (the fake
+    # clock's fixed value) is only used for the app's own business-logic timestamps.
+    token = create_token(JWT_SECRET, subject="user-1", now=datetime.now(UTC))
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_healthz_and_metrics_need_no_auth() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        assert client.get("/healthz").status_code == 200
+        assert client.get("/metrics").status_code == 200
+
+
+def test_readyz_reflects_readiness() -> None:
+    app = create_app(_FakeAppState(ready=False), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        assert client.get("/readyz").status_code == 503
+
+
+def test_v1_routes_require_auth() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        assert client.get("/v1/dashboard").status_code == 401
+        assert client.get("/v1/stocks/INFY").status_code == 401
+        assert client.get("/v1/watchlist").status_code == 401
+        assert client.get("/v1/system/status").status_code == 401
+
+
+def test_dashboard_returns_quotes_for_watchlist_symbols() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/dashboard", headers=_auth_headers())
+        assert response.status_code == 200
+        body = response.json()
+        assert body["quotes"][0]["symbol"] == "INFY"
+        assert body["market_status"] == "normal"
+
+
+def test_stock_page_returns_quote_and_bars() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/stocks/infy", headers=_auth_headers())
+        assert response.status_code == 200
+        body = response.json()
+        assert body["symbol"] == "INFY"
+        assert len(body["bars_1m"]) == 1
+
+
+def test_stock_page_404_when_no_live_quote() -> None:
+    app = create_app(_FakeAppState(has_quote=False), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/stocks/INFY", headers=_auth_headers())
+        assert response.status_code == 404
+
+
+def test_login_with_correct_password_returns_a_usable_token() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        login_response = client.post("/v1/auth/login", json={"password": "test-password"})
+        assert login_response.status_code == 200
+        token = login_response.json()["token"]
+
+        dashboard_response = client.get(
+            "/v1/dashboard", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert dashboard_response.status_code == 200
+
+
+def test_login_with_wrong_password_is_rejected() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post("/v1/auth/login", json={"password": "wrong"})
+        assert response.status_code == 401
+
+
+def test_get_and_put_watchlist() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        get_response = client.get("/v1/watchlist", headers=_auth_headers())
+        assert get_response.json()["symbols"] == ["INFY"]
+
+        put_response = client.put(
+            "/v1/watchlist", json={"symbols": ["TCS"]}, headers=_auth_headers()
+        )
+        assert put_response.status_code == 200
+        assert put_response.json()["symbols"] == ["TCS"]
+
+
+def test_system_status() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/system/status", headers=_auth_headers())
+        assert response.status_code == 200
+        body = response.json()
+        assert body["feed_status"] == "connected"
+        assert body["market_session"] == "normal"

@@ -1,7 +1,8 @@
 # Prometheus scrape config (PHASE-01 §6.1, §6.12). Each service exposes `/metrics` via
-# packages/observability (stocksense_* counters/histograms) - add a static target per service as
-# it's built. The sample service isn't a long-running container, so it isn't scraped here; its
-# metrics are exercised by pytest, not by this dev Prometheus instance.
+# packages/observability (stocksense_* counters/histograms). None of the application services
+# (sample, stream-engine, tick-ingest, push, gateway) have a docker-compose entry yet - they're
+# exercised by pytest, not run as containers here - so their scrape targets stay commented out
+# until a phase actually adds them to docker-compose.infra.yml.
 
 global:
   scrape_interval: 5s
@@ -18,3 +19,15 @@ scrape_configs:
   # - job_name: sample-service
   #   static_configs:
   #     - targets: ["sample-service:8000"]
+  # - job_name: stream-engine
+  #   static_configs:
+  #     - targets: ["stream-engine:8001"]
+  # - job_name: tick-ingest
+  #   static_configs:
+  #     - targets: ["tick-ingest:8002"]
+  # - job_name: push-gateway
+  #   static_configs:
+  #     - targets: ["push-gateway:8003"]
+  # - job_name: gateway
+  #   static_configs:
+  #     - targets: ["gateway:8004"]

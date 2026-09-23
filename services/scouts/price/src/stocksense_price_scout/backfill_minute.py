@@ -9,12 +9,14 @@ itself is pure and fully unit-tested regardless.
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from kiteconnect import KiteConnect
 from stocksense_data_access import BarsRepository
 from stocksense_domain import Bar, Symbol
+
+from stocksense_price_scout._kite_dates import parse_kite_date
 
 MAX_MINUTE_LOOKBACK_DAYS = 60  # docs/research/broker.md V4
 
@@ -35,10 +37,7 @@ def date_windows(
 
 
 def parse_minute_candle(row: dict[str, Any], symbol: Symbol) -> Bar:
-    raw_date = row["date"]
-    bar_start = (
-        raw_date if isinstance(raw_date, datetime) else datetime.fromisoformat(str(raw_date))
-    )
+    bar_start = parse_kite_date(row["date"])
     return Bar(
         symbol=symbol,
         bar_start=bar_start,

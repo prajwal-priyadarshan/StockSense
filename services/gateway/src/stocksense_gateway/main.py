@@ -1,0 +1,130 @@
+"""API gateway v0 entrypoint (PHASE-02 §6.8): `/v1/dashboard`, `/v1/stocks/{symbol}`,
+`/v1/watchlist`, `/v1/system/status`, plus `/healthz`, `/readyz`, `/metrics`.
+
+StockSense is single-user in v1 (TRD §7.1) — `DEFAULT_USER_ID` is a fixed sentinel rather than a
+real multi-user identity system.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Protocol
+
+from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse, Response
+from stocksense_clock import Clock, LiveClock
+from stocksense_config import Settings
+from stocksense_data_access import (
+    BarsRepository,
+    LiveStateStore,
+    PostgresPool,
+    RedisClient,
+    WatchlistRepository,
+)
+from stocksense_observability import (
+    HealthCheck,
+    configure_logging,
+    configure_tracing,
+    render_latest,
+    run_checks,
+)
+
+from stocksense_gateway.auth import require_auth
+from stocksense_gateway.routers import auth as auth_router
+from stocksense_gateway.routers import dashboard, stocks, system, watchlist
+
+SERVICE_NAME = "gateway"
+DEFAULT_USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
+
+
+class AppState:
+    def __init__(self, settings: Settings | None = None) -> None:
+        self.settings = settings if settings is not None else Settings()
+        self.clock: Clock = LiveClock()
+        self.redis = RedisClient(self.settings.redis_url)
+        self.postgres = PostgresPool(self.settings.postgres_dsn)
+        self.bars_repo = BarsRepository(self.postgres)
+        self.watchlist_repo = WatchlistRepository(self.postgres)
+        self.live_state = LiveStateStore(self.redis)
+        self.default_user_id = DEFAULT_USER_ID
+
+    async def start(self) -> None:
+        configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
+        configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
+        await self.postgres.open()
+
+    async def stop(self) -> None:
+        await self.redis.close()
+        await self.postgres.close()
+
+    async def readiness_checks(self) -> dict[str, HealthCheck]:
+        return {"postgres": self.postgres.ping, "redis": self.redis.ping}
+
+
+class AppStateProtocol(Protocol):
+    settings: Settings
+    watchlist_repo: WatchlistRepository
+    bars_repo: BarsRepository
+    live_state: LiveStateStore
+    clock: Clock
+    redis: RedisClient
+    default_user_id: uuid.UUID
+
+    async def start(self) -> None: ...
+    async def stop(self) -> None: ...
+    async def readiness_checks(self) -> dict[str, HealthCheck]: ...
+
+
+def create_app(app_state: AppStateProtocol, *, jwt_secret: str = "dev-secret") -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.app_state = app_state
+        await app_state.start()
+        try:
+            yield
+        finally:
+            await app_state.stop()
+
+    app = FastAPI(title="StockSense API Gateway", lifespan=lifespan)
+    app.state.app_state = app_state  # also available before lifespan runs (e.g. in tests)
+
+    app.include_router(auth_router.router, prefix="/v1")
+
+    auth_dependency = Depends(require_auth(jwt_secret))
+    app.include_router(dashboard.router, prefix="/v1", dependencies=[auth_dependency])
+    app.include_router(stocks.router, prefix="/v1", dependencies=[auth_dependency])
+    app.include_router(watchlist.router, prefix="/v1", dependencies=[auth_dependency])
+    app.include_router(system.router, prefix="/v1", dependencies=[auth_dependency])
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/readyz")
+    async def readyz() -> Response:
+        status = await run_checks(await app_state.readiness_checks())
+        return JSONResponse(
+            {"healthy": status.healthy, "checks": status.checks},
+            status_code=200 if status.healthy else 503,
+        )
+
+    @app.get("/metrics")
+    async def metrics() -> Response:
+        body, content_type = render_latest()
+        return Response(content=body, media_type=content_type)
+
+    return app
+
+
+def main() -> None:
+    import uvicorn
+
+    settings = Settings()
+    app = create_app(AppState(settings), jwt_secret=settings.gateway_jwt_secret.get_secret_value())
+    uvicorn.run(app, host="0.0.0.0", port=8004)  # noqa: S104 - dev/container bind-all is intended
+
+
+if __name__ == "__main__":
+    main()

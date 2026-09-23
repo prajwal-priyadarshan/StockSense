@@ -7,6 +7,7 @@ from stocksense_data_access.live_state import LiveStateStore
 from stocksense_data_access.objectstore import ObjectStoreClient
 from stocksense_data_access.postgres import PostgresPool
 from stocksense_data_access.redis import RedisClient
+from stocksense_data_access.watchlist_repo import WatchlistRepository
 
 __version__ = "0.1.0"
 
@@ -18,5 +19,6 @@ __all__ = [
     "ObjectStoreClient",
     "PostgresPool",
     "RedisClient",
+    "WatchlistRepository",
     "as_of_clause",
 ]

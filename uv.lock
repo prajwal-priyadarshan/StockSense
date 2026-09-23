@@ -14,9 +14,11 @@ members = [
     "stocksense-data-access",
     "stocksense-domain",
     "stocksense-events",
+    "stocksense-gateway",
     "stocksense-llm-client",
     "stocksense-observability",
     "stocksense-price-scout",
+    "stocksense-push",
     "stocksense-replay",
     "stocksense-sample",
     "stocksense-schemas",
@@ -1533,6 +1535,15 @@ wheels = [
 ]
 
 [[package]]
+name = "pyjwt"
+version = "2.14.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/af/c3/8a3b59c25070cc61dc517fbdfa5dc0904670c96f605cc69759dc09166b99/pyjwt-2.14.0.tar.gz", hash = "sha256:77283c83fb56ecf566a886c757a714bc83668e38156de2cce8263302f42e0b86", size = 113177, upload-time = "2026-09-11T13:11:54.638Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9c/97/672cb32ce0dfea44b740cb7b4f97038463b9cf7c0ead1aacf595572851d6/pyjwt-2.14.0-py3-none-any.whl", hash = "sha256:ad0cef71c756a56e74863c2919cf0985f72decbcfcb550ee2f422e7c62b5eedc", size = 32896, upload-time = "2026-09-11T13:11:53.409Z" },
+]
+
+[[package]]
 name = "pyopenssl"
 version = "26.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1902,6 +1913,35 @@ requires-dist = [
 ]
 
 [[package]]
+name = "stocksense-gateway"
+version = "0.1.0"
+source = { editable = "services/gateway" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pyjwt" },
+    { name = "stocksense-clock" },
+    { name = "stocksense-config" },
+    { name = "stocksense-data-access" },
+    { name = "stocksense-domain" },
+    { name = "stocksense-observability" },
+    { name = "stocksense-schemas" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "pyjwt", specifier = ">=2.9" },
+    { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-config", editable = "packages/config" },
+    { name = "stocksense-data-access", editable = "packages/data_access" },
+    { name = "stocksense-domain", editable = "packages/domain" },
+    { name = "stocksense-observability", editable = "packages/observability" },
+    { name = "stocksense-schemas", editable = "packages/schemas" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
+]
+
+[[package]]
 name = "stocksense-llm-client"
 version = "0.1.0"
 source = { editable = "packages/llm_client" }
@@ -1944,6 +1984,33 @@ requires-dist = [
     { name = "stocksense-config", editable = "packages/config" },
     { name = "stocksense-data-access", editable = "packages/data_access" },
     { name = "stocksense-domain", editable = "packages/domain" },
+]
+
+[[package]]
+name = "stocksense-push"
+version = "0.1.0"
+source = { editable = "services/push" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "stocksense-clock" },
+    { name = "stocksense-config" },
+    { name = "stocksense-data-access" },
+    { name = "stocksense-events" },
+    { name = "stocksense-observability" },
+    { name = "stocksense-schemas" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-config", editable = "packages/config" },
+    { name = "stocksense-data-access", editable = "packages/data_access" },
+    { name = "stocksense-events", editable = "packages/events" },
+    { name = "stocksense-observability", editable = "packages/observability" },
+    { name = "stocksense-schemas", editable = "packages/schemas" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
 
 [[package]]

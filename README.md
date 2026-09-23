@@ -5,7 +5,7 @@ models uncertainty explicitly, reasons from traceable evidence, and learns from 
 past forecasts.
 
 [![CI](https://github.com/prajwal-priyadarshan/StockSense-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/prajwal-priyadarshan/StockSense-AI/actions/workflows/ci.yml)
-![Phase](https://img.shields.io/badge/Phase-01%20Foundation-f59e0b?style=flat-square)
+![Phase](https://img.shields.io/badge/Phase-02%20Real--time%20Data-f59e0b?style=flat-square)
 ![Status](https://img.shields.io/badge/Status-Pre--alpha%20(no%20live%20services)-lightgrey?style=flat-square)
 ![Not investment advice](https://img.shields.io/badge/Not-Investment%20Advice-ef4444?style=flat-square)
 
@@ -17,17 +17,20 @@ build plan this README summarises.
 
 ## Where the project is right now
 
-**Phase 01 — Foundation** is code-complete. Phase 00 (research, ADRs, repo bootstrap) is fully
-closed out.
+**Phase 02 — Real-time Data** is code-complete. Phases 00 (research, ADRs, repo bootstrap) and 01
+(foundation) are fully closed out / code-complete.
 
 | | |
 |---|---|
 | ✅ Done | Phase 00 — all constraints verified, all required ADRs accepted, monorepo skeleton, CI, conventions |
-| 🟡 In progress | Phase 01 — 7 shared packages, DB migrations, event plumbing, replay harness v0, and a sample service all **written and passing 117 unit/component tests** (`make lint && make typecheck && make test`). **Not yet verified against real infra** — `make up` (Redpanda/Postgres/Redis/MinIO/Temporal) has never actually been run. That's the next concrete step. |
-| ⚪ Not started | Phases 02–08 — real-time data, forecasting, belief engine, chat, alerts, trading |
+| ✅ Code-complete | Phase 01 — 7 shared packages, DB migrations, event plumbing, replay harness v0, a sample service — **301 unit/component tests passing** (`make lint && make typecheck && make test`), but never run against real infra (`make up`) |
+| 🟡 In progress | Phase 02 — instrument sync, historical backfill, tick ingestion, stream engine (bars + features + signals), push gateway, API gateway v0, dev dashboard — all written and covered by the same 301 tests. **No Kite Connect account or Docker infra was available to verify any of it live** — every broker-facing code path is unit-tested against mocks only, and zero live market sessions have been recorded (Phase 03 needs ≥5 before it can start). |
+| ⚪ Not started | Phases 03–08 — forecasting, belief engine, chat, alerts, trading |
 
-No runtime service is live and no data is flowing yet — see [`docs/PHASE-01-foundation.md`](docs/PHASE-01-foundation.md)
-§9/§14 for the exact, itemised verified-vs-pending list.
+No runtime service is live and no data is flowing yet — see
+[`docs/PHASE-01-foundation.md`](docs/PHASE-01-foundation.md) §9/§14 and
+[`docs/PHASE-02-realtime-data.md`](docs/PHASE-02-realtime-data.md) §9/§14 for the exact, itemised
+verified-vs-pending list.
 
 ## The build plan, phase by phase
 
@@ -43,7 +46,7 @@ flowchart LR
 
     subgraph R0["🔌 R0 · Plumbing"]
         direction LR
-        P00["Phase 00<br/>Research & Bootstrap"]:::done --> P01["Phase 01<br/>Foundation"]:::current --> P02["Phase 02<br/>Real-time Data"]:::planned
+        P00["Phase 00<br/>Research & Bootstrap"]:::done --> P01["Phase 01<br/>Foundation"]:::done --> P02["Phase 02<br/>Real-time Data"]:::current
     end
     subgraph R1["📊 R1 · Calibrated Core"]
         direction LR
@@ -145,7 +148,8 @@ configured (defined in Docker Compose but never started), or still ahead:
 |---|---|---|---|
 | Language | ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white) | ✅ In use | All services and packages, Python 3.11+ |
 | Validation & config | ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=flat-square&logo=pydantic&logoColor=white) | ✅ In use | Event schemas, typed settings (`packages/schemas`, `packages/config`) |
-| API layer | ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white) ![Uvicorn](https://img.shields.io/badge/Uvicorn-2A308B?style=flat-square&logo=uvicorn&logoColor=white) | ✅ In use | REST/SSE gateway; the sample service's `/healthz`, `/readyz`, `/metrics` |
+| API layer | ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white) ![Uvicorn](https://img.shields.io/badge/Uvicorn-2A308B?style=flat-square&logo=uvicorn&logoColor=white) | ✅ In use | `sample`, `stream_engine`, `tick_ingest`, `push`, `gateway` services (health/readyz/metrics + the gateway's `/v1` REST API) |
+| Broker | ![Kite Connect](https://img.shields.io/badge/Kite%20Connect-FF6B35?style=flat-square) (`kiteconnect` SDK) | 🛠️ Written, unverified | Auth, WebSocket ticks, historical backfill (`services/tick_ingest`, `services/scouts/price`) — **no Kite account was available to test any of it against a live feed** |
 | Event bus | ![Redpanda](https://img.shields.io/badge/Redpanda-EB1924?style=flat-square&logo=redpanda&logoColor=white) via ![Kafka protocol](https://img.shields.io/badge/Kafka%20protocol-231F20?style=flat-square&logo=apachekafka&logoColor=white) (`aiokafka` client) | 🛠️ Defined, not started | Durable event log every service publishes/subscribes to — **Redpanda is the actual server; "Kafka" here means the wire protocol it speaks** |
 | Relational + time-series | ![PostgreSQL](https://img.shields.io/badge/TimescaleDB%20%2F%20PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white) | 🛠️ Defined, not started | Event ledger, bars, projections (`asyncpg` client already written) |
 | Cache / pub-sub | ![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white) | 🛠️ Defined, not started | Idempotency keys, hot state, pub/sub fan-out |
@@ -156,10 +160,11 @@ configured (defined in Docker Compose but never started), or still ahead:
 | Containers | ![Docker](https://img.shields.io/badge/Docker%20Compose-2496ED?style=flat-square&logo=docker&logoColor=white) | 🛠️ Defined, not started | Local infra, brought up with `make up` |
 | Lint & format | ![Ruff](https://img.shields.io/badge/Ruff-D7FF64?style=flat-square&logo=ruff&logoColor=black) | ✅ In use | `make lint` |
 | Type checking | ![mypy](https://img.shields.io/badge/mypy%20(strict)-2A6DB2?style=flat-square&logo=python&logoColor=white) | ✅ In use | `make typecheck` |
-| Testing | ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white) | ✅ In use | `make test` — 117 tests passing today |
+| Testing | ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white) | ✅ In use | `make test` — 301 tests passing today |
 
 Not yet in the codebase at all: an LLM provider/gateway (`packages/llm_client` is still empty,
-ADR-0006 undecided), Dagster/MLflow (learning pipeline), and any Kite/broker integration.
+ADR-0006 undecided) and Dagster/MLflow (learning pipeline). The Kite broker integration exists in
+code (see above) but has never run against a real account.
 
 ## Repository layout
 

@@ -207,16 +207,33 @@ tests/
 
 ## 9. Acceptance criteria
 
-- [ ] During market hours, the dev page updates live for the whole v1 universe tier.
-- [ ] p95 tick-to-push latency within NFR-1 target on your hardware **[TARGET]** (record actual).
-- [ ] Killing the broker connection shows `degraded/down` status within seconds; after reconnect,
-      missing minute bars are backfilled and marked.
-- [ ] Minute bars in TimescaleDB match broker historical minute bars for a sampled day within
-      defined tolerance (record method and discrepancies).
-- [ ] Bar invariants hold (property tests).
-- [ ] Opening the page for a symbol outside the universe triggers dynamic subscription.
-- [ ] Replaying a recorded session regenerates identical bars and features.
-- [ ] At least 5 market sessions recorded before Phase 03 model work starts.
+Code-complete and verified by unit/component tests only — **no Kite Connect account or Docker
+infra was available in this build environment**, so nothing here was exercised against a live
+broker feed or live infra. See §14 for the full honest breakdown.
+
+- [ ] During market hours, the dev page updates live for the whole v1 universe tier — **not run**.
+      `web/dev-dashboard` (login → `/v1/dashboard` → WebSocket subscribe) is written and the
+      gateway/push-gateway endpoints it calls are unit-tested, but never opened in a browser
+      against a real feed.
+- [ ] p95 tick-to-push latency within NFR-1 target — **not measurable**; the tick-to-push latency
+      histogram itself isn't wired yet (push gateway's live relay loop is a documented gap, §14).
+- [ ] Killing the broker connection shows `degraded/down` status within seconds — `ConnectionManager`'s
+      `on_close`/`on_reconnect`/`on_noreconnect` callbacks are implemented and unit-tested
+      (`services/tick_ingest/tests/test_connection_manager.py`) but never exercised against a real
+      KiteTicker connection.
+- [ ] Minute bars in TimescaleDB match broker historical minute bars for a sampled day — **not
+      run**; no live Postgres or Kite account to compare against.
+- [x] Bar invariants hold (property tests) — `packages/domain/tests/test_bars.py`, Hypothesis.
+- [ ] Opening the page for a symbol outside the universe triggers dynamic subscription —
+      `SubscriptionManager`'s diffing logic is fully unit-tested
+      (`services/tick_ingest/tests/test_subscription_manager.py`), but the live loop that reacts
+      to a real `view.subscriptions` event and calls `ConnectionManager.subscribe()` isn't wired
+      end-to-end against a real connection.
+- [ ] Replaying a recorded session regenerates identical bars and features — the Phase 01 replay
+      harness's determinism guarantee (`tests/replay/`) still holds and is unaffected by Phase 02;
+      no Phase-02-specific recorded session exists yet to replay (none has been recorded, since
+      there's no live feed to record from).
+- [ ] At least 5 market sessions recorded — **zero recorded**; no live feed to record.
 
 ## 10. Tests
 
@@ -250,12 +267,12 @@ V2, V3, V4 (in practice, against live behaviour), V14.
 
 | Item | Result |
 |---|---|
-| Universe live-subscribed | |
-| p95 tick-to-push | |
-| Peak stream lag | |
-| Bar discrepancy vs broker | |
-| Sessions recorded | |
-| Date completed | |
+| Universe live-subscribed | **None** — no Kite Connect account available in this build environment. `SubscriptionManager` correctly computes the desired set (universe ∪ watchlist ∪ viewed) in unit tests, but nothing has ever actually subscribed to a live feed. |
+| p95 tick-to-push | **Not measured** — no live ticks exist, and the tick-to-push latency histogram isn't wired yet (the push gateway's Redis relay loop is a documented gap; see below). |
+| Peak stream lag | **Not measured** — no live Redpanda/consumer load to measure against. |
+| Bar discrepancy vs broker | **Not measured** — no live Kite historical API access to compare TimescaleDB bars against. |
+| Sessions recorded | **0** (target: ≥5 before Phase 03 starts) — no live feed to record from. **This blocks Phase 03**, which needs recorded sessions for calibration; resolve before starting Phase 03. |
+| Date completed | 2026-09-23 — **code-complete only**. Built and passing `make lint`/`make typecheck`/`make test` (301 tests): domain types (`Instrument`, `Bar`, `Universe`) with Hypothesis property tests; `packages/schemas` market/view event payloads and REST API models; `packages/data_access` additions (`BarsRepository`, `InstrumentsRepository`, `WatchlistRepository`); migrations 0006–0010 (instruments, universes, bars/features hypertables, continuous aggregates, corp actions, watchlists); `services/stream_engine` (bar builder, all 5 streaming features, signal detection — fully tested pure logic); `services/tick_ingest` (broker auth, connection manager, normaliser, gap detector, tick archive — broker-facing parts unit-tested against mocks only); `services/scouts/price` (instrument sync, daily/minute backfill with the verified 60-day windowing, corp actions); `services/push` (sessions, conflation, WebSocket protocol, connection handling); `services/gateway` (JWT auth incl. a real `/v1/auth/login`, all four v0 REST endpoints); `web/dev-dashboard` (vanilla-JS page); Grafana `realtime-latency.json`. **Known gaps, explicit rather than silent:** (1) no Kite Connect credentials were available, so every broker-facing code path (`connection_manager.py`, `broker_auth.py`, `instruments.py`, `backfill_daily.py`, `backfill_minute.py`) is unverified against a real account; (2) the push gateway's Redis `live:{symbol}` pub/sub → conflation → WebSocket relay loop isn't wired into `main.py` yet (nothing to relay without a live feed); (3) `handlers.py`'s live feature wiring only computes `log_return`/`realized_vol_30m` end-to-end — `vwap_deviation`, `volume_z_score` and `gap_vs_prev_close` have tested pure functions but aren't wired into the live handler pending their prerequisites (a `VolumeProfile` from backfilled history, prior-close tracking across restarts). Run `make up` against real infra and a real Kite account before treating this phase as functionally complete. |
 
 ## 15. Handoff to Phase 03
 

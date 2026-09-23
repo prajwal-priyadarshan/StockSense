@@ -42,10 +42,9 @@ async def backfill_daily(
 ) -> int:
     """Backfill daily bars for one instrument over `[from_date, to_date]`.
 
-    Each bar's `known_time` (via `Bar`/`BarsRepository`, which stamps it at write time) reflects
-    when it's actually being written, not a fabricated historical "as of" — the honest
-    `known_time` for backfilled data is a service-level policy the write path enforces
-    consistently (PHASE-02 §6.3.4); this function only shapes the price data itself.
+    `BarsRepository.write_bar` stamps each bar's `known_time` as its own `bar_end` — the session
+    close, not "whenever this backfill happened to run" — so replays stay honest about what was
+    actually knowable at each point in time (PHASE-02 §6.3.4).
     """
     candles = await asyncio.to_thread(
         kite.historical_data, instrument_token, from_date, to_date, "day"

@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr | None = None
     otel_exporter_otlp_traces_endpoint: str = "http://localhost:4318/v1/traces"
 
+    gateway_jwt_secret: SecretStr = SecretStr("dev-only-insecure-secret-change-me")
+    gateway_login_password: SecretStr = SecretStr("dev-only-insecure-password-change-me")
+
     @computed_field(repr=False)  # type: ignore[prop-decorator]
     @property
     def postgres_dsn(self) -> str:

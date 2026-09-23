@@ -1,0 +1,79 @@
+{
+  "uid": "stocksense-realtime-latency",
+  "title": "Real-time latency",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "timezone": "browser",
+  "time": { "from": "now-1h", "to": "now" },
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Tick ingest rate",
+      "description": "rate(stocksense_ticks_ingested_total[5m]) - services/tick_ingest.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "rate(stocksense_ticks_ingested_total[5m])" }]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Ticks processed/sec (by symbol)",
+      "description": "rate(stocksense_ticks_processed_total[5m]) - services/stream_engine.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "sum by (symbol) (rate(stocksense_ticks_processed_total[5m]))",
+          "legendFormat": "{{symbol}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Bars emitted/sec (by interval)",
+      "description": "rate(stocksense_bars_emitted_total[5m]) - services/stream_engine.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "sum by (interval) (rate(stocksense_bars_emitted_total[5m]))",
+          "legendFormat": "{{interval}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "title": "Tick-to-push latency (p50/p95/p99)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "options": {
+        "mode": "markdown",
+        "content": "**Not wired yet.** `TickPayload.recv_ts` carries the ingest timestamp through to the stream engine, but the push gateway's Redis `live:{symbol}` relay loop (`services/push/main.py`) isn't wired up yet - it has nothing to relay until a live tick feed exists (blocked on real Kite credentials). Add a `stocksense_tick_to_screen_seconds` histogram, recorded as `push_flush_time - recv_ts`, once that relay loop is built."
+      }
+    },
+    {
+      "id": 5,
+      "type": "text",
+      "title": "WS connections / conflation drops / feed status",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "options": {
+        "mode": "markdown",
+        "content": "**Not wired yet.** `SessionRegistry`/`ConflationBuffer` (`services/push`) track this state in-process but don't currently export it as Prometheus metrics - add `stocksense_ws_connections`, `stocksense_conflation_drops_total`, and a feed-status gauge (from `status:feed` in Redis) once the live relay loop makes them meaningful to watch."
+      }
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {}
+      }
+    ]
+  }
+}
