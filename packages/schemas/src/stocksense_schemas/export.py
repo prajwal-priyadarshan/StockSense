@@ -20,7 +20,12 @@ from stocksense_schemas.registry import registered_payloads
 EXPORTED_DIR = Path(__file__).resolve().parent.parent.parent / "exported"
 
 # Modules that register payloads as a side effect of import.
-_PAYLOAD_MODULES = ("stocksense_schemas.config_events", "stocksense_schemas.sample_events")
+_PAYLOAD_MODULES = (
+    "stocksense_schemas.config_events",
+    "stocksense_schemas.sample_events",
+    "stocksense_schemas.market_events",
+    "stocksense_schemas.view_events",
+)
 
 
 def _load_all_payload_modules() -> None:

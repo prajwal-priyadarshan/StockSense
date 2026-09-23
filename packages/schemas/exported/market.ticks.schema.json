@@ -1,0 +1,64 @@
+{
+  "event_type": "market.ticks",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "ask": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Ask"
+      },
+      "bid": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Bid"
+      },
+      "exchange_ts": {
+        "format": "date-time",
+        "title": "Exchange Ts",
+        "type": "string"
+      },
+      "instrument_token": {
+        "title": "Instrument Token",
+        "type": "integer"
+      },
+      "ltp": {
+        "title": "Ltp",
+        "type": "number"
+      },
+      "recv_ts": {
+        "format": "date-time",
+        "title": "Recv Ts",
+        "type": "string"
+      },
+      "volume": {
+        "title": "Volume",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "instrument_token",
+      "ltp",
+      "volume",
+      "exchange_ts",
+      "recv_ts"
+    ],
+    "title": "TickPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

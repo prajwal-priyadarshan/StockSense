@@ -1,0 +1,36 @@
+{
+  "event_type": "market.gap.detected",
+  "json_schema": {
+    "additionalProperties": false,
+    "description": "Emitted when no tick arrives for an actively traded instrument for longer than the\nconfigured threshold during a session (PHASE-02 \u00a76.4.4).",
+    "properties": {
+      "detected_at": {
+        "format": "date-time",
+        "title": "Detected At",
+        "type": "string"
+      },
+      "gap_seconds": {
+        "title": "Gap Seconds",
+        "type": "number"
+      },
+      "instrument_token": {
+        "title": "Instrument Token",
+        "type": "integer"
+      },
+      "last_tick_at": {
+        "format": "date-time",
+        "title": "Last Tick At",
+        "type": "string"
+      }
+    },
+    "required": [
+      "instrument_token",
+      "last_tick_at",
+      "detected_at",
+      "gap_seconds"
+    ],
+    "title": "GapDetectedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

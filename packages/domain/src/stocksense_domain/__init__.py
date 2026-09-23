@@ -1,17 +1,24 @@
 """StockSense domain package: core value types and enums used across all services."""
 
+from stocksense_domain.bars import Bar
 from stocksense_domain.enums import Horizon, MarketSessionState, Scenario
+from stocksense_domain.instruments import Instrument
 from stocksense_domain.types import EventId, Money, Pct, SnapshotId, Symbol
+from stocksense_domain.universe import Universe, UniverseTier
 
 __version__ = "0.1.0"
 
 __all__ = [
+    "Bar",
     "EventId",
     "Horizon",
+    "Instrument",
     "MarketSessionState",
     "Money",
     "Pct",
     "Scenario",
     "SnapshotId",
     "Symbol",
+    "Universe",
+    "UniverseTier",
 ]

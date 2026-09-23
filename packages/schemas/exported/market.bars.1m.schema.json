@@ -1,0 +1,79 @@
+{
+  "event_type": "market.bars.1m",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "bar_end": {
+        "format": "date-time",
+        "title": "Bar End",
+        "type": "string"
+      },
+      "bar_start": {
+        "format": "date-time",
+        "title": "Bar Start",
+        "type": "string"
+      },
+      "close": {
+        "title": "Close",
+        "type": "number"
+      },
+      "high": {
+        "title": "High",
+        "type": "number"
+      },
+      "is_final": {
+        "default": true,
+        "title": "Is Final",
+        "type": "boolean"
+      },
+      "low": {
+        "title": "Low",
+        "type": "number"
+      },
+      "open": {
+        "title": "Open",
+        "type": "number"
+      },
+      "trades": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Trades"
+      },
+      "volume": {
+        "title": "Volume",
+        "type": "integer"
+      },
+      "vwap": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Vwap"
+      }
+    },
+    "required": [
+      "open",
+      "high",
+      "low",
+      "close",
+      "volume",
+      "bar_start",
+      "bar_end"
+    ],
+    "title": "Bar1mPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

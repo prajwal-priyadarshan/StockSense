@@ -1,0 +1,45 @@
+{
+  "event_type": "market.signals",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "signal_type": {
+        "title": "Signal Type",
+        "type": "string"
+      },
+      "threshold": {
+        "title": "Threshold",
+        "type": "number"
+      },
+      "value": {
+        "title": "Value",
+        "type": "number"
+      },
+      "window": {
+        "title": "Window",
+        "type": "string"
+      },
+      "z_score": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Z Score"
+      }
+    },
+    "required": [
+      "signal_type",
+      "value",
+      "threshold",
+      "window"
+    ],
+    "title": "SignalPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}
