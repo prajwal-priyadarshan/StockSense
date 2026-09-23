@@ -1,7 +1,7 @@
 # ADR 0005: Agent framework
 
-Status: proposed
-Date: 2026-09-22
+Status: accepted
+Date: 2026-09-22 (accepted 2026-09-23)
 
 Context: Phase 05 introduces LLM agents (Conductor, Analysts, Skeptic, Narrator) that run inside
 Temporal activities and must produce structured, validated output — never raw text used as a
@@ -19,5 +19,8 @@ Alternatives considered:
 Consequences: Agents are defined as PydanticAI `Agent` instances with typed result models drawn
 from `packages/schemas`; the Skeptic and Auditor consume the same typed outputs.
 
-Verification notes: Confirm current PydanticAI stability/maturity and Temporal-activity
-compatibility in `docs/research/tooling.md` before Phase 05.
+Verification notes: `docs/research/tooling.md` confirms PydanticAI reached API-stability ("v1")
+in Sep 2025 with a backward-compatible API guarantee, MIT-licensed, actively maintained by the
+Pydantic team. No Temporal-specific incompatibility found; as plain Python objects, PydanticAI
+`Agent` calls run inside Temporal activities like any other Python code (confirmed at
+implementation in Phase 05).

@@ -1,7 +1,7 @@
 # ADR 0003: Kafka client library
 
-Status: proposed
-Date: 2026-09-22
+Status: accepted
+Date: 2026-09-22 (accepted 2026-09-23)
 
 Context: The event bus is Redpanda (Kafka-API-compatible). Consumers/producers are async FastAPI
 services and Temporal activities, so the client needs solid async support.
@@ -20,5 +20,8 @@ Consequences: Revisit if sustained consumer lag or throughput per partition beco
 (see ADR-0004 migration criteria) — confluent-kafka is the fallback if aiokafka's throughput
 ceiling is hit.
 
-Verification notes: Confirm aiokafka's current maintenance status and Redpanda compatibility in
-`docs/research/tooling.md`.
+Verification notes: `docs/research/tooling.md` confirms aiokafka is asyncio-native and Apache-2.0,
+maintained by aio-libs at lower velocity than confluent-kafka-python's commercially-backed team —
+an accepted trade-off given no licence issue either way and confluent-kafka's async support being
+a thin bolted-on wrapper rather than asyncio-native. No Redpanda-specific incompatibility found;
+both clients speak the Kafka wire protocol Redpanda implements.

@@ -1,0 +1,69 @@
+{
+  "uid": "stocksense-platform",
+  "title": "Platform",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "timezone": "browser",
+  "time": { "from": "now-1h", "to": "now" },
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Events processed/sec (by topic)",
+      "description": "rate(stocksense_events_processed_total[5m]) - emitted by EventConsumer handlers via packages/observability counters.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "sum by (topic) (rate(stocksense_events_processed_total[5m]))",
+          "legendFormat": "{{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "DLQ writes/sec (by topic)",
+      "description": "rate(stocksense_events_dlq_total[5m]) - a non-zero rate means a consumer is failing permanently on some messages.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        {
+          "expr": "sum by (topic) (rate(stocksense_events_dlq_total[5m]))",
+          "legendFormat": "{{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Service health (Prometheus scrape targets up)",
+      "description": "Standard Prometheus `up` metric per scrape job. Add a job per service in infra/prometheus/prometheus.yml as it starts exposing /metrics.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "up", "legendFormat": "{{job}}" }]
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "title": "Consumer lag",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "options": {
+        "mode": "markdown",
+        "content": "**Not wired yet.** Consumer-group lag needs a Kafka/Redpanda lag exporter (e.g. `kminion`) as its own scrape target - out of scope for Phase 01, add when a phase's throughput work needs to watch it."
+      }
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {}
+      }
+    ]
+  }
+}

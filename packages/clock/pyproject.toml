@@ -3,7 +3,10 @@ name = "stocksense_clock"
 version = "0.1.0"
 description = "StockSense clock package"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["stocksense_domain"]
+
+[tool.uv.sources]
+stocksense_domain = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

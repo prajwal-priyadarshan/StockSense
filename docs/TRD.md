@@ -529,19 +529,19 @@ Initial ADRs required (Phase 00): 0001 monorepo & packaging; 0002 pinned stack v
 
 ## 18. Verification register
 
-| ID | Item | Verify against | Needed by |
-|---|---|---|---|
-| V1 | Kite Connect pricing and what it includes (historical data, WebSocket) | Zerodha official docs | Phase 00 |
-| V2 | KiteTicker instrument limits per connection, connections per key, modes | Kite Connect docs | Phase 02 |
-| V3 | Access token validity and re-login requirements | Kite Connect docs | Phase 02 |
-| V4 | Granularity of retail tick feed | Kite Connect docs | Phase 02 |
-| V5 | NSE/BSE data terms of use for automated access | NSE/BSE sites | Phase 00 |
-| V6 | nselib / jugaad-data current functionality and maintenance | Project repos | Phase 04 |
-| V7 | News source licensing/terms | Provider terms | Phase 05 |
-| V8 | SEBI retail algo framework: algo IDs, static IP, order-rate thresholds | SEBI circulars, broker notices | Phase 07/08 |
-| V9 | Temporal Python SDK features (signals, timers, versioning) | Temporal docs | Phase 06 |
-| V10 | TimescaleDB / Redpanda licence terms for your use | Vendor licences | Phase 00 |
-| V11 | pgvector index types on chosen Postgres | pgvector docs | Phase 05 |
-| V12 | `arch`, `hmmlearn`, `MAPIE`, `properscoring` APIs | Library docs | Phase 03 |
-| V13 | Adaptive conformal inference method details | Original papers | Phase 03 |
-| V14 | NSE trading session timings and holiday calendar source | NSE | Phase 02 |
+| ID | Item | Verify against | Needed by | Status |
+|---|---|---|---|---|
+| V1 | Kite Connect pricing and what it includes (historical data, WebSocket) | Zerodha official docs | Phase 00 | **Done** — ₹500/mo per API key, includes REST + historical + WebSocket. `docs/research/broker.md`. |
+| V2 | KiteTicker instrument limits per connection, connections per key, modes | Kite Connect docs | Phase 02 | **Done** — 3,000 instruments/connection, 3 connections/key. `docs/research/broker.md`. |
+| V3 | Access token validity and re-login requirements | Kite Connect docs | Phase 02 | **Done** — expires daily ~06:45–07:30 IST, manual re-login required, no refresh token. `docs/research/broker.md`. |
+| V4 | Granularity of retail tick feed | Kite Connect docs | Phase 02 | **Done** — per-request lookback caps (60d for 1-min up to 2000d for daily). `docs/research/broker.md`. |
+| V5 | NSE/BSE data terms of use for automated access | NSE/BSE sites | Phase 00 | **Done, open grey area** — NSE ToU explicitly prohibits automated scraping without consent; treat as personal-use-only, non-critical, non-redistributed. `docs/research/exchange-data.md`. |
+| V6 | nselib / jugaad-data current functionality and maintenance | Project repos | Phase 04 | **Done, tested live** — bulk/block deals, ban list, constituents work via `nselib`; `cash_market` broken on import (use `nsdl_fpi`); `xlrd` must be pinned. `docs/research/nse-libraries.md`. |
+| V7 | News source licensing/terms | Provider terms | Phase 05 | **Done** — BSE Corporate Announcements RSS + Economic Times Markets RSS chosen for v1. `docs/research/news-sources.md`. |
+| V8 | SEBI retail algo framework: algo IDs, static IP, order-rate thresholds | SEBI circulars, broker notices | Phase 07/08 | **Initial pass done** — static IP whitelisting for order endpoints, 10 orders/sec threshold before Algo-ID registration required; re-verify against primary circular text before Phase 07/08. `docs/research/regulation.md`. |
+| V9 | Temporal Python SDK features (signals, timers, versioning) | Temporal docs | Phase 06 | Not yet researched — deferred to Phase 06 per original schedule. |
+| V10 | TimescaleDB / Redpanda licence terms for your use | Vendor licences | Phase 00 | **Done** — both dual-licensed (TSL / BSL respectively), free for self-hosted personal use, restricted only from being resold as a hosted service. `docs/research/tooling.md`. |
+| V11 | pgvector index types on chosen Postgres | pgvector docs | Phase 05 | Not yet researched — deferred to Phase 05 per original schedule. |
+| V12 | `arch`, `hmmlearn`, `MAPIE`, `properscoring` APIs | Library docs | Phase 03 | Versions/maintenance checked in `docs/research/tooling.md` (Phase 00 pass); `hmmlearn` and `properscoring` flagged low-velocity/likely-unmaintained — full API verification still deferred to Phase 03. |
+| V13 | Adaptive conformal inference method details | Original papers | Phase 03 | Not yet researched — deferred to Phase 03 per original schedule. |
+| V14 | NSE trading session timings and holiday calendar source | NSE | Phase 02 | **Done** — session timings recorded; holiday calendar to be manually transcribed into `packages/config` yearly, not scraped at runtime. `docs/research/exchange-data.md`. |

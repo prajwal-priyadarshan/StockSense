@@ -1,7 +1,7 @@
 # ADR 0001: Monorepo and packaging
 
-Status: proposed
-Date: 2026-09-22
+Status: accepted
+Date: 2026-09-22 (accepted 2026-09-23)
 
 Context: StockSense is a Python monorepo with several shared packages (`schemas`, `domain`,
 `clock`, `events`, `data_access`, `llm_client`, `config`, `observability`) and per-phase services
@@ -23,5 +23,6 @@ Consequences: All tooling (Makefile, CI, pre-commit) is written against `uv`. Ad
 package/service means adding a `pyproject.toml` under `packages/` or `services/` — no separate
 registration step.
 
-Verification notes: Confirm current `uv` stable version and any workspace-glob edge cases in
-`docs/research/tooling.md` before treating this as accepted.
+Verification notes: `docs/research/tooling.md` confirms `uv` is current, actively maintained, and
+Apache-2.0/MIT; no workspace-glob issues surfaced (the workspace already builds/lints/tests
+cleanly with `members = ["packages/*", "services/*"]`).

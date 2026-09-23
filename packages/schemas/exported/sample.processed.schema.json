@@ -1,0 +1,24 @@
+{
+  "event_type": "sample.processed",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "message": {
+        "title": "Message",
+        "type": "string"
+      },
+      "source_event_id": {
+        "format": "uuid",
+        "title": "Source Event Id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "source_event_id",
+      "message"
+    ],
+    "title": "SampleProcessedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

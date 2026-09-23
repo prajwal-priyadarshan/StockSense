@@ -3,7 +3,13 @@ name = "stocksense_schemas"
 version = "0.1.0"
 description = "StockSense schemas package"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["pydantic>=2.9,<3", "stocksense_domain"]
+
+[tool.uv.sources]
+stocksense_domain = { workspace = true }
+
+[project.scripts]
+stocksense-schemas-export = "stocksense_schemas.export:main"
 
 [build-system]
 requires = ["hatchling"]

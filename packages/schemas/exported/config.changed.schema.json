@@ -1,0 +1,34 @@
+{
+  "event_type": "config.changed",
+  "json_schema": {
+    "$defs": {
+      "JsonValue": {}
+    },
+    "additionalProperties": false,
+    "properties": {
+      "actor": {
+        "title": "Actor",
+        "type": "string"
+      },
+      "key": {
+        "title": "Key",
+        "type": "string"
+      },
+      "new": {
+        "$ref": "#/$defs/JsonValue",
+        "default": null
+      },
+      "old": {
+        "$ref": "#/$defs/JsonValue",
+        "default": null
+      }
+    },
+    "required": [
+      "key",
+      "actor"
+    ],
+    "title": "ConfigChangedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

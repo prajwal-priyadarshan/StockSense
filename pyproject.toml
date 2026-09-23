@@ -8,12 +8,13 @@ requires-python = ">=3.11"
 package = false
 
 [tool.uv.workspace]
-members = ["packages/*", "services/*"]
+members = ["packages/*", "services/*", "replay"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
 extend-exclude = ["archive"]
+extend-include = ["infra/scripts/*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
@@ -23,9 +24,33 @@ python_version = "3.11"
 strict = true
 warn_unused_ignores = true
 
+# Third-party libraries with no type stubs and no py.typed marker.
+[[tool.mypy.overrides]]
+module = [
+    "asyncpg",
+    "asyncpg.*",
+    "boto3",
+    "boto3.*",
+    "botocore",
+    "botocore.*",
+    "aiokafka",
+    "aiokafka.*",
+]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["packages", "services", "tests"]
 addopts = "-ra --import-mode=importlib"
 
 [dependency-groups]
-dev = ["ruff", "mypy", "pytest", "pytest-cov", "hypothesis", "pre-commit"]
+dev = [
+    "ruff",
+    "mypy",
+    "pytest",
+    "pytest-cov",
+    "hypothesis",
+    "pre-commit",
+    "pyyaml",
+    "types-pyyaml",
+    "httpx",
+]

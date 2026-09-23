@@ -1,0 +1,24 @@
+# Kafka/Redpanda topic catalogue (TRD §6.3). Extend this file as later phases add topics, then
+# run `infra/scripts/create_topics` (idempotent - only creates what's missing).
+#
+# Only Phase 01's actual topics are listed here (the sample service's proof-of-pattern events and
+# runtime config); later phases add their own topics alongside the code that uses them.
+topics:
+  - name: sample.created
+    partitions: 3
+    retention_ms: 604800000 # 7 days - test-only topic (PHASE-01 §6.11)
+  - name: sample.created.dlq
+    partitions: 1
+    retention_ms: -1 # DLQ topics are retained indefinitely (TRD §6.3)
+  - name: sample.processed
+    partitions: 3
+    retention_ms: 604800000
+  - name: sample.processed.dlq
+    partitions: 1
+    retention_ms: -1
+  - name: config.changed
+    partitions: 1
+    retention_ms: -1 # long retention: also persisted to ledger.config_versions
+  - name: config.changed.dlq
+    partitions: 1
+    retention_ms: -1

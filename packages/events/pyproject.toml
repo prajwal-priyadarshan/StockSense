@@ -3,7 +3,20 @@ name = "stocksense_events"
 version = "0.1.0"
 description = "StockSense events package"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "aiokafka>=0.11",
+    "opentelemetry-api>=1.27",
+    "stocksense_clock",
+    "stocksense_data_access",
+    "stocksense_observability",
+    "stocksense_schemas",
+]
+
+[tool.uv.sources]
+stocksense_clock = { workspace = true }
+stocksense_data_access = { workspace = true }
+stocksense_observability = { workspace = true }
+stocksense_schemas = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

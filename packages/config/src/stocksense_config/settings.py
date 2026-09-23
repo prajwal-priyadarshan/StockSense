@@ -1,0 +1,71 @@
+"""Typed application settings, loaded from the environment and `.env` (TRD §4, PHASE-01 §6.2.1).
+
+Field names mirror `.env.example` exactly (case-insensitively) — extend both together. Secrets use
+`pydantic.SecretStr` so they never appear in `repr()`/`str()`, and therefore never leak through the
+JSON logger's `default=str` fallback (`stocksense_observability.logging`).
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+from pydantic import SecretStr, computed_field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Environment(StrEnum):
+    LOCAL = "local"
+    REPLAY = "replay"
+    PAPER = "paper"
+    LIVE = "live"
+
+
+class ClockMode(StrEnum):
+    LIVE = "live"
+    REPLAY = "replay"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    stocksense_env: Environment = Environment.LOCAL
+    clock_mode: ClockMode = ClockMode.LIVE
+
+    kite_api_key: str | None = None
+    kite_api_secret: SecretStr | None = None
+    kite_access_token: SecretStr | None = None
+
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_db: str = "stocksense"
+    postgres_user: str = "stocksense"
+    postgres_password: SecretStr = SecretStr("")
+
+    redis_url: str = "redis://localhost:6379/0"
+
+    kafka_bootstrap_servers: str = "localhost:9092"
+
+    s3_endpoint_url: str = "http://localhost:9000"
+    s3_access_key: str | None = None
+    s3_secret_key: SecretStr | None = None
+    s3_bucket: str = "stocksense-dev"
+
+    temporal_address: str = "localhost:7233"
+
+    universe_tier: str = "T2"
+
+    llm_gateway_provider: str | None = None
+    llm_daily_budget_usd: float | None = None
+
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    otel_exporter_otlp_traces_endpoint: str = "http://localhost:4318/v1/traces"
+
+    @computed_field(repr=False)  # type: ignore[prop-decorator]
+    @property
+    def postgres_dsn(self) -> str:
+        password = self.postgres_password.get_secret_value()
+        return (
+            f"postgresql://{self.postgres_user}:{password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )

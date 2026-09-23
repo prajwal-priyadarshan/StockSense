@@ -1,6 +1,6 @@
 # ADR 0007: Horizons and scenarios
 
-Status: proposed
+Status: accepted
 Date: 2026-09-22
 
 Context: `PRD.md` §"Open questions" proposes horizons and a scenario set; `TRD.md` §"quant models"

@@ -1,0 +1,194 @@
+# Local development infrastructure (PHASE-01 §6.1). `make up` starts the default profile only
+# (Postgres/TimescaleDB+pgvector, Redis, Redpanda+console, MinIO); add `--profile observability`
+# and/or `--profile workflows` to also bring up the OTel/Prometheus/Grafana stack and Temporal.
+#
+# Image tags below are rolling (`latest` / major-version only) - this is a dev-only compose file,
+# not a production deployment; pin exact versions (ADR-0002 style) if/when that starts to matter.
+
+name: stocksense-infra
+
+networks:
+  stocksense:
+    name: stocksense
+
+volumes:
+  postgres_data:
+  redis_data:
+  redpanda_data:
+  minio_data:
+  grafana_data:
+
+services:
+  postgres:
+    # timescaledb-ha bundles both TimescaleDB and pgvector in one image (TRD §4.8: they share one
+    # Postgres cluster in v1) - confirmed available together per docs/research/tooling.md.
+    image: timescale/timescaledb-ha:pg16
+    container_name: stocksense-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-stocksense}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stocksense}
+      POSTGRES_DB: ${POSTGRES_DB:-stocksense}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/home/postgres/pgdata/data
+    networks: [stocksense]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-stocksense}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7
+    container_name: stocksense-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks: [stocksense]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    container_name: stocksense-redpanda
+    restart: unless-stopped
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092
+      - --pandaproxy-addr=0.0.0.0:8082
+      - --advertise-pandaproxy-addr=redpanda:8082
+      - --schema-registry-addr=0.0.0.0:8081
+    ports:
+      - "9092:9092"
+      - "8081:8081"
+      - "8082:8082"
+      - "9644:9644"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    networks: [stocksense]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redpanda-console:
+    image: docker.redpanda.com/redpandadata/console:latest
+    container_name: stocksense-redpanda-console
+    restart: unless-stopped
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    ports:
+      - "8080:8080"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    networks: [stocksense]
+
+  minio:
+    image: minio/minio:latest
+    container_name: stocksense-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-stocksense}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-stocksense-dev-secret}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    networks: [stocksense]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  temporal:
+    image: temporalio/auto-setup:latest
+    container_name: stocksense-temporal
+    restart: unless-stopped
+    profiles: ["workflows"]
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-stocksense}
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:-stocksense}
+      POSTGRES_SEEDS: postgres
+    ports:
+      - "7233:7233"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [stocksense]
+
+  temporal-ui:
+    image: temporalio/ui:latest
+    container_name: stocksense-temporal-ui
+    restart: unless-stopped
+    profiles: ["workflows"]
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8088:8080"
+    depends_on: [temporal]
+    networks: [stocksense]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: stocksense-otel-collector
+    restart: unless-stopped
+    profiles: ["observability"]
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    volumes:
+      - ../otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+    ports:
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+      - "8889:8889" # Prometheus exporter (scraped by prometheus below)
+    networks: [stocksense]
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: stocksense-prometheus
+    restart: unless-stopped
+    profiles: ["observability"]
+    volumes:
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks: [stocksense]
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: stocksense-grafana
+    restart: unless-stopped
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ../grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on: [prometheus]
+    networks: [stocksense]

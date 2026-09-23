@@ -179,13 +179,19 @@ stocksense/
 
 ## 9. Acceptance criteria
 
-- [ ] Every item V1, V5, V10 has a documented answer with a source link.
-- [ ] V2, V3, V4, V14 researched; open questions listed if not fully answered.
-- [ ] ADR 0009 states the v1 universe tier and why (based on broker limits and cost).
-- [ ] ADR 0007 states horizons, scenario definitions and thresholds.
-- [ ] `make setup && make lint && make typecheck && make test` succeed on a clean clone.
-- [ ] CI is green on the main branch.
-- [ ] No secrets anywhere in the repository history.
+- [x] Every item V1, V5, V10 has a documented answer with a source link.
+- [x] V2, V3, V4, V14 researched; open questions listed if not fully answered.
+- [x] ADR 0009 states the v1 universe tier and why (based on broker limits and cost).
+- [x] ADR 0007 states horizons, scenario definitions and thresholds.
+- [x] `make setup && make lint && make typecheck && make test` succeed on a clean clone.
+- [ ] CI is green on the main branch (not independently verified — no `gh` CLI/API auth available
+      in this pass; the same checks pass locally, so CI should be green once pushed, but this
+      wasn't confirmed against the actual GitHub Actions run).
+- [ ] No secrets anywhere in the repository history — **fails**: a real `GROQ_API_KEY` and
+      `NEWS_API_KEY` are committed in the retired `archive/legacy-app` history (commit `badb41f`,
+      already on `origin/main`). Owner has chosen to rotate the keys at the provider rather than
+      rewrite git history; history was deliberately left untouched. Both keys should be treated as
+      compromised regardless of the repo being private.
 
 ## 10. Tests
 
@@ -214,11 +220,11 @@ V1, V2, V3, V4, V5, V6 (initial), V7 (initial), V8 (initial), V10, V14.
 
 | Item | Result |
 |---|---|
-| Universe tier chosen | |
-| Horizons confirmed | |
-| Kite limits found | |
-| Architecture changes required | |
-| Date completed | |
+| Universe tier chosen | T2 — Nifty 50 (ADR-0009). Broker instrument limits do not constrain this choice (Nifty 50 uses ~1.7% of a single WebSocket connection's 3,000-instrument budget, Nifty 500 only ~17%); the deciding factors are TimescaleDB write volume and LLM evidence-extraction cost, kept bounded at T2 while the pipeline is unproven. |
+| Horizons confirmed | Intraday nowcast, 1d, 5d, 20d; scenarios `rerate`/`range`/`derate` on `±k·σ_h`, `k=1.0` uniform starting threshold, to be tuned per horizon/regime after Phase 03 calibration data (ADR-0007). |
+| Kite limits found | ₹500/month per API key (REST + historical + WebSocket, no separate tiers). WebSocket: 3,000 instruments/connection, 3 connections/key. Access tokens expire daily ~06:45–07:30 IST, manual re-login required (no refresh token). Historical minute-bar lookback capped at 60 days/request (longer for coarser intervals; 2000 days for daily). Orders: 10 req/s, 400/min, 5,000/day, max 25 modifications/order. Full detail in `docs/research/broker.md`. |
+| Architecture changes required | None forced. Two new infra requirements surfaced (not architecture changes): (1) Phase 08's broker adapter needs a stable/static egress IP for SEBI's algo-trading static-IP-whitelisting rule (`docs/research/regulation.md`); (2) `nselib`'s `cash_market` submodule is broken on import in the current release — use `nselib.nsdl_fpi` for FPI flow instead, and pin `xlrd>=2.0.1` alongside `nselib` (`docs/research/nse-libraries.md`). Both are adapter-level/config-level items, absorbed by the existing "unofficial sources degrade gracefully" design principle. |
+| Date completed | 2026-09-23 |
 
 ## 15. Handoff to Phase 01
 

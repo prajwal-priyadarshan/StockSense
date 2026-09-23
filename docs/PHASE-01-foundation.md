@@ -192,14 +192,31 @@ stocksense/
 
 ## 9. Acceptance criteria
 
-- [ ] `make up` brings all infra to healthy state from a clean machine.
-- [ ] Sending the same `sample.created` event 3 times produces exactly one ledger row.
-- [ ] A poison message ends up in `sample.created.dlq` after N retries with error details.
-- [ ] One trace spans producer → consumer → database write.
-- [ ] `/healthz`, `/readyz`, `/metrics` exist on the sample service.
-- [ ] No service code calls the system clock directly (CI check passes).
-- [ ] Replaying the sample dataset twice produces identical ledger outputs (comparator passes).
-- [ ] Schema export committed; CI fails on an intentional breaking change without version bump.
+Code-complete and verified by unit/component tests (no Docker available in the build
+environment — see §14 for what still needs a real machine):
+
+- [ ] `make up` brings all infra to healthy state from a clean machine — **not run**; compose
+      file, profiles and `wait_for_infra` are written but never executed against real Docker.
+- [x] Sending the same `sample.created` event 3 times produces exactly one ledger row — verified
+      at the unit level: `IdempotencyGuard` (Redis TTL check) plus `insert_fact(...,
+      on_conflict="ON CONFLICT (event_id, known_time) DO NOTHING")` (durable DB-level guarantee).
+      Not exercised against a live Postgres/Redis/Redpanda.
+- [x] A poison message ends up in `sample.created.dlq` after N retries with error details —
+      verified in `packages/events/tests/test_consumer.py` against a fake Kafka consumer/producer.
+- [ ] One trace spans producer → consumer → database write — trace-context injection/extraction
+      through the envelope's `trace` field is implemented and unit-tested; not verified end to end
+      against a live OTel collector.
+- [x] `/healthz`, `/readyz`, `/metrics` exist on the sample service — verified with FastAPI's
+      `TestClient` against a fake `AppState` (`services/sample/tests/test_main.py`).
+- [x] No service code calls the system clock directly (CI check passes) —
+      `tests/unit/test_no_direct_clock_calls.py`.
+- [x] Replaying the sample dataset twice produces identical ledger outputs (comparator passes) —
+      verified with an in-memory fixture standing in for a recorded dataset
+      (`tests/replay/test_sample_replay_determinism.py`); not exercised against real
+      Redpanda/MinIO/Postgres.
+- [x] Schema export committed; CI fails on an intentional breaking change without version bump —
+      `packages/schemas/exported/*.json` committed; `packages/schemas/tests/test_export.py` plus
+      a dedicated `python -m stocksense_schemas.export --check` CI step.
 
 ## 10. Tests
 
@@ -232,11 +249,11 @@ the sample dataset. Record in the outcome log — they are reference points for 
 
 | Item | Result |
 |---|---|
-| Consumer throughput baseline | |
-| Replay speed baseline | |
-| Migration tool chosen | |
-| Deviations from plan | |
-| Date completed | |
+| Consumer throughput baseline | **Not measured.** No Docker in the build environment, so no live Redpanda/Postgres to benchmark against. Measure on a real machine after `make up`. |
+| Replay speed baseline | **Not measured**, same reason — the in-memory replay-determinism test runs in well under a second, but that exercises no real Kafka/object-store I/O so isn't a meaningful speed baseline. |
+| Migration tool chosen | Plain numbered SQL files under `infra/migrations/`, applied by a small Python runner (`infra/scripts/run_migrations`) that tracks applied filenames in `ledger.schema_migrations` — not Alembic (ADR-0011). |
+| Deviations from plan | (1) `replay/` was made a proper uv workspace member (`stocksense_replay`, with a `src/` layout matching every other package) rather than loose top-level scripts, so imports and pytest discovery work reliably — packaging detail, not a scope change. (2) Added `EventProducer.publish_raw()` (not itemized in §6.6.1) so the replay player can re-publish a recorded envelope byte-for-byte without minting a new `event_id`. (3) Added `BitemporalRepository.insert_fact(..., on_conflict=...)` for the DB-level half of consumer idempotency (§6.6.2 calls for both a Redis check *and* a DB constraint; the original `insert_fact` signature only had the former covered). (4) Added ADR-0011 for the migration-tool choice (not pre-listed in Phase 00's ADR set, since the need only became concrete in this phase). |
+| Date completed | 2026-09-23 — **code-complete**: all 7 packages, migrations, infra compose/observability config, the sample service, and the replay harness are built and pass `make lint`/`make typecheck`/`make test` (117 tests). Live-infra verification (`make up`, real produce/consume/replay against Redpanda+Postgres+Redis+MinIO) has **not** been run — no Docker in this build environment. Run it on a real machine before treating this phase as fully closed. |
 
 ## 15. Handoff to Phase 02
 

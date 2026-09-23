@@ -1,6 +1,6 @@
 # ADR 0004: Stream processing approach
 
-Status: proposed
+Status: accepted
 Date: 2026-09-22
 
 Context: Phase 02 needs to process live tick/bar streams. A dedicated stream-processing framework

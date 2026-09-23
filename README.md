@@ -10,8 +10,12 @@ build plan.
 
 ## Status
 
-Bootstrapping (Phase 00). No runtime services exist yet. See `docs/PHASE-00-research-and-bootstrap.md`
-for the current phase's scope and acceptance criteria.
+Phase 01 (Foundation) is code-complete: the shared packages, database migrations, event
+producer/consumer plumbing, a proof-of-pattern sample service, and the replay harness are built
+and pass `make lint`/`make typecheck`/`make test`. Live-infra verification (`make up` against real
+Redpanda/Postgres/Redis/MinIO) has not yet been run in this environment — see
+`docs/PHASE-01-foundation.md` §9/§14 for exactly what's verified vs. still pending on a real
+machine.
 
 ## Repository layout
 
