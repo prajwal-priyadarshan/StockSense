@@ -1559,6 +1559,7 @@ dependencies = [
     { name = "asyncpg" },
     { name = "boto3" },
     { name = "redis" },
+    { name = "stocksense-domain" },
 ]
 
 [package.metadata]
@@ -1566,6 +1567,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.30" },
     { name = "boto3", specifier = ">=1.35" },
     { name = "redis", specifier = ">=5.2" },
+    { name = "stocksense-domain", editable = "packages/domain" },
 ]
 
 [[package]]

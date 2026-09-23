@@ -1,0 +1,73 @@
+"""Bars repository: writes/reads OHLCV bars in TimescaleDB (`market.bars_1s/1m/1d`) - PHASE-02
+§6.6.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from stocksense_domain import Bar, Symbol
+
+from stocksense_data_access.postgres import PostgresPool
+
+_TABLE_BY_INTERVAL = {
+    "1s": "market.bars_1s",
+    "1m": "market.bars_1m",
+    "1d": "market.bars_1d",
+}
+
+
+class BarsRepository:
+    def __init__(self, pool: PostgresPool) -> None:
+        self._pool = pool
+
+    async def write_bar(self, interval: str, bar: Bar) -> None:
+        table = _TABLE_BY_INTERVAL[interval]
+        query = (
+            f"INSERT INTO {table} "  # noqa: S608 - table is looked up from a fixed allowlist
+            "(symbol, bar_start, bar_end, open, high, low, close, volume, vwap, trades, is_final) "
+            "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)"
+        )
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                query,
+                bar.symbol.value,
+                bar.bar_start,
+                bar.bar_end,
+                bar.open,
+                bar.high,
+                bar.low,
+                bar.close,
+                bar.volume,
+                bar.vwap,
+                bar.trades,
+                bar.is_final,
+            )
+
+    async def read_bars(
+        self, interval: str, symbol: Symbol, start: datetime, end: datetime
+    ) -> list[Bar]:
+        table = _TABLE_BY_INTERVAL[interval]
+        query = (
+            "SELECT symbol, bar_start, bar_end, open, high, low, close, volume, vwap, trades, "
+            f"is_final FROM {table} "  # noqa: S608 - table is looked up from a fixed allowlist
+            "WHERE symbol = $1 AND bar_start >= $2 AND bar_start < $3 ORDER BY bar_start"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query, symbol.value, start, end)
+        return [
+            Bar(
+                symbol=Symbol(row["symbol"]),
+                bar_start=row["bar_start"],
+                bar_end=row["bar_end"],
+                open=row["open"],
+                high=row["high"],
+                low=row["low"],
+                close=row["close"],
+                volume=row["volume"],
+                vwap=row["vwap"],
+                trades=row["trades"],
+                is_final=row["is_final"],
+            )
+            for row in rows
+        ]

@@ -29,7 +29,14 @@ PayloadT = TypeVar("PayloadT", bound=EventPayload)
 
 
 class EventEnvelope(BaseModel, Generic[PayloadT]):
-    """The envelope wrapping every event payload on the bus (TRD §6.1)."""
+    """The envelope wrapping every event payload on the bus (TRD §6.1).
+
+    Always deserialize through the *parametrized* alias for the payload you expect, e.g.
+    `EventEnvelope[TickPayload].model_validate_json(raw)` — calling `model_validate_json` on the
+    bare `EventEnvelope` (or on `type(some_envelope)`, which is the same bare class) validates
+    `payload` against `EventPayload` itself, whose `extra="forbid"` then rejects every one of the
+    concrete payload's own fields as unexpected.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
