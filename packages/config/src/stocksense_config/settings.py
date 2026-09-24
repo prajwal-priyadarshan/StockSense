@@ -25,11 +25,23 @@ class ClockMode(StrEnum):
     REPLAY = "replay"
 
 
+class MarketDataProvider(StrEnum):
+    ANGELONE = "angelone"
+    KITE = "kite"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     stocksense_env: Environment = Environment.LOCAL
     clock_mode: ClockMode = ClockMode.LIVE
+
+    market_data_provider: MarketDataProvider = MarketDataProvider.ANGELONE
+
+    angel_api_key: str | None = None
+    angel_client_code: str | None = None
+    angel_pin: SecretStr | None = None
+    angel_totp_secret: SecretStr | None = None
 
     kite_api_key: str | None = None
     kite_api_secret: SecretStr | None = None

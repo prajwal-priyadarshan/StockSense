@@ -38,6 +38,11 @@ module = [
     "aiokafka.*",
     "kiteconnect",
     "kiteconnect.*",
+    "SmartApi",
+    "SmartApi.*",
+    "pyotp",
+    "pyotp.*",
+    "logzero",
 ]
 ignore_missing_imports = true
 

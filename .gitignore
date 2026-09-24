@@ -22,6 +22,9 @@ dist/
 *.db
 *.sqlite3
 
+# SmartAPI SDK writes logs/<date>/app.log into the working directory
+logs/
+
 # Coverage
 .coverage
 htmlcov/

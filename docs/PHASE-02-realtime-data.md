@@ -274,6 +274,19 @@ V2, V3, V4 (in practice, against live behaviour), V14.
 | Sessions recorded | **0** (target: ≥5 before Phase 03 starts) — no live feed to record from. **This blocks Phase 03**, which needs recorded sessions for calibration; resolve before starting Phase 03. |
 | Date completed | 2026-09-23 — **code-complete only**. Built and passing `make lint`/`make typecheck`/`make test` (301 tests): domain types (`Instrument`, `Bar`, `Universe`) with Hypothesis property tests; `packages/schemas` market/view event payloads and REST API models; `packages/data_access` additions (`BarsRepository`, `InstrumentsRepository`, `WatchlistRepository`); migrations 0006–0010 (instruments, universes, bars/features hypertables, continuous aggregates, corp actions, watchlists); `services/stream_engine` (bar builder, all 5 streaming features, signal detection — fully tested pure logic); `services/tick_ingest` (broker auth, connection manager, normaliser, gap detector, tick archive — broker-facing parts unit-tested against mocks only); `services/scouts/price` (instrument sync, daily/minute backfill with the verified 60-day windowing, corp actions); `services/push` (sessions, conflation, WebSocket protocol, connection handling); `services/gateway` (JWT auth incl. a real `/v1/auth/login`, all four v0 REST endpoints); `web/dev-dashboard` (vanilla-JS page); Grafana `realtime-latency.json`. **Known gaps, explicit rather than silent:** (1) no Kite Connect credentials were available, so every broker-facing code path (`connection_manager.py`, `broker_auth.py`, `instruments.py`, `backfill_daily.py`, `backfill_minute.py`) is unverified against a real account; (2) the push gateway's Redis `live:{symbol}` pub/sub → conflation → WebSocket relay loop isn't wired into `main.py` yet (nothing to relay without a live feed); (3) `handlers.py`'s live feature wiring only computes `log_return`/`realized_vol_30m` end-to-end — `vwap_deviation`, `volume_z_score` and `gap_vs_prev_close` have tested pure functions but aren't wired into the live handler pending their prerequisites (a `VolumeProfile` from backfilled history, prior-close tracking across restarts). Run `make up` against real infra and a real Kite account before treating this phase as functionally complete. |
 
+### 14.1 Follow-up (2026-09-24): free market-data provider
+
+The owner cannot pay for the Kite Connect market-data plan (₹500/month; Zerodha's free Personal API
+has no market data), so live ticks and history now go through a provider-neutral seam
+(`packages/market_data`, ADR-0012) with **Angel One SmartAPI as the default** and Kite optional.
+Angel One adapter: TOTP login, WebSocket 2.0 tick feed (NSE cash, QUOTE mode), instrument master from
+the public scrip master, historical candles (30-day minute windows, throttled). Selected via
+`MARKET_DATA_PROVIDER` in `tick_ingest` (`feed_factory.py`) and Price Scout (`main.build_client`).
+Still **unverified against a live Angel One session**; open questions are listed in
+`docs/research/angel-one.md`. Still missing regardless of provider: loading the universe from
+`app.universes`, resolving symbols to tokens and subscribing, so a connected feed streams no ticks
+until that wiring is added.
+
 ## 15. Handoff to Phase 03
 
 Phase 03 needs: backfilled daily/minute history, streaming features, recorded sessions for replay,

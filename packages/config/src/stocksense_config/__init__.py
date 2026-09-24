@@ -6,7 +6,7 @@ from stocksense_config.runtime_config import (
     RuntimeConfig,
     RuntimeConfigStore,
 )
-from stocksense_config.settings import ClockMode, Environment, Settings
+from stocksense_config.settings import ClockMode, Environment, MarketDataProvider, Settings
 
 __version__ = "0.1.0"
 
@@ -15,6 +15,7 @@ __all__ = [
     "ConfigVersion",
     "Environment",
     "InMemoryRuntimeConfigStore",
+    "MarketDataProvider",
     "RuntimeConfig",
     "RuntimeConfigStore",
     "Settings",

@@ -24,7 +24,7 @@ build plan this README summarises.
 |---|---|
 | ✅ Done | Phase 00 — all constraints verified, all required ADRs accepted, monorepo skeleton, CI, conventions |
 | ✅ Code-complete | Phase 01 — 7 shared packages, DB migrations, event plumbing, replay harness v0, a sample service — **301 unit/component tests passing** (`make lint && make typecheck && make test`), but never run against real infra (`make up`) |
-| 🟡 In progress | Phase 02 — instrument sync, historical backfill, tick ingestion, stream engine (bars + features + signals), push gateway, API gateway v0, dev dashboard — all written and covered by the same 301 tests. **No Kite Connect account or Docker infra was available to verify any of it live** — every broker-facing code path is unit-tested against mocks only, and zero live market sessions have been recorded (Phase 03 needs ≥5 before it can start). |
+| 🟡 In progress | Phase 02 — instrument sync, historical backfill, tick ingestion, stream engine (bars + features + signals), push gateway, API gateway v0, dev dashboard — all written and covered by the same 301 tests. **No broker account or Docker infra was available to verify any of it live** — market data is provider-neutral (free **Angel One** by default, paid Kite optional, ADR-0012) and every broker-facing code path is unit-tested against mocks only, and zero live market sessions have been recorded (Phase 03 needs ≥5 before it can start). |
 | ⚪ Not started | Phases 03–08 — forecasting, belief engine, chat, alerts, trading |
 
 No runtime service is live and no data is flowing yet — see
@@ -149,7 +149,8 @@ configured (defined in Docker Compose but never started), or still ahead:
 | Language | ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white) | ✅ In use | All services and packages, Python 3.11+ |
 | Validation & config | ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=flat-square&logo=pydantic&logoColor=white) | ✅ In use | Event schemas, typed settings (`packages/schemas`, `packages/config`) |
 | API layer | ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white) ![Uvicorn](https://img.shields.io/badge/Uvicorn-2A308B?style=flat-square&logo=uvicorn&logoColor=white) | ✅ In use | `sample`, `stream_engine`, `tick_ingest`, `push`, `gateway` services (health/readyz/metrics + the gateway's `/v1` REST API) |
-| Broker | ![Kite Connect](https://img.shields.io/badge/Kite%20Connect-FF6B35?style=flat-square) (`kiteconnect` SDK) | 🛠️ Written, unverified | Auth, WebSocket ticks, historical backfill (`services/tick_ingest`, `services/scouts/price`) — **no Kite account was available to test any of it against a live feed** |
+| Market data (free default) | ![Angel One](https://img.shields.io/badge/Angel%20One%20SmartAPI-F26522?style=flat-square) (`smartapi-python` SDK) | 🛠️ Written, unverified | Free live ticks, instrument master and historical candles via the provider-neutral `packages/market_data` (ADR-0012); TOTP login, no daily browser step — **no Angel One account was available to test it live** |
+| Market data (paid option) | ![Kite Connect](https://img.shields.io/badge/Kite%20Connect-FF6B35?style=flat-square) (`kiteconnect` SDK) | 🛠️ Written, unverified | Same seam, selected with `MARKET_DATA_PROVIDER=kite`; needs the ₹500/month plan for market data |
 | Event bus | ![Redpanda](https://img.shields.io/badge/Redpanda-EB1924?style=flat-square&logo=redpanda&logoColor=white) via ![Kafka protocol](https://img.shields.io/badge/Kafka%20protocol-231F20?style=flat-square&logo=apachekafka&logoColor=white) (`aiokafka` client) | 🛠️ Defined, not started | Durable event log every service publishes/subscribes to — **Redpanda is the actual server; "Kafka" here means the wire protocol it speaks** |
 | Relational + time-series | ![PostgreSQL](https://img.shields.io/badge/TimescaleDB%20%2F%20PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white) | 🛠️ Defined, not started | Event ledger, bars, projections (`asyncpg` client already written) |
 | Cache / pub-sub | ![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white) | 🛠️ Defined, not started | Idempotency keys, hot state, pub/sub fan-out |
@@ -163,8 +164,8 @@ configured (defined in Docker Compose but never started), or still ahead:
 | Testing | ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white) | ✅ In use | `make test` — 301 tests passing today |
 
 Not yet in the codebase at all: an LLM provider/gateway (`packages/llm_client` is still empty,
-ADR-0006 undecided) and Dagster/MLflow (learning pipeline). The Kite broker integration exists in
-code (see above) but has never run against a real account.
+ADR-0006 undecided) and Dagster/MLflow (learning pipeline). The Angel One and Kite integrations exist
+in code (see above) but have never run against a real account.
 
 ## Repository layout
 

@@ -1,9 +1,10 @@
-"""Historical minute bar backfill, looping across the API's 60-day max lookback per request for
-minute granularity — verified in `docs/research/broker.md` (V4) — PHASE-02 §6.3.2.
+"""Historical minute bar backfill, looping across the provider's max minute-candle window per
+request — 60 days on Kite (`docs/research/broker.md` V4), 30 on Angel One
+(`docs/research/angel-one.md`) — PHASE-02 §6.3.2. Provider-neutral via `MarketDataClient`.
 
-**Unverified against a live account** in this build — the candle-shape parsing matches Kite
-Connect's documented historical API, but this has never actually run; the 60-day windowing logic
-itself is pure and fully unit-tested regardless.
+**Unverified against a live account** in this build — candle-shape parsing follows each
+provider's documented API but has never run for real; the windowing logic itself is pure and
+fully unit-tested regardless.
 """
 
 from __future__ import annotations
@@ -12,13 +13,13 @@ import asyncio
 from datetime import date, timedelta
 from typing import Any
 
-from kiteconnect import KiteConnect
 from stocksense_data_access import BarsRepository
 from stocksense_domain import Bar, Symbol
+from stocksense_market_data import MarketDataClient
 
 from stocksense_price_scout._kite_dates import parse_kite_date
 
-MAX_MINUTE_LOOKBACK_DAYS = 60  # docs/research/broker.md V4
+MAX_MINUTE_LOOKBACK_DAYS = 60  # Kite: docs/research/broker.md V4 (Angel One: 30, see main.py)
 
 
 def date_windows(
@@ -52,17 +53,18 @@ def parse_minute_candle(row: dict[str, Any], symbol: Symbol) -> Bar:
 
 
 async def backfill_minute(
-    kite: KiteConnect,
+    client: MarketDataClient,
     bars_repo: BarsRepository,
     instrument_token: int,
     symbol: Symbol,
     from_date: date,
     to_date: date,
+    window_days: int = MAX_MINUTE_LOOKBACK_DAYS,
 ) -> int:
     count = 0
-    for window_start, window_end in date_windows(from_date, to_date):
+    for window_start, window_end in date_windows(from_date, to_date, window_days):
         candles = await asyncio.to_thread(
-            kite.historical_data, instrument_token, window_start, window_end, "minute"
+            client.historical_data, instrument_token, window_start, window_end, "minute"
         )
         for row in candles:
             await bars_repo.write_bar("1m", parse_minute_candle(row, symbol))

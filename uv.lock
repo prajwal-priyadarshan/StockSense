@@ -16,6 +16,7 @@ members = [
     "stocksense-events",
     "stocksense-gateway",
     "stocksense-llm-client",
+    "stocksense-market-data",
     "stocksense-observability",
     "stocksense-price-scout",
     "stocksense-push",
@@ -1151,6 +1152,18 @@ wheels = [
 ]
 
 [[package]]
+name = "logzero"
+version = "1.7.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/bc/9a/018883ee64df0900bde1ac314868f81d12cbc450e51b216ab55e6e4dfc7d/logzero-1.7.0.tar.gz", hash = "sha256:7f73ddd3ae393457236f081ffebd044a3aa2e423a47ae6ddb5179ab90d0ad082", size = 577803, upload-time = "2021-03-17T11:24:21.059Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b3/68/aa714515d65090fcbcc9a1f3debd5a644b14aad11e59238f42f00bd4b298/logzero-1.7.0-py2.py3-none-any.whl", hash = "sha256:23eb1f717a2736f9ab91ca0d43160fd2c996ad49ae6bad34652d47aba908769d", size = 16162, upload-time = "2021-03-17T11:24:19.849Z" },
+]
+
+[[package]]
 name = "mypy"
 version = "2.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1557,6 +1570,15 @@ wheels = [
 ]
 
 [[package]]
+name = "pyotp"
+version = "2.10.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/2d/c6/c5d96a86fd0bf6fa1bbb5c5c341ff3208638b692727a683c8289068d9a11/pyotp-2.10.0.tar.gz", hash = "sha256:d01e9703443616b03c57c700b5cbffd56a1f929c1b0f8f03131bc78c1fca9d3f", size = 18625, upload-time = "2026-06-14T03:48:49.221Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/65/33/7b83bde70eddaaaaef487751a9c3a5cc0c0be54620ded0e120ebdc401ff9/pyotp-2.10.0-py3-none-any.whl", hash = "sha256:1df2f6a1bcc3bb0716172a5215ddc2f8c7c7fd26a13df9927d52e1746934836c", size = 13768, upload-time = "2026-06-14T03:48:47.831Z" },
+]
+
+[[package]]
 name = "pytest"
 version = "9.1.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1783,6 +1805,20 @@ wheels = [
 ]
 
 [[package]]
+name = "smartapi-python"
+version = "1.5.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "python-dateutil" },
+    { name = "requests" },
+    { name = "six" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/dc/1e/86cc2366999e8e659b296427e0a1f53b8f4c97c0ed734ff1adc7816d4b71/smartapi_python-1.5.5.tar.gz", hash = "sha256:7d03f35c0036149a358bd52bee11f7e17e5c0ae3fa3686bab35849761347a801", size = 25169, upload-time = "2025-02-07T12:00:38.941Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/01/13/82594a14af38bb1427f99b4f1a20089f2262c9c006c54e3b638bd0e0b1a5/smartapi_python-1.5.5-py3-none-any.whl", hash = "sha256:32991f413134f773d29a09762660d8a93026c4820bb8881a68ca48be9e45ff7d", size = 28000, upload-time = "2025-02-07T12:00:34.94Z" },
+]
+
+[[package]]
 name = "sortedcontainers"
 version = "2.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1947,6 +1983,29 @@ version = "0.1.0"
 source = { editable = "packages/llm_client" }
 
 [[package]]
+name = "stocksense-market-data"
+version = "0.1.0"
+source = { editable = "packages/market_data" }
+dependencies = [
+    { name = "logzero" },
+    { name = "pyotp" },
+    { name = "smartapi-python" },
+    { name = "stocksense-config" },
+    { name = "stocksense-observability" },
+    { name = "websocket-client" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "logzero", specifier = ">=1.7" },
+    { name = "pyotp", specifier = ">=2.9" },
+    { name = "smartapi-python", specifier = ">=1.5" },
+    { name = "stocksense-config", editable = "packages/config" },
+    { name = "stocksense-observability", editable = "packages/observability" },
+    { name = "websocket-client", specifier = ">=1.8" },
+]
+
+[[package]]
 name = "stocksense-observability"
 version = "0.1.0"
 source = { editable = "packages/observability" }
@@ -1975,6 +2034,7 @@ dependencies = [
     { name = "stocksense-config" },
     { name = "stocksense-data-access" },
     { name = "stocksense-domain" },
+    { name = "stocksense-market-data" },
 ]
 
 [package.metadata]
@@ -1984,6 +2044,7 @@ requires-dist = [
     { name = "stocksense-config", editable = "packages/config" },
     { name = "stocksense-data-access", editable = "packages/data_access" },
     { name = "stocksense-domain", editable = "packages/domain" },
+    { name = "stocksense-market-data", editable = "packages/market_data" },
 ]
 
 [[package]]
@@ -2114,9 +2175,11 @@ dependencies = [
     { name = "fastapi" },
     { name = "kiteconnect" },
     { name = "stocksense-clock" },
+    { name = "stocksense-config" },
     { name = "stocksense-data-access" },
     { name = "stocksense-domain" },
     { name = "stocksense-events" },
+    { name = "stocksense-market-data" },
     { name = "stocksense-observability" },
     { name = "stocksense-schemas" },
     { name = "uvicorn", extra = ["standard"] },
@@ -2128,9 +2191,11 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "kiteconnect", specifier = ">=5.2" },
     { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-config", editable = "packages/config" },
     { name = "stocksense-data-access", editable = "packages/data_access" },
     { name = "stocksense-domain", editable = "packages/domain" },
     { name = "stocksense-events", editable = "packages/events" },
+    { name = "stocksense-market-data", editable = "packages/market_data" },
     { name = "stocksense-observability", editable = "packages/observability" },
     { name = "stocksense-schemas", editable = "packages/schemas" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
@@ -2373,6 +2438,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/92/cc/a3c3f557992a20a5bb24607f0da44d39cf6d6ba3f8f6ed7cb31f6c73371a/watchfiles-1.3.0-pp311-pypy311_pp73-macosx_11_0_arm64.whl", hash = "sha256:6398d250994baff581147ccba846223076fe6492ca93c0d1b3588fcf5355eb5c", size = 394852, upload-time = "2026-09-21T09:08:51.412Z" },
     { url = "https://files.pythonhosted.org/packages/55/65/d45763a5e1108a65af85a217af2930ebf1081c73fd8169d3f75e586992bb/watchfiles-1.3.0-pp311-pypy311_pp73-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:591de392458bca26f6130fea4e667c06b657e873ad334ea06fad5a79f5086cef", size = 451789, upload-time = "2026-09-21T09:08:53.144Z" },
     { url = "https://files.pythonhosted.org/packages/02/96/165c6e540bf765ca1115062017adf861d0816525f02464ba71313fe7cf92/watchfiles-1.3.0-pp311-pypy311_pp73-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:5ec46a1ff4c1d81405a5fc645abdbff5e4e9388f7c9a6cdb392316a7c29b884f", size = 456919, upload-time = "2026-09-21T09:08:54.372Z" },
+]
+
+[[package]]
+name = "websocket-client"
+version = "1.9.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d8/cb/a5abcc2891249f393827c650c6296660ce40374ac22d99ab9aea41f9d2a2/websocket_client-1.9.2.tar.gz", hash = "sha256:0fcb57545848be86992e128218fd96dd87a6769ffdb1a968dff79632b85604d0", size = 84110, upload-time = "2026-08-31T14:08:40.964Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d5/d2/cc4dc1271e464942db7ee278baae2daa99ee77cb2af744025c04da585a3e/websocket_client-1.9.2-py3-none-any.whl", hash = "sha256:e1a673830a9c7bfa47b1cd3d5e4178f4c9651d80a4eab02c9c23a1c3ec6250ce", size = 95786, upload-time = "2026-08-31T14:08:39.899Z" },
 ]
 
 [[package]]

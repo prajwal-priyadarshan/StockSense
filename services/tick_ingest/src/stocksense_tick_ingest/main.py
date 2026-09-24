@@ -1,9 +1,10 @@
 """Tick ingestor entrypoint (PHASE-02 §6.4): connects to the broker feed, normalises and
 publishes ticks, detects gaps, and exposes `/healthz`, `/readyz`, `/metrics`.
 
-Without `KITE_API_KEY`/`KITE_ACCESS_TOKEN` configured, this starts in health-only mode (no feed
-connection attempted) — that's the expected state until a real Kite Connect account is wired up;
-see `docs/PHASE-01-foundation.md`-style honesty note in PHASE-02's outcome log.
+The feed comes from `MARKET_DATA_PROVIDER` (default `angelone`, free; `kite` is the paid option,
+ADR-0012). Without that provider's credentials configured, or if login is rejected, this starts in
+health-only mode (no feed connection attempted) — the expected state until a real broker account
+is wired up; see PHASE-02's outcome log.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from stocksense_clock import LiveClock
 from stocksense_config import Settings
 from stocksense_data_access import RedisClient
 from stocksense_events import EventProducer
+from stocksense_market_data import TickFeed
 from stocksense_observability import (
     HealthCheck,
     configure_logging,
@@ -28,7 +30,7 @@ from stocksense_observability import (
     run_checks,
 )
 
-from stocksense_tick_ingest.connection_manager import ConnectionManager
+from stocksense_tick_ingest.feed_factory import build_feed
 from stocksense_tick_ingest.gap_detector import GapDetector
 from stocksense_tick_ingest.handlers import TickIngestHandler
 from stocksense_tick_ingest.subscription_manager import SubscriptionManager
@@ -48,7 +50,7 @@ class AppState:
         )
         self.subscription_manager = SubscriptionManager()
         self.gap_detector = GapDetector(GAP_THRESHOLD)
-        self._connection: ConnectionManager | None = None
+        self._connection: TickFeed | None = None
         self._instrument_to_symbol: dict[int, str] = {}
         self._tasks: list[asyncio.Task[None]] = []
 
@@ -57,12 +59,9 @@ class AppState:
         configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
         await self.producer.start()
 
-        if not self.settings.kite_api_key or self.settings.kite_access_token is None:
-            return  # health-only mode: no broker credentials configured
-
-        self._connection = ConnectionManager(
-            self.settings.kite_api_key, self.settings.kite_access_token.get_secret_value()
-        )
+        self._connection = await build_feed(self.settings, self.clock)
+        if self._connection is None:
+            return  # health-only mode: no usable broker credentials
         handler = TickIngestHandler(
             self.clock,
             self.producer,

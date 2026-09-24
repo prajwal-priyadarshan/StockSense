@@ -81,3 +81,30 @@ def test_backfill_minute_loops_across_windows_and_writes_bars() -> None:
         assert bars_repo.write_bar.await_count == 2
 
     asyncio.run(run())
+
+
+def test_backfill_minute_honours_a_smaller_provider_window() -> None:
+    async def run() -> None:
+        client = AsyncMock()
+        windows: list[tuple[date, date]] = []
+
+        def fake_historical_data(token, start, end, interval):  # noqa: ANN001, ANN202
+            windows.append((start, end))
+            return []
+
+        client.historical_data = fake_historical_data
+
+        await backfill_minute(
+            client,
+            AsyncMock(),
+            2885,
+            Symbol("RELIANCE"),
+            date(2026, 1, 1),
+            date(2026, 3, 1),  # 60 days
+            window_days=30,  # Angel One's 1-minute cap
+        )
+
+        assert len(windows) == 2
+        assert all((end - start).days <= 29 for start, end in windows)
+
+    asyncio.run(run())

@@ -1,7 +1,7 @@
-"""Historical daily bar backfill (PHASE-02 §6.3.1).
+"""Historical daily bar backfill (PHASE-02 §6.3.1), provider-neutral via `MarketDataClient`.
 
-**Unverified against a live account** in this build — matches Kite Connect's documented
-historical candle API (kite.trade/docs/connect/v3/historical/), but this has never actually run.
+**Unverified against a live account** in this build — the Kite path matches its documented
+historical candle API (kite.trade/docs/connect/v3/historical/); neither provider has run for real.
 """
 
 from __future__ import annotations
@@ -10,9 +10,9 @@ import asyncio
 from datetime import date, timedelta
 from typing import Any
 
-from kiteconnect import KiteConnect
 from stocksense_data_access import BarsRepository
 from stocksense_domain import Bar, Symbol
+from stocksense_market_data import MarketDataClient
 
 from stocksense_price_scout._kite_dates import parse_kite_date
 
@@ -33,7 +33,7 @@ def parse_daily_candle(row: dict[str, Any], symbol: Symbol) -> Bar:
 
 
 async def backfill_daily(
-    kite: KiteConnect,
+    client: MarketDataClient,
     bars_repo: BarsRepository,
     instrument_token: int,
     symbol: Symbol,
@@ -47,7 +47,7 @@ async def backfill_daily(
     actually knowable at each point in time (PHASE-02 §6.3.4).
     """
     candles = await asyncio.to_thread(
-        kite.historical_data, instrument_token, from_date, to_date, "day"
+        client.historical_data, instrument_token, from_date, to_date, "day"
     )
     count = 0
     for row in candles:

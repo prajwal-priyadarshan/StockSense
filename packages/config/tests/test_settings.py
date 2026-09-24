@@ -36,3 +36,21 @@ def test_postgres_dsn_composes_from_parts(monkeypatch) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "mypass")
     settings = Settings(_env_file=None)
     assert settings.postgres_dsn == "postgresql://myuser:mypass@db.example:6543/mydb"
+
+
+def test_market_data_provider_defaults_to_free_angel_one(monkeypatch) -> None:
+    from stocksense_config import MarketDataProvider
+
+    monkeypatch.delenv("MARKET_DATA_PROVIDER", raising=False)
+    assert Settings(_env_file=None).market_data_provider is MarketDataProvider.ANGELONE
+
+    monkeypatch.setenv("MARKET_DATA_PROVIDER", "kite")
+    assert Settings(_env_file=None).market_data_provider is MarketDataProvider.KITE
+
+
+def test_angel_one_secrets_never_appear_in_repr(monkeypatch) -> None:
+    monkeypatch.setenv("ANGEL_PIN", "pin-1234")
+    monkeypatch.setenv("ANGEL_TOTP_SECRET", "totp-secret-value")
+    settings = Settings(_env_file=None)
+    assert "pin-1234" not in repr(settings)
+    assert "totp-secret-value" not in repr(settings)
