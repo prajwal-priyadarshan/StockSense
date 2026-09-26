@@ -180,7 +180,6 @@ in code (see above) but have never run against a real account.
 | `web/` | Browser client |
 | `infra/` | Docker Compose, migrations, Grafana dashboards, scripts |
 | `tests/` | Unit, integration, replay, property, fault, and load tests |
-| `archive/legacy-app/` | The original FastAPI/React prototype — retired, kept for reference only |
 
 ## Development
 

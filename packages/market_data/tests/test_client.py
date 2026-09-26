@@ -2,6 +2,7 @@ from datetime import date
 from typing import Any
 
 import pytest
+import requests
 from stocksense_market_data.angelone import AngelOneClient, AngelOneError
 
 RELIANCE = {
@@ -17,13 +18,16 @@ INDEX = {**RELIANCE, "token": "99926000", "symbol": "Nifty 50", "instrumenttype"
 
 
 class FakeSmart:
-    def __init__(self, responses: list[dict[str, Any]]) -> None:
+    def __init__(self, responses: list[Any]) -> None:
         self._responses = list(responses)
         self.requests: list[dict[str, Any]] = []
 
     def getCandleData(self, params: dict[str, Any]) -> dict[str, Any]:  # noqa: N802
         self.requests.append(dict(params))
-        return self._responses.pop(0)
+        response = self._responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
 
 def _client(smart: FakeSmart, sleeps: list[float] | None = None) -> AngelOneClient:
@@ -105,3 +109,23 @@ def test_other_api_errors_are_not_retried() -> None:
         _client(smart).historical_data(2885, date(2026, 9, 1), date(2026, 9, 1), "day")
     assert exc_info.value.error_code == "AG8001"
     assert len(smart.requests) == 1
+
+
+def test_network_timeout_is_retried() -> None:
+    smart = FakeSmart(
+        [
+            requests.exceptions.ReadTimeout("slow"),
+            {"status": True, "data": [["2026-09-01T00:00:00+0530", 1, 2, 0.5, 1.5, 10]]},
+        ]
+    )
+    candles = _client(smart).historical_data(2885, date(2026, 9, 1), date(2026, 9, 1), "day")
+    assert len(candles) == 1
+    assert len(smart.requests) == 2
+
+
+def test_persistent_network_timeout_raises_angel_error() -> None:
+    timeout = requests.exceptions.ReadTimeout("slow")
+    smart = FakeSmart([timeout, timeout, timeout])
+    with pytest.raises(AngelOneError, match="network error"):
+        _client(smart).historical_data(2885, date(2026, 9, 1), date(2026, 9, 1), "day")
+    assert len(smart.requests) == 3

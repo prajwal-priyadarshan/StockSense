@@ -104,3 +104,21 @@ def test_check_gaps_publishes_nothing_when_no_gap() -> None:
         producer.publish.assert_not_called()
 
     asyncio.run(run())
+
+
+def test_check_gaps_is_silent_when_market_is_closed() -> None:
+    async def run() -> None:
+        saturday = datetime(2026, 9, 26, 13, 0, tzinfo=UTC)
+        clock = ReplayClock(saturday, holidays=frozenset())
+        producer = AsyncMock()
+        gap_detector = GapDetector(timedelta(seconds=30))
+        gap_detector.record_tick(1, saturday - timedelta(hours=1))
+        handler = TickIngestHandler(
+            clock, producer, gap_detector, archive=None, instrument_to_symbol={1: "INFY"}
+        )
+
+        await handler.check_gaps()
+
+        producer.publish.assert_not_called()
+
+    asyncio.run(run())

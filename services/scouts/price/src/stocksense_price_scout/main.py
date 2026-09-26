@@ -15,7 +15,12 @@ from datetime import date, datetime, timedelta
 
 from stocksense_clock import LiveClock
 from stocksense_config import MarketDataProvider, Settings
-from stocksense_data_access import BarsRepository, InstrumentsRepository, PostgresPool
+from stocksense_data_access import (
+    BarsRepository,
+    InstrumentsRepository,
+    PostgresPool,
+    UniversesRepository,
+)
 from stocksense_domain import Symbol
 from stocksense_market_data import MarketDataClient
 from stocksense_market_data.angelone import AngelOneClient, AngelOneCredentials, login
@@ -34,12 +39,14 @@ async def run_backfill(
     minute_lookback_days: int,
     now: datetime,
     minute_window_days: int = MAX_MINUTE_LOOKBACK_DAYS,
+    *,
+    sync: bool = True,
 ) -> None:
-    """Sync the instrument master, then backfill daily and minute bars for every
-    `(instrument_token, symbol)` in `universe`.
+    """Sync the instrument master (unless `sync=False`), then backfill daily and minute bars for
+    every `(instrument_token, symbol)` in `universe`.
     """
-    instruments_repo = InstrumentsRepository(postgres)
-    await sync_instruments(client, instruments_repo, known_time=now)
+    if sync:
+        await sync_instruments(client, InstrumentsRepository(postgres), known_time=now)
 
     bars_repo = BarsRepository(postgres)
     to_date: date = now.date()
@@ -52,6 +59,25 @@ async def run_backfill(
         await backfill_minute(
             client, bars_repo, instrument_token, symbol, minute_from, to_date, minute_window_days
         )
+
+
+async def load_universe(
+    postgres: PostgresPool, universe_name: str, now: datetime
+) -> list[tuple[int, str]]:
+    """`(instrument_token, symbol)` for the current `app.universes` list; symbols with no synced
+    instrument are skipped with a warning rather than aborting the whole backfill."""
+    symbols = await UniversesRepository(postgres).current(universe_name, now)
+    if not symbols:
+        raise SystemExit(f"universe {universe_name!r} is empty - run infra/scripts/seed_universe")
+    instruments = InstrumentsRepository(postgres)
+    resolved: list[tuple[int, str]] = []
+    for symbol in symbols:
+        instrument = await instruments.find_by_symbol(Symbol(symbol), now)
+        if instrument is None:
+            print(f"warning: no instrument for {symbol}, skipping")
+            continue
+        resolved.append((instrument.instrument_token, symbol))
+    return resolved
 
 
 def build_client(settings: Settings, now: datetime) -> tuple[MarketDataClient, int]:
@@ -72,7 +98,7 @@ def build_client(settings: Settings, now: datetime) -> tuple[MarketDataClient, i
             "to run Price Scout with MARKET_DATA_PROVIDER=angelone"
         )
     session = login(credentials, now)
-    return AngelOneClient(session.smart), ANGEL_MINUTE_WINDOW_DAYS
+    return AngelOneClient(session.smart, max_attempts=6), ANGEL_MINUTE_WINDOW_DAYS
 
 
 def main() -> None:
@@ -84,8 +110,9 @@ def main() -> None:
     async def run() -> None:
         await postgres.open()
         try:
-            # TODO(PHASE-02 §6.2.3): read from `app.universes` once it's populated; empty for now.
-            universe: list[tuple[int, str]] = []
+            await sync_instruments(client, InstrumentsRepository(postgres), known_time=clock.now())
+            universe = await load_universe(postgres, "nifty50", clock.now())
+            print(f"backfilling {len(universe)} instruments")
             await run_backfill(
                 client,
                 postgres,
@@ -94,6 +121,7 @@ def main() -> None:
                 minute_lookback_days=minute_window_days - 1,
                 now=clock.now(),
                 minute_window_days=minute_window_days,
+                sync=False,
             )
         finally:
             await postgres.close()

@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Publish infra/universes/nifty50.txt as the next `nifty50` version in app.universes.
+
+Idempotent: a no-op if the current published version already has exactly these symbols.
+
+Usage: uv run infra/scripts/seed_universe
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from pathlib import Path
+
+from stocksense_config import Settings
+from stocksense_data_access import PostgresPool, UniversesRepository
+
+SYMBOLS_FILE = Path(__file__).resolve().parent.parent / "universes" / "nifty50.txt"
+
+
+async def seed(dsn: str) -> str:
+    symbols = [line.strip() for line in SYMBOLS_FILE.read_text().splitlines() if line.strip()]
+    pool = PostgresPool(dsn)
+    await pool.open()
+    try:
+        repo = UniversesRepository(pool)
+        now = datetime.now(UTC)
+        if await repo.current("nifty50", now) == symbols:
+            return f"nifty50 already up to date ({len(symbols)} symbols)"
+        version = await repo.publish("nifty50", "T2", symbols, now)
+        return f"published nifty50 v{version} ({len(symbols)} symbols)"
+    finally:
+        await pool.close()
+
+
+def main() -> int:
+    print(asyncio.run(seed(Settings().postgres_dsn)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

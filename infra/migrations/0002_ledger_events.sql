@@ -45,4 +45,4 @@ $$ LANGUAGE plpgsql;
 
 -- Seed enough partitions to cover local development starting today.
 SELECT ledger.ensure_events_partition(CURRENT_DATE);
-SELECT ledger.ensure_events_partition(CURRENT_DATE + INTERVAL '1 month');
+SELECT ledger.ensure_events_partition((CURRENT_DATE + INTERVAL '1 month')::date);

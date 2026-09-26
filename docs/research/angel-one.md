@@ -1,9 +1,18 @@
 # Research: Angel One SmartAPI (free market data) — ADR-0012
 
 Status: **Partially verified.** The public instrument file and the official SDK source were read
-directly; pricing, limits and behaviour of authenticated endpoints come from Angel One's public
-forum/docs via search and have **not** been exercised with a real account. Re-check before relying
-on any number here. Date checked: 2026-09-24.
+directly, and login plus historical candles were exercised with a real account (below). Live
+WebSocket ticks are still untested, and pricing/limits come from Angel One's public forum/docs via
+search. Re-check before relying on any number here. Date checked: 2026-09-24.
+
+## Verified with a live account (2026-09-24, after market close)
+
+- **TOTP login** through `stocksense_market_data.angelone.login` succeeded with the four `ANGEL_*`
+  settings; a JWT and feed token were returned.
+- **Historical candles** through `AngelOneClient.historical_data` (RELIANCE, token 2885, NSE):
+  1,813 one-minute candles over 5 sessions and 8 daily candles came back, parsed into tz-aware IST
+  datetimes with prices already in rupees (e.g. day close 1219.2) and integer volumes — the
+  mapping in `mapping.candle_to_dict` is correct as written. The app's API key can fetch data.
 
 ## Verified directly (by reading the artefact)
 

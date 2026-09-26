@@ -3,7 +3,7 @@
 Blocking (the SDK uses `requests`); callers wrap it in `asyncio.to_thread`, exactly as they do for
 `KiteConnect`. Historical limits (docs/research/angel-one.md): 1-minute candles are capped at 30
 days per request and the endpoint allows ~3 requests/second, so each call is followed by a short
-sleep and rate-limit rejections are retried with backoff.
+sleep and rate-limit rejections and network timeouts are retried with backoff.
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ import urllib.request
 from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any
+
+import requests
 
 from stocksense_market_data.angelone.mapping import (
     candle_to_dict,
@@ -83,7 +85,14 @@ class AngelOneClient:
 
     def _get_candles(self, params: dict[str, str]) -> dict[str, Any]:
         for attempt in range(1, self._max_attempts + 1):
-            response: dict[str, Any] = self._smart.getCandleData(dict(params))
+            try:
+                response: dict[str, Any] = self._smart.getCandleData(dict(params))
+            except requests.exceptions.RequestException as exc:
+                # The SDK has a fixed 7 s timeout and Angel's API is sometimes slower than that.
+                if attempt < self._max_attempts:
+                    self._sleep(self._retry_backoff * 2 ** (attempt - 1))
+                    continue
+                raise AngelOneError(f"network error: {type(exc).__name__}") from exc
             self._sleep(self._request_interval)
             if response.get("status"):
                 return response

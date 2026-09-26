@@ -68,8 +68,8 @@ services:
       - --reserve-memory=0M
       - --node-id=0
       - --check=false
-      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
-      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092
+      - --kafka-addr=internal://0.0.0.0:29092,external://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:29092,external://localhost:9092
       - --pandaproxy-addr=0.0.0.0:8082
       - --advertise-pandaproxy-addr=redpanda:8082
       - --schema-registry-addr=0.0.0.0:8081
@@ -92,7 +92,7 @@ services:
     container_name: stocksense-redpanda-console
     restart: unless-stopped
     environment:
-      KAFKA_BROKERS: redpanda:9092
+      KAFKA_BROKERS: redpanda:29092
     ports:
       - "8080:8080"
     depends_on:
@@ -102,6 +102,7 @@ services:
 
   minio:
     image: minio/minio:latest
+    profiles: ["objectstore"]  # upstream image no longer pullable; swap for an S3-compatible store
     container_name: stocksense-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"

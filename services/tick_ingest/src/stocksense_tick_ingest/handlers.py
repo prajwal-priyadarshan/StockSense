@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from stocksense_clock import Clock
+from stocksense_domain import MarketSessionState
 from stocksense_events import EventProducer
 from stocksense_observability import counter, get_logger
 from stocksense_schemas import GapDetectedPayload
@@ -18,6 +19,8 @@ from stocksense_tick_ingest.normaliser import normalise_tick
 logger = get_logger(__name__)
 
 ticks_ingested_total = counter("ticks_ingested_total", "raw ticks ingested from the broker feed")
+
+_GAP_CHECK_SESSIONS = frozenset({MarketSessionState.NORMAL, MarketSessionState.CLOSING})
 
 
 class TickIngestHandler:
@@ -56,6 +59,9 @@ class TickIngestHandler:
     async def check_gaps(self) -> None:
         """Call periodically for every actively-subscribed instrument (driven by `Clock`)."""
         now = self._clock.now()
+        # Silence outside the trading session is expected, not a gap (PHASE-02 §6.4.4).
+        if self._clock.market_session(now) not in _GAP_CHECK_SESSIONS:
+            return
         for instrument_token in list(self._instrument_to_symbol):
             gap = self._gap_detector.check(instrument_token, now)
             if gap is None:
