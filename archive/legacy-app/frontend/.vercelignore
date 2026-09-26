@@ -1,8 +1,0 @@
-backend/
-.env
-.env.local
-.env.*.local
-*.md
-.git
-.gitignore
-node_modules (included automatically)
