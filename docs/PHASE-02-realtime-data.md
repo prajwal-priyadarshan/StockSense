@@ -209,10 +209,9 @@ tests/
 
 Code-complete and verified by unit/component tests only. Real Angel One credentials are present in
 this environment (TOTP login and historical candles verified live, per
-`docs/research/angel-one.md`), but nothing here has been exercised against a *live tick feed* as
-of this update (2026-10-02, an NSE holiday), and Docker infra hasn't come up in this build
-environment either (`docker ps` errors on the Desktop socket). See §14 for the full honest
-breakdown.
+`docs/research/angel-one.md`), and Docker infra (`make up` / `make migrate` / `make topics`) is
+confirmed working as of 2026-10-02 — but nothing here has been exercised against a *live tick
+feed* yet, since that update fell on an NSE holiday. See §14 for the full honest breakdown.
 
 - [ ] During market hours, the dev page updates live for the whole v1 universe tier — **not run**.
       `web/dev-dashboard` (login → `/v1/dashboard` → WebSocket subscribe) is written and every
@@ -338,10 +337,14 @@ Closed every *code* gap left by §14/§14.1 that didn't require a live broker se
 
 **Still open, and genuinely can't be closed from this environment right now:**
 - No live verification of any of the above — today (2026-10-02) is an NSE holiday (Gandhi
-  Jayanti), so there is no live feed to test against regardless of infra.
-- `docker ps` in this environment returns `500 Internal Server Error` from the Docker Desktop
-  socket — `make up` could not be exercised this session either, independent of market hours.
+  Jayanti), so there is no live feed to test against regardless of infra. (Docker infra itself
+  *did* come up this session, after a `docker ps` 500 from the Desktop socket was fixed by
+  restarting Docker Desktop — `make up`/`make migrate`/`make topics` all ran clean against the
+  existing `stocksense-{postgres,redis,redpanda}` containers.)
 - Zero sessions recorded; the ≥5-sessions gate for Phase 03 is unchanged.
+- A cron entry (`10 9 * * 1-5`, logging to `logs/record_session.log`) now runs
+  `infra/scripts/record_session` on this machine, but only produces a recording if this machine
+  is actually awake and online at market open on a trading day.
 - `docs/research/angel-one.md`'s six open questions (price scaling, concurrent-session
   invalidation, minute-lookback depth, reconnect behaviour, static-IP enforcement, ToS permission
   for recording ticks) are all still open — none require code changes, all require a live session.
