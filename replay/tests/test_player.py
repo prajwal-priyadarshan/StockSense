@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 from stocksense_clock import ReplayClock
-from stocksense_replay.player import Manifest, ManifestTopic, load_manifest, play
+from stocksense_replay.player import Manifest, ManifestTopic, dump_manifest, load_manifest, play
 from stocksense_schemas import SampleCreatedPayload, build_envelope
 
 START = datetime(2026, 9, 23, 4, 0, tzinfo=UTC)
@@ -95,3 +95,17 @@ topics:
     manifest = load_manifest(manifest_path)
     assert manifest.run_id == "sample"
     assert manifest.topics == [ManifestTopic(name="sample.created", raw_ref="abc123")]
+
+
+def test_dump_manifest_round_trips_through_load_manifest(tmp_path: Path) -> None:
+    manifest = Manifest(
+        run_id="2026-09-23",
+        period_start=START,
+        period_end=START.replace(hour=10),
+        topics=[ManifestTopic(name="market.ticks", raw_ref="ref-1")],
+    )
+    path = tmp_path / "sessions" / "2026-09-23.yaml"
+
+    dump_manifest(manifest, path)
+
+    assert load_manifest(path) == manifest

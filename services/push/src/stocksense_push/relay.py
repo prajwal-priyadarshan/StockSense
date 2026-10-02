@@ -11,6 +11,10 @@ only `resync_required` case implemented here is a reconnect: `PushConnectionHand
 immediately when a client subscribes with a `last_seq`, since a new session always starts its own
 `seq` back at zero and can't honestly claim continuity with whatever the client remembers from a
 previous connection.
+
+`flush_once` also observes `tick_to_push_latency_seconds` (PHASE-02 §6.11.1) from each message's
+carried `recv_ts` — read, not popped, since the same `quote_fields` dict can be shared across every
+session subscribed to a channel.
 """
 
 from __future__ import annotations
@@ -18,10 +22,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from datetime import datetime
 
 from stocksense_clock import Clock
 from stocksense_data_access import RedisClient
-from stocksense_observability import counter
+from stocksense_observability import counter, histogram
 
 from stocksense_push.protocol import QuoteMessage
 from stocksense_push.sessions import SessionRegistry
@@ -34,17 +39,30 @@ quotes_relayed_total = counter(
     "push_quotes_relayed_total", "quote messages sent to WebSocket clients", ["symbol"]
 )
 
+# PHASE-02 §6.11.1: recv_ts is stamped at the tick ingestor and carried through to the `live:`
+# hash (stocksense_stream_engine.handlers); this is where it's finally consumed, as a server-side
+# proxy for tick-to-screen latency (there's no way to measure the actual browser paint from here).
+tick_to_push_latency_seconds = histogram(
+    "tick_to_push_latency_seconds",
+    "seconds from tick receipt at the ingestor to WebSocket flush at the push gateway",
+)
+
 
 def _build_quote_fields(symbol: str, fields: dict[str, str]) -> dict[str, object]:
     ltp = float(fields["ltp"])
     prev_close = fields.get("prev_close")
     chg = ((ltp - float(prev_close)) / float(prev_close) * 100) if prev_close else 0.0
-    return {
+    quote_fields: dict[str, object] = {
         "symbol": symbol,
         "ltp": ltp,
         "chg": chg,
         "vol": int(float(fields.get("volume", 0))),
     }
+    if "recv_ts" in fields:
+        # Not a `QuoteMessage` field — popped back off in `flush_once` before building the
+        # message, once it's served its purpose of measuring latency at flush time.
+        quote_fields["recv_ts"] = fields["recv_ts"]
+    return quote_fields
 
 
 class QuoteRelay:
@@ -97,11 +115,25 @@ class QuoteRelay:
             await self.flush_once()
 
     async def flush_once(self) -> None:
-        now = self._clock.now().isoformat()
+        now_dt = self._clock.now()
+        now = now_dt.isoformat()
         for session in self._registry.all_sessions():
             if session.sender is None:
                 continue
             for quote_fields in session.conflation.drain().values():
-                message = QuoteMessage(seq=session.next_seq(), ts=now, **quote_fields)
+                # `quote_fields` may be the same dict instance shared across every session
+                # subscribed to this channel (`_handle_message` builds it once per update) — read
+                # `recv_ts`, never pop it, so flushing one session's buffer can't blind another's.
+                recv_ts = quote_fields.get("recv_ts")
+                if recv_ts is not None:
+                    self._observe_latency(now_dt, recv_ts)
+                message_fields = {k: v for k, v in quote_fields.items() if k != "recv_ts"}
+                message = QuoteMessage(seq=session.next_seq(), ts=now, **message_fields)
                 await session.sender.send_json(message.model_dump())
                 quotes_relayed_total.labels(symbol=message.symbol).inc()
+
+    @staticmethod
+    def _observe_latency(now_dt: datetime, recv_ts: object) -> None:
+        latency = (now_dt - datetime.fromisoformat(str(recv_ts))).total_seconds()
+        if latency >= 0:
+            tick_to_push_latency_seconds.observe(latency)

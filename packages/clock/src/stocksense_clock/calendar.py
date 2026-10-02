@@ -16,7 +16,7 @@ disaster-recovery drills) are out of scope for this generic calendar.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from importlib import resources
 from zoneinfo import ZoneInfo
 
@@ -84,3 +84,17 @@ def previous_trading_day(d: date, holidays: frozenset[date]) -> date:
     while prev.weekday() >= 5 or prev in holidays:
         prev -= timedelta(days=1)
     return prev
+
+
+def trading_session_window(d: date, holidays: frozenset[date]) -> tuple[datetime, datetime] | None:
+    """The normal session's `(open, close)` as UTC instants for IST calendar day `d`, or `None`
+    if `d` is a weekend or holiday.
+
+    Unlike `session_state` (which answers "what's the state *right now*"), the session recorder
+    (PHASE-02 §6.10) needs to know a whole day's window up front, before the session has started.
+    """
+    if d.weekday() >= 5 or d in holidays:
+        return None
+    open_ist = datetime.combine(d, NORMAL_OPEN, tzinfo=IST)
+    close_ist = datetime.combine(d, _NORMAL_END, tzinfo=IST)
+    return open_ist.astimezone(UTC), close_ist.astimezone(UTC)

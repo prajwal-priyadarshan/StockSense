@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Record today's live session (PHASE-02 §6.10): `market.ticks`, `market.bars.*` and
+`market.signals` from now until the normal session close, into a dated manifest under
+`replay/manifests/sessions/`.
+
+Meant to be invoked once per calendar day, e.g. by cron shortly before market open (09:10 IST) -
+this script decides whether today is a trading day and when the session ends; it does not
+schedule itself. Safe to run on a non-trading day or after the session has already closed: it
+prints why and exits 0 rather than recording nothing useful.
+
+Usage: infra/scripts/record_session
+"""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from stocksense_clock import IST, load_holidays, trading_session_window
+from stocksense_config import Settings
+from stocksense_data_access import ObjectStoreClient
+from stocksense_replay import dump_manifest, record_session
+
+MANIFESTS_DIR = Path(__file__).resolve().parent.parent.parent / "replay" / "manifests" / "sessions"
+
+
+async def main() -> int:
+    settings = Settings()
+    now = datetime.now(UTC)
+    today = now.astimezone(IST).date()
+
+    window = trading_session_window(today, load_holidays())
+    if window is None:
+        print(f"{today} is not an NSE trading day — nothing to record", file=sys.stderr)
+        return 0
+
+    _open, close = window
+    if now >= close:
+        print(
+            f"{today}'s session already closed at {close.isoformat()} — too late",
+            file=sys.stderr,
+        )
+        return 0
+
+    object_store = ObjectStoreClient(
+        settings.s3_endpoint_url,
+        settings.s3_access_key,
+        settings.s3_secret_key.get_secret_value() if settings.s3_secret_key else None,
+        settings.s3_bucket,
+    )
+    await object_store.ensure_bucket()
+
+    run_id = today.isoformat()
+    print(f"recording session {run_id} until {close.isoformat()}")
+    manifest = await record_session(
+        object_store, settings.kafka_bootstrap_servers, run_id, now, close
+    )
+
+    manifest_path = MANIFESTS_DIR / f"{run_id}.yaml"
+    dump_manifest(manifest, manifest_path)
+    print(f"wrote {manifest_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

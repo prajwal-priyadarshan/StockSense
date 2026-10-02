@@ -6,6 +6,7 @@ from stocksense_clock.calendar import (
     minute_of_session,
     previous_trading_day,
     session_state,
+    trading_session_window,
 )
 from stocksense_domain import MarketSessionState
 
@@ -97,3 +98,20 @@ def test_previous_trading_day_skips_holiday() -> None:
     # non-trading, so add a Friday holiday to prove holidays are also skipped.
     friday_holiday = frozenset({date(2026, 11, 6)})
     assert previous_trading_day(date(2026, 11, 9), friday_holiday) == date(2026, 11, 5)
+
+
+def test_trading_session_window_on_a_weekday() -> None:
+    # 2026-09-23 is a Wednesday; open/close are 09:15/15:30 IST.
+    window = trading_session_window(date(2026, 9, 23), frozenset())
+    assert window is not None
+    opens, closes = window
+    assert opens == _ist_naive_utc(2026, 9, 23, 9, 15)
+    assert closes == _ist_naive_utc(2026, 9, 23, 15, 30)
+
+
+def test_trading_session_window_is_none_on_weekend() -> None:
+    assert trading_session_window(date(2026, 9, 27), frozenset()) is None
+
+
+def test_trading_session_window_is_none_on_holiday() -> None:
+    assert trading_session_window(date(2026, 11, 8), HOLIDAYS) is None

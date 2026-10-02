@@ -207,33 +207,49 @@ tests/
 
 ## 9. Acceptance criteria
 
-Code-complete and verified by unit/component tests only — **no Kite Connect account or Docker
-infra was available in this build environment**, so nothing here was exercised against a live
-broker feed or live infra. See §14 for the full honest breakdown.
+Code-complete and verified by unit/component tests only. Real Angel One credentials are present in
+this environment (TOTP login and historical candles verified live, per
+`docs/research/angel-one.md`), but nothing here has been exercised against a *live tick feed* as
+of this update (2026-10-02, an NSE holiday), and Docker infra hasn't come up in this build
+environment either (`docker ps` errors on the Desktop socket). See §14 for the full honest
+breakdown.
 
 - [ ] During market hours, the dev page updates live for the whole v1 universe tier — **not run**.
-      `web/dev-dashboard` (login → `/v1/dashboard` → WebSocket subscribe) is written and the
-      gateway/push-gateway endpoints it calls are unit-tested, but never opened in a browser
-      against a real feed.
-- [ ] p95 tick-to-push latency within NFR-1 target — **not measurable**; the tick-to-push latency
-      histogram itself isn't wired yet (push gateway's live relay loop is a documented gap, §14).
+      `web/dev-dashboard` (login → `/v1/dashboard` → WebSocket subscribe) is written and every
+      endpoint it calls — including the push gateway's relay loop (`services/push/relay.py`),
+      wired into `main.py` since 2026-10-02 — is unit-tested, but the page has never been opened
+      in a browser against a real feed. As of this update (2026-10-02, itself an NSE holiday —
+      Gandhi Jayanti), the gap is calendar time against market hours, not missing wiring.
+- [ ] p95 tick-to-push latency within NFR-1 target — **instrumented since 2026-10-02, still not
+      measured against a real target**. `stocksense_tick_to_push_latency_seconds`
+      (`services/push/relay.py`) observes `recv_ts` (stamped at the tick ingestor, carried through
+      `stream_engine.handlers` into the `live:` Redis hash) against flush time, unit-tested in
+      `services/push/tests/test_relay.py`, and the Grafana panel
+      (`infra/grafana/dashboards/realtime-latency.json`) renders p50/p95/p99 via
+      `histogram_quantile`. Left unchecked: the histogram now exists and is wired end-to-end, but
+      no live session has produced a real p95 number to compare against NFR-1 yet.
 - [ ] Killing the broker connection shows `degraded/down` status within seconds — `ConnectionManager`'s
       `on_close`/`on_reconnect`/`on_noreconnect` callbacks are implemented and unit-tested
       (`services/tick_ingest/tests/test_connection_manager.py`) but never exercised against a real
-      KiteTicker connection.
+      broker connection (Angel One WebSocket or Kite).
 - [ ] Minute bars in TimescaleDB match broker historical minute bars for a sampled day — **not
-      run**; no live Postgres or Kite account to compare against.
+      run**; no live Postgres or broker account comparison has been done against this build.
 - [x] Bar invariants hold (property tests) — `packages/domain/tests/test_bars.py`, Hypothesis.
-- [ ] Opening the page for a symbol outside the universe triggers dynamic subscription —
-      `SubscriptionManager`'s diffing logic is fully unit-tested
-      (`services/tick_ingest/tests/test_subscription_manager.py`), but the live loop that reacts
-      to a real `view.subscriptions` event and calls `ConnectionManager.subscribe()` isn't wired
-      end-to-end against a real connection.
+- [ ] Opening the page for a symbol outside the universe triggers dynamic subscription — **the
+      wiring gap is closed, live verification isn't**. `services/tick_ingest/subscription_sync.py`'s
+      `SubscriptionSync` (added 2026-10-02) loads `UniversesRepository`/`WatchlistRepository`,
+      folds in `view.subscriptions` events, diffs against what's subscribed, resolves symbols to
+      instrument tokens via `InstrumentsRepository`, and calls `feed.subscribe()/unsubscribe()` on
+      a periodic refresh (`SUBSCRIPTION_REFRESH_SECONDS`) in `main.py` — all unit-tested
+      (`services/tick_ingest/tests/test_view_subscriptions.py`). Left unchecked because none of
+      this has run against a real feed actually subscribing/unsubscribing live yet.
 - [ ] Replaying a recorded session regenerates identical bars and features — the Phase 01 replay
       harness's determinism guarantee (`tests/replay/`) still holds and is unaffected by Phase 02;
-      no Phase-02-specific recorded session exists yet to replay (none has been recorded, since
-      there's no live feed to record from).
-- [ ] At least 5 market sessions recorded — **zero recorded**; no live feed to record.
+      no Phase-02 session has been recorded yet to replay (the recorder is now scheduled, §14, but
+      hasn't run against a live trading day yet).
+- [ ] At least 5 market sessions recorded — **zero recorded so far**. The recorder itself is now
+      built and schedulable (`infra/scripts/record_session`, §14) — what's missing is calendar
+      time: every session since this was wired has fallen outside market hours or on a holiday.
 
 ## 10. Tests
 
@@ -286,6 +302,51 @@ Still **unverified against a live Angel One session**; open questions are listed
 `docs/research/angel-one.md`. Still missing regardless of provider: loading the universe from
 `app.universes`, resolving symbols to tokens and subscribing, so a connected feed streams no ticks
 until that wiring is added.
+
+### 14.2 Follow-up (2026-10-02): remaining wiring gaps closed; still blocked on market hours
+
+Closed every *code* gap left by §14/§14.1 that didn't require a live broker session:
+
+1. **Push relay loop** — `services/push/src/stocksense_push/relay.py` (`QuoteRelay`) now
+   subscribes to `live:*`, feeds each session's `ConflationBuffer`, and flushes on
+   `PUSH_CONFLATION_MS`; wired into `main.py`'s app lifespan (start/stop alongside the producer).
+2. **Live feature wiring** — `stream_engine/handlers.py` now computes all six streaming features
+   per finalized bar, not just `log_return`/`realized_vol_30m`: `vwap_deviation`,
+   `gap_vs_prev_close` (via a lazily-loaded previous-session close) and `volume_z_score` (via a
+   lazily-loaded `VolumeProfile` from backfilled minute bars).
+3. **Universe/watchlist subscription wiring** — new `tick_ingest/subscription_sync.py`
+   (`SubscriptionSync`) loads `UniversesRepository`/`WatchlistRepository`, resolves symbols to
+   instrument tokens, and diffs/applies against the feed on a periodic refresh, folding in
+   `view.subscriptions` events from the push gateway.
+4. **p95 tick-to-push latency instrumentation** — `recv_ts` (already stamped at the ingestor) now
+   carries through `stream_engine.handlers` into the `live:{symbol}` Redis hash and is consumed in
+   `QuoteRelay.flush_once` as `stocksense_tick_to_push_latency_seconds`, a histogram the Grafana
+   `realtime-latency.json` panel now renders as p50/p95/p99 instead of the "not wired yet"
+   placeholder it had. Added `trading_session_window()` to `stocksense_clock.calendar` as a
+   byproduct (needed by item 5, reused nowhere else yet).
+5. **Session recorder, scheduled** — new `stocksense_replay.session_recorder.record_session`
+   records `market.ticks`/`market.bars.1s`/`market.bars.1m`/`market.signals` for a fixed
+   wall-clock window (not the idle-timeout `record_topic` from Phase 01, which is wrong for a
+   trading session's natural gaps) and writes a manifest via the new `player.dump_manifest`.
+   `infra/scripts/record_session` is the daily entry point: it checks `trading_session_window()`
+   for today, exits cleanly on a non-trading day or after close, and otherwise records until
+   close and writes `replay/manifests/sessions/<date>.yaml`. **Not yet installed as a cron/launchd
+   job** — that's a one-line addition (`infra/scripts/record_session` run daily at ~09:10 IST) the
+   owner still needs to do (or ask for) on whatever machine will actually be up during market
+   hours; it wasn't done automatically here since it's a persistent change to the host outside
+   this repo.
+
+**Still open, and genuinely can't be closed from this environment right now:**
+- No live verification of any of the above — today (2026-10-02) is an NSE holiday (Gandhi
+  Jayanti), so there is no live feed to test against regardless of infra.
+- `docker ps` in this environment returns `500 Internal Server Error` from the Docker Desktop
+  socket — `make up` could not be exercised this session either, independent of market hours.
+- Zero sessions recorded; the ≥5-sessions gate for Phase 03 is unchanged.
+- `docs/research/angel-one.md`'s six open questions (price scaling, concurrent-session
+  invalidation, minute-lookback depth, reconnect behaviour, static-IP enforcement, ToS permission
+  for recording ticks) are all still open — none require code changes, all require a live session.
+
+Tests: 396 passed (up from 390), `make lint`/`make typecheck` both clean.
 
 ## 15. Handoff to Phase 03
 

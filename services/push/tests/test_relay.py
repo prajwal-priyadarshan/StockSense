@@ -1,14 +1,21 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 from stocksense_clock import ReplayClock
-from stocksense_push.relay import QuoteRelay
+from stocksense_push.relay import QuoteRelay, tick_to_push_latency_seconds
 from stocksense_push.sessions import SessionRegistry
 
 START = datetime(2026, 9, 23, 4, 0, tzinfo=UTC)
+
+
+def _latency_observation_count() -> float:
+    """Total observation count across all buckets — `Histogram._buckets` entries are
+    per-bucket, not cumulative, so summing them (rather than reading any single bucket) is the
+    only way to get the total without going through `collect()`'s string-labelled samples."""
+    return sum(bucket.get() for bucket in tick_to_push_latency_seconds._buckets)
 
 
 def _relay(registry: SessionRegistry) -> QuoteRelay:
@@ -108,6 +115,79 @@ def test_flush_once_skips_sessions_without_a_sender() -> None:
         await relay.flush_once()  # should not raise despite no sender
 
         assert len(session.conflation) == 1  # never drained since there's nowhere to send it
+
+    asyncio.run(run())
+
+
+def test_flush_once_observes_tick_to_push_latency_and_strips_recv_ts_from_message() -> None:
+    async def run() -> None:
+        registry = SessionRegistry()
+        session = registry.create("s1")
+        session.sender = AsyncMock()
+        registry.subscribe("s1", ["live:INFY"])
+        relay = _relay(registry)
+
+        recv_ts = (START - timedelta(seconds=2)).isoformat()
+        relay._handle_message(
+            "live:INFY", json.dumps({"ltp": "100.0", "volume": "10", "recv_ts": recv_ts})
+        )
+
+        sum_before = tick_to_push_latency_seconds._sum.get()
+        await relay.flush_once()
+
+        assert tick_to_push_latency_seconds._sum.get() - sum_before == 2.0
+        (sent,) = session.sender.send_json.await_args.args
+        assert "recv_ts" not in sent
+
+    asyncio.run(run())
+
+
+def test_flush_once_ignores_recv_ts_from_the_future() -> None:
+    async def run() -> None:
+        registry = SessionRegistry()
+        session = registry.create("s1")
+        session.sender = AsyncMock()
+        registry.subscribe("s1", ["live:INFY"])
+        relay = _relay(registry)
+
+        recv_ts = (START + timedelta(seconds=5)).isoformat()  # clock skew, not real latency
+        relay._handle_message(
+            "live:INFY", json.dumps({"ltp": "100.0", "volume": "10", "recv_ts": recv_ts})
+        )
+
+        count_before = _latency_observation_count()
+        await relay.flush_once()
+
+        assert _latency_observation_count() == count_before
+
+    asyncio.run(run())
+
+
+def test_flush_once_shares_one_quote_fields_dict_across_subscribed_sessions() -> None:
+    async def run() -> None:
+        registry = SessionRegistry()
+        s1 = registry.create("s1")
+        s1.sender = AsyncMock()
+        s2 = registry.create("s2")
+        s2.sender = AsyncMock()
+        registry.subscribe("s1", ["live:INFY"])
+        registry.subscribe("s2", ["live:INFY"])
+        relay = _relay(registry)
+
+        recv_ts = (START - timedelta(seconds=1)).isoformat()
+        relay._handle_message(
+            "live:INFY", json.dumps({"ltp": "100.0", "volume": "10", "recv_ts": recv_ts})
+        )
+
+        count_before = _latency_observation_count()
+        await relay.flush_once()
+
+        # Both sessions' flushes observed latency from the shared dict — neither's `.get()` read
+        # blinded the other, the way a `.pop()` would have.
+        assert _latency_observation_count() - count_before == 2
+        for session in (s1, s2):
+            (sent,) = session.sender.send_json.await_args.args
+            assert "recv_ts" not in sent
 
     asyncio.run(run())
 

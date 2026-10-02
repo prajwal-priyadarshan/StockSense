@@ -2,6 +2,10 @@
   "_comment": "NSE equity-segment trading holidays. Manually transcribed from NSE's official holiday circular, never scraped at runtime (docs/research/exchange-data.md, V14, explains why). This list is DELIBERATELY INCOMPLETE: it only includes what Phase 00 research actually verified against a primary/secondary source, rather than a full year transcribed from memory. Before Phase 02 relies on this for real trading-day filtering, transcribe the rest of the current year's NSE equity holiday circular here, and refresh every December per the research doc's recommendation.",
   "holidays": [
     {
+      "date": "2026-10-02",
+      "description": "Gandhi Jayanti — a fixed national holiday (2 October every year) on which NSE/BSE are always closed. Added from general knowledge of the fixed date, not yet cross-checked against this year's specific NSE holiday circular PDF like the other entries here — do that before relying on this file as complete."
+    },
+    {
       "date": "2026-11-08",
       "description": "Diwali Laxmi Pujan. Also the special Muhurat Trading day — Muhurat's own (short, evening) session hours are NOT modeled by this generic session calendar and must be handled as a separate special-session override if a future phase needs it."
     }

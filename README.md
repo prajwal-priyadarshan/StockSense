@@ -23,8 +23,8 @@ build plan this README summarises.
 | | |
 |---|---|
 | ✅ Done | Phase 00 — all constraints verified, all required ADRs accepted, monorepo skeleton, CI, conventions |
-| ✅ Code-complete | Phase 01 — 7 shared packages, DB migrations, event plumbing, replay harness v0, a sample service — **301 unit/component tests passing** (`make lint && make typecheck && make test`), but never run against real infra (`make up`) |
-| 🟡 In progress | Phase 02 — instrument sync, historical backfill, tick ingestion, stream engine (bars + features + signals), push gateway, API gateway v0, dev dashboard — all written and covered by the same 301 tests. **No broker account or Docker infra was available to verify any of it live** — market data is provider-neutral (free **Angel One** by default, paid Kite optional, ADR-0012) and every broker-facing code path is unit-tested against mocks only, and zero live market sessions have been recorded (Phase 03 needs ≥5 before it can start). |
+| ✅ Code-complete | Phase 01 — 7 shared packages, DB migrations, event plumbing, replay harness v0, a sample service — covered by the **396 unit/component tests passing** (`make lint && make typecheck && make test`), but never run against real infra (`make up`) |
+| 🟡 In progress | Phase 02 — instrument sync, historical backfill, tick ingestion, stream engine (bars + features + signals), push gateway + relay, API gateway v0, dev dashboard, a scheduled session recorder — all written and covered by the same 396 tests, and every wiring gap (push relay, live feature set, universe/watchlist subscription, tick-to-push latency metric) is closed. **Still unverified against a live tick feed or Docker infra** — real Angel One credentials are configured (login/historical verified live per `docs/research/angel-one.md`), but as of this update (2026-10-02, an NSE holiday) nothing has run against a live feed, Docker hasn't come up in this build environment, and zero live sessions have been recorded (Phase 03 needs ≥5 before it can start). |
 | ⚪ Not started | Phases 03–08 — forecasting, belief engine, chat, alerts, trading |
 
 No runtime service is live and no data is flowing yet — see

@@ -46,7 +46,9 @@ def test_handle_tick_updates_live_state_without_closing_a_bar() -> None:
 
         await handler.handle_tick(_tick_envelope(100.0, 10, START))
 
-        live_state.update_quote.assert_awaited_once_with("INFY", {"ltp": "100.0", "volume": "10"})
+        live_state.update_quote.assert_awaited_once_with(
+            "INFY", {"ltp": "100.0", "volume": "10", "recv_ts": START.isoformat()}
+        )
         bar_writer.write.assert_not_called()
         producer.publish.assert_not_called()
 
@@ -217,13 +219,20 @@ def test_gap_vs_prev_close_uses_prior_days_close_on_first_bar_of_session() -> No
 
         await handler.handle_tick(_tick_envelope(100.0, 10, session_open))
         clock.advance_to(session_open + timedelta(minutes=1, seconds=3))
-        await handler.handle_tick(_tick_envelope(101.0, 5, clock.now()))
+        second_tick_time = clock.now()
+        await handler.handle_tick(_tick_envelope(101.0, 5, second_tick_time))
 
         columns = features_writer.write_1m.await_args.args[0]
         assert columns["gap_vs_prev_close"] == pytest.approx((100.0 - 99.0) / 99.0)
 
         live_state.update_quote.assert_awaited_with(
-            "INFY", {"ltp": "101.0", "volume": "5", "prev_close": "99.0"}
+            "INFY",
+            {
+                "ltp": "101.0",
+                "volume": "5",
+                "recv_ts": second_tick_time.isoformat(),
+                "prev_close": "99.0",
+            },
         )
 
     asyncio.run(run())

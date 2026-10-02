@@ -42,6 +42,18 @@ def load_manifest(path: Path) -> Manifest:
     )
 
 
+def dump_manifest(manifest: Manifest, path: Path) -> None:
+    """The inverse of `load_manifest` — written by the session recorder (PHASE-02 §6.10)."""
+    doc = {
+        "run_id": manifest.run_id,
+        "period_start": manifest.period_start.isoformat(),
+        "period_end": manifest.period_end.isoformat(),
+        "topics": [{"name": t.name, "raw_ref": t.raw_ref} for t in manifest.topics],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+
+
 async def _load_events(
     object_store: ObjectStoreClient, manifest: Manifest
 ) -> list[tuple[str, bytes, dict[str, object]]]:

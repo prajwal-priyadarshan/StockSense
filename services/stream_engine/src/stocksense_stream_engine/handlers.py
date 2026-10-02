@@ -8,10 +8,11 @@ day's close for the session-open gap. Both come back `None` until Price Scout ha
 backfilled that history for the symbol.
 
 Known gap: `live:{symbol}` (via `LiveStateStore.update_quote`) only carries `ltp`/`volume`/
-`prev_close` (enough for the push gateway to compute `chg`), not the full per-minute indicators
-set — PHASE-02 §6.5.5 calls for "quote + latest indicators" in the live hash. Wiring that requires
-deciding how a once-a-minute value should be represented in an every-tick hash (carry-forward vs.
-a separate low-frequency channel); deferred rather than done ad hoc here.
+`prev_close`/`recv_ts` (enough for the push gateway to compute `chg` and tick-to-push latency),
+not the full per-minute indicators set — PHASE-02 §6.5.5 calls for "quote + latest indicators" in
+the live hash. Wiring that requires deciding how a once-a-minute value should be represented in an
+every-tick hash (carry-forward vs. a separate low-frequency channel); deferred rather than done ad
+hoc here.
 """
 
 from __future__ import annotations
@@ -186,7 +187,13 @@ class StreamEngineHandler:
 
         latest = state.bar_1m.latest_open_bar()
         if latest is not None:
-            fields = {"ltp": str(tick.ltp), "volume": str(tick.volume)}
+            fields = {
+                "ltp": str(tick.ltp),
+                "volume": str(tick.volume),
+                # Carried so the push relay can observe tick-to-push latency at flush time
+                # (PHASE-02 §6.11.1) without a separate channel just for timestamps.
+                "recv_ts": tick.recv_ts.isoformat(),
+            }
             if state.previous_session_close is not None:
                 # Carried so the push gateway can compute `chg` without its own DB access
                 # (PHASE-02 §6.7.3 quote message); the full live indicators set is still a
