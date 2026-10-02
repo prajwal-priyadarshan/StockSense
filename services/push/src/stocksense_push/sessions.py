@@ -5,6 +5,16 @@ numbers (PHASE-02 §6.7.1, TRD §7.3).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from stocksense_push.conflation import ConflationBuffer
+
+
+class Sender(Protocol):
+    """What a session needs to actually deliver a message — satisfied structurally by
+    `fastapi.WebSocket` (duck-typed so this module never has to import a transport library)."""
+
+    async def send_json(self, data: Any) -> None: ...
 
 
 @dataclass
@@ -12,6 +22,8 @@ class Session:
     session_id: str
     channels: set[str] = field(default_factory=set)
     seq: int = 0
+    sender: Sender | None = None
+    conflation: ConflationBuffer = field(default_factory=ConflationBuffer)
 
     def next_seq(self) -> int:
         self.seq += 1
@@ -29,6 +41,9 @@ class SessionRegistry:
 
     def get(self, session_id: str) -> Session | None:
         return self._sessions.get(session_id)
+
+    def all_sessions(self) -> list[Session]:
+        return list(self._sessions.values())
 
     def remove(self, session_id: str) -> None:
         self._sessions.pop(session_id, None)

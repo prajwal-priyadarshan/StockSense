@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Protocol
 
+from aiokafka import AIOKafkaProducer
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, Response
 from stocksense_clock import LiveClock
@@ -27,7 +28,7 @@ from stocksense_data_access import (
     UniversesRepository,
     WatchlistRepository,
 )
-from stocksense_events import EventProducer
+from stocksense_events import DlqPublisher, EventConsumer, EventProducer, IdempotencyGuard
 from stocksense_market_data import TickFeed
 from stocksense_observability import (
     HealthCheck,
@@ -37,12 +38,13 @@ from stocksense_observability import (
     render_latest,
     run_checks,
 )
+from stocksense_schemas import ViewSubscriptionsPayload
 
 from stocksense_tick_ingest.feed_factory import build_feed
 from stocksense_tick_ingest.gap_detector import GapDetector
 from stocksense_tick_ingest.handlers import TickIngestHandler
 from stocksense_tick_ingest.subscription_manager import SubscriptionManager
-from stocksense_tick_ingest.subscription_sync import SubscriptionSync
+from stocksense_tick_ingest.subscription_sync import SubscriptionSync, handle_view_subscriptions
 
 logger = get_logger(__name__)
 
@@ -70,6 +72,8 @@ class AppState:
         self._sync: SubscriptionSync | None = None
         self._instrument_to_symbol: dict[int, str] = {}
         self._tasks: list[asyncio.Task[None]] = []
+        self._dlq_producer: AIOKafkaProducer | None = None
+        self._view_consumer: EventConsumer[ViewSubscriptionsPayload] | None = None
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
@@ -103,6 +107,28 @@ class AppState:
         self._tasks.append(asyncio.create_task(self._consume_ticks(handler)))
         self._tasks.append(asyncio.create_task(self._periodic_gap_check(handler)))
 
+        self._dlq_producer = AIOKafkaProducer(
+            bootstrap_servers=self.settings.kafka_bootstrap_servers
+        )
+        await self._dlq_producer.start()
+        self._view_consumer = EventConsumer(
+            brokers=self.settings.kafka_bootstrap_servers,
+            topic="view.subscriptions",
+            group_id="tick-ingest",
+            payload_type=ViewSubscriptionsPayload,
+            idempotency=IdempotencyGuard(self.redis, group_id="tick-ingest-view-subscriptions"),
+            dlq=DlqPublisher(self._dlq_producer),
+            clock=self.clock,
+        )
+        await self._view_consumer.start()
+        self._tasks.append(asyncio.create_task(self._consume_view_subscriptions()))
+
+    async def _consume_view_subscriptions(self) -> None:
+        assert self._view_consumer is not None
+        await self._view_consumer.run(
+            lambda envelope: handle_view_subscriptions(envelope, self.subscription_manager)
+        )
+
     async def _consume_ticks(self, handler: TickIngestHandler) -> None:
         assert self._connection is not None
         async for batch in self._connection.ticks():
@@ -127,6 +153,10 @@ class AppState:
             task.cancel()
         if self._connection is not None:
             self._connection.stop()
+        if self._view_consumer is not None:
+            await self._view_consumer.stop()
+        if self._dlq_producer is not None:
+            await self._dlq_producer.stop()
         await self.producer.stop()
         await self.postgres.close()
         await self.redis.close()

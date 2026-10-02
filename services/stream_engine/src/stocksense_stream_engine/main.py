@@ -12,7 +12,7 @@ from typing import Protocol
 from aiokafka import AIOKafkaProducer
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, Response
-from stocksense_clock import LiveClock
+from stocksense_clock import LiveClock, load_holidays
 from stocksense_config import Settings
 from stocksense_data_access import BarsRepository, LiveStateStore, PostgresPool, RedisClient
 from stocksense_events import DlqPublisher, EventConsumer, EventProducer, IdempotencyGuard
@@ -56,11 +56,18 @@ class AppState:
         )
         await self._dlq_producer.start()
 
-        bar_writer = BarWriter(BarsRepository(self.postgres))
+        bars_repo = BarsRepository(self.postgres)
+        bar_writer = BarWriter(bars_repo)
         features_writer = FeaturesWriter(self.postgres)
         live_state = LiveStateStore(self.redis)
         handler = StreamEngineHandler(
-            self.clock, self.producer, bar_writer, features_writer, live_state
+            self.clock,
+            self.producer,
+            bar_writer,
+            features_writer,
+            live_state,
+            bars_repo,
+            holidays=load_holidays(),
         )
 
         self._consumer = EventConsumer(

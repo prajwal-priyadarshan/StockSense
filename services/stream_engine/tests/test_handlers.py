@@ -2,7 +2,9 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
+import pytest
 from stocksense_clock import ReplayClock
+from stocksense_domain import Bar, Symbol
 from stocksense_schemas import TickPayload, build_envelope
 from stocksense_stream_engine.handlers import StreamEngineHandler
 
@@ -27,14 +29,20 @@ def _make_handler(clock: ReplayClock):
     bar_writer = AsyncMock()
     features_writer = AsyncMock()
     live_state = AsyncMock()
-    handler = StreamEngineHandler(clock, producer, bar_writer, features_writer, live_state)
-    return handler, producer, bar_writer, features_writer, live_state
+    bars_repo = AsyncMock()
+    bars_repo.read_bars.return_value = []  # no history by default: gap/volume-z stay None
+    handler = StreamEngineHandler(
+        clock, producer, bar_writer, features_writer, live_state, bars_repo
+    )
+    return handler, producer, bar_writer, features_writer, live_state, bars_repo
 
 
 def test_handle_tick_updates_live_state_without_closing_a_bar() -> None:
     async def run() -> None:
         clock = ReplayClock(START, holidays=frozenset())
-        handler, producer, bar_writer, features_writer, live_state = _make_handler(clock)
+        handler, producer, bar_writer, _features_writer, live_state, _bars_repo = _make_handler(
+            clock
+        )
 
         await handler.handle_tick(_tick_envelope(100.0, 10, START))
 
@@ -48,7 +56,9 @@ def test_handle_tick_updates_live_state_without_closing_a_bar() -> None:
 def test_handle_tick_finalizes_and_publishes_bar_once_bucket_closes() -> None:
     async def run() -> None:
         clock = ReplayClock(START, holidays=frozenset())
-        handler, producer, bar_writer, features_writer, _live_state = _make_handler(clock)
+        handler, producer, bar_writer, _features_writer, _live_state, _bars_repo = _make_handler(
+            clock
+        )
 
         await handler.handle_tick(_tick_envelope(100.0, 10, START))
         clock.advance_to(START + timedelta(minutes=1, seconds=3))
@@ -69,7 +79,9 @@ def test_handle_tick_finalizes_and_publishes_bar_once_bucket_closes() -> None:
 def test_handle_tick_ignores_events_with_no_symbol() -> None:
     async def run() -> None:
         clock = ReplayClock(START, holidays=frozenset())
-        handler, producer, bar_writer, _features_writer, live_state = _make_handler(clock)
+        handler, producer, bar_writer, _features_writer, live_state, _bars_repo = _make_handler(
+            clock
+        )
 
         tick_payload = _tick_envelope(100.0, 10, START).payload
         no_symbol_envelope = build_envelope(
@@ -88,7 +100,9 @@ def test_handle_tick_ignores_events_with_no_symbol() -> None:
 def test_second_bar_computes_log_return_and_writes_features() -> None:
     async def run() -> None:
         clock = ReplayClock(START, holidays=frozenset())
-        handler, _producer, _bar_writer, features_writer, _live_state = _make_handler(clock)
+        handler, _producer, _bar_writer, features_writer, _live_state, _bars_repo = _make_handler(
+            clock
+        )
 
         await handler.handle_tick(_tick_envelope(100.0, 10, START))
         clock.advance_to(START + timedelta(minutes=1, seconds=3))
@@ -96,8 +110,120 @@ def test_second_bar_computes_log_return_and_writes_features() -> None:
         clock.advance_to(START + timedelta(minutes=2, seconds=3))
         await handler.handle_tick(_tick_envelope(103.0, 5, clock.now()))
 
-        assert features_writer.write_1m.await_count == 1  # first bar has no previous close yet
+        # Two bars finalize; every finalized bar gets a features row (not just the second one),
+        # but the first bar's `log_return` is None since there's no previous close to compare.
+        assert features_writer.write_1m.await_count == 2
+        first_columns, second_columns = (
+            c.args[0] for c in features_writer.write_1m.await_args_list
+        )
+        assert first_columns["log_return"] is None
+        assert second_columns["log_return"] is not None
+
+    asyncio.run(run())
+
+
+def test_realized_vol_5m_and_30m_are_both_wired() -> None:
+    async def run() -> None:
+        clock = ReplayClock(START, holidays=frozenset())
+        handler, _producer, _bar_writer, features_writer, _live_state, _bars_repo = _make_handler(
+            clock
+        )
+
+        price = 100.0
+        for minute in range(7):
+            await handler.handle_tick(_tick_envelope(price, 5, clock.now()))
+            clock.advance_to(START + timedelta(minutes=minute + 1, seconds=3))
+            price += 1.0
+
+        columns_by_call = [c.args[0] for c in features_writer.write_1m.await_args_list]
+        # realized_vol_5m fills after 5 returns (bar #6), 30m never fills in this short run.
+        assert columns_by_call[-1]["realized_vol_5m"] is not None
+        assert all(c["realized_vol_30m"] is None for c in columns_by_call)
+
+    asyncio.run(run())
+
+
+def test_vwap_deviation_uses_the_closed_bars_vwap() -> None:
+    async def run() -> None:
+        clock = ReplayClock(START, holidays=frozenset())
+        handler, _producer, _bar_writer, features_writer, _live_state, _bars_repo = _make_handler(
+            clock
+        )
+
+        await handler.handle_tick(_tick_envelope(100.0, 10, START))
+        clock.advance_to(START + timedelta(minutes=1, seconds=3))
+        await handler.handle_tick(_tick_envelope(101.0, 5, clock.now()))
+        clock.advance_to(START + timedelta(minutes=2, seconds=3))
+        await handler.handle_tick(_tick_envelope(103.0, 5, clock.now()))
+
         columns = features_writer.write_1m.await_args.args[0]
-        assert columns["log_return"] is not None
+        assert columns["vwap_deviation"] is not None
+
+    asyncio.run(run())
+
+
+def test_gap_and_volume_z_stay_none_without_backfilled_history() -> None:
+    async def run() -> None:
+        clock = ReplayClock(START, holidays=frozenset())
+        handler, _producer, _bar_writer, features_writer, _live_state, bars_repo = _make_handler(
+            clock
+        )
+        bars_repo.read_bars.return_value = []  # no backfilled history for this symbol
+
+        await handler.handle_tick(_tick_envelope(100.0, 10, START))
+        clock.advance_to(START + timedelta(minutes=1, seconds=3))
+        await handler.handle_tick(_tick_envelope(101.0, 5, clock.now()))
+        clock.advance_to(START + timedelta(minutes=2, seconds=3))
+        await handler.handle_tick(_tick_envelope(103.0, 5, clock.now()))
+
+        columns = features_writer.write_1m.await_args.args[0]
+        assert columns["gap_vs_prev_close"] is None
+        assert columns["volume_z_score"] is None
+
+    asyncio.run(run())
+
+
+def test_gap_vs_prev_close_uses_prior_days_close_on_first_bar_of_session() -> None:
+    async def run() -> None:
+        # 09:15 IST (the normal session's open) is 03:45 UTC; `START` above is 04:00 UTC
+        # (09:30 IST), 15 minutes into the session, so it can't exercise the opening-minute path.
+        session_open = datetime(2026, 9, 23, 3, 45, tzinfo=UTC)
+        clock = ReplayClock(session_open, holidays=frozenset())
+
+        prev_close_bar = Bar(
+            symbol=Symbol("INFY"),
+            bar_start=datetime(2026, 9, 22, tzinfo=UTC),
+            bar_end=datetime(2026, 9, 23, tzinfo=UTC),
+            open=98.0,
+            high=102.0,
+            low=97.0,
+            close=99.0,
+            volume=1000,
+        )
+
+        producer = AsyncMock()
+        bar_writer = AsyncMock()
+        features_writer = AsyncMock()
+        live_state = AsyncMock()
+        bars_repo = AsyncMock()
+
+        async def read_bars(interval, symbol, start, end):
+            return [prev_close_bar] if interval == "1d" else []
+
+        bars_repo.read_bars.side_effect = read_bars
+        handler = StreamEngineHandler(
+            clock, producer, bar_writer, features_writer, live_state, bars_repo
+        )
+
+        await handler.handle_tick(_tick_envelope(100.0, 10, session_open))
+        clock.advance_to(session_open + timedelta(minutes=1, seconds=3))
+        await handler.handle_tick(_tick_envelope(101.0, 5, clock.now()))
+
+        columns = features_writer.write_1m.await_args.args[0]
+        assert columns["gap_vs_prev_close"] == pytest.approx((100.0 - 99.0) / 99.0)
+
+        live_state.update_quote.assert_awaited_with(
+            "INFY", {"ltp": "101.0", "volume": "5", "prev_close": "99.0"}
+        )
 
     asyncio.run(run())

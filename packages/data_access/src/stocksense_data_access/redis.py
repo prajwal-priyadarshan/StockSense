@@ -60,6 +60,18 @@ class RedisClient:
             await pubsub.unsubscribe(*channels)
             await pubsub.aclose()  # type: ignore[no-untyped-call]
 
+    @asynccontextmanager
+    async def psubscribe(self, *patterns: str) -> AsyncIterator[PubSub]:
+        """Like `subscribe`, but for glob patterns (e.g. `live:*`) — messages come back with
+        `type: "pmessage"` and both `pattern` and `channel` set."""
+        pubsub = self._redis.pubsub()
+        await pubsub.psubscribe(*patterns)
+        try:
+            yield pubsub
+        finally:
+            await pubsub.punsubscribe(*patterns)
+            await pubsub.aclose()  # type: ignore[no-untyped-call]
+
     # --- Distributed locks (`lock:{name}`) ---
     async def try_acquire_lock(self, name: str, ttl_ms: int) -> str | None:
         """Try to acquire `lock:{name}`; returns a token to release it, or None if already held."""

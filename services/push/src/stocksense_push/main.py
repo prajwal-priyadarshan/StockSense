@@ -1,10 +1,6 @@
 """Push gateway entrypoint (PHASE-02 §6.7): WebSocket endpoint with subscribe/unsubscribe/ping,
-`/healthz`, `/readyz`, `/metrics`.
-
-Scope note: the Redis `live:{symbol}` pub/sub -> conflation -> per-session flush relay isn't
-wired into this entrypoint yet — it has nothing to relay until a live tick feed exists (blocked
-on real Kite credentials, same as `services/tick_ingest`). What's here — accept, subscribe/
-unsubscribe, `view.subscriptions` emission, session teardown — is fully wired and tested.
+the `live:{symbol}` -> conflation -> WebSocket relay (`QuoteRelay`), `/healthz`, `/readyz`,
+`/metrics`.
 """
 
 from __future__ import annotations
@@ -30,6 +26,7 @@ from stocksense_observability import (
 from stocksense_schemas import ViewSubscriptionsPayload
 
 from stocksense_push.handlers import PushConnectionHandler
+from stocksense_push.relay import QuoteRelay
 from stocksense_push.sessions import SessionRegistry
 
 SERVICE_NAME = "push-gateway"
@@ -56,15 +53,20 @@ class AppState:
         )
         self.registry = SessionRegistry()
         self.handler = PushConnectionHandler(
-            self.registry, _EventProducerViewPublisher(self.producer)
+            self.registry, _EventProducerViewPublisher(self.producer), self.clock
+        )
+        self.relay = QuoteRelay(
+            self.redis, self.registry, self.clock, self.settings.push_conflation_ms
         )
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
         configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
         await self.producer.start()
+        await self.relay.start()
 
     async def stop(self) -> None:
+        await self.relay.stop()
         await self.producer.stop()
         await self.redis.close()
 
@@ -114,6 +116,7 @@ def create_app(app_state: AppStateProtocol) -> FastAPI:
         await websocket.accept()
         session_id = str(uuid.uuid4())
         session = app_state.registry.create(session_id)
+        session.sender = websocket
         try:
             while True:
                 raw = await websocket.receive_json()

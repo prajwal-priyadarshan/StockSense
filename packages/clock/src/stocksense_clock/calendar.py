@@ -16,7 +16,7 @@ disaster-recovery drills) are out of scope for this generic calendar.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from importlib import resources
 from zoneinfo import ZoneInfo
 
@@ -29,6 +29,8 @@ _PRE_OPEN_END = time(9, 15)
 _NORMAL_END = time(15, 30)
 _CLOSING_END = time(15, 40)
 _POST_CLOSE_END = time(16, 0)
+
+NORMAL_OPEN = _PRE_OPEN_END
 
 
 def load_holidays() -> frozenset[date]:
@@ -57,3 +59,28 @@ def session_state(at_utc: datetime, holidays: frozenset[date]) -> MarketSessionS
     if _CLOSING_END <= t < _POST_CLOSE_END:
         return MarketSessionState.POST_CLOSE
     return MarketSessionState.CLOSED
+
+
+def minute_of_session(at_utc: datetime) -> int:
+    """Whole minutes elapsed since the normal session's 09:15 IST open, for an instant within (or
+    after) that session on the same IST calendar day. Used to bucket intraday features (e.g. the
+    volume profile, PHASE-02 §6.5.3) by time-of-day so they're comparable across sessions.
+
+    Not calendar-aware (doesn't check weekends/holidays) — callers that need "is this actually a
+    trading session" should check `session_state` first.
+    """
+    if at_utc.tzinfo is None:
+        raise ValueError("at_utc must be timezone-aware")
+    at_ist = at_utc.astimezone(IST)
+    open_ist = at_ist.replace(
+        hour=NORMAL_OPEN.hour, minute=NORMAL_OPEN.minute, second=0, microsecond=0
+    )
+    return max(0, int((at_ist - open_ist).total_seconds() // 60))
+
+
+def previous_trading_day(d: date, holidays: frozenset[date]) -> date:
+    """The most recent NSE trading day strictly before `d` (skips weekends and holidays)."""
+    prev = d - timedelta(days=1)
+    while prev.weekday() >= 5 or prev in holidays:
+        prev -= timedelta(days=1)
+    return prev

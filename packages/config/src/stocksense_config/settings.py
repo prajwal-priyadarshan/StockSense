@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     gateway_jwt_secret: SecretStr = SecretStr("dev-only-insecure-secret-change-me")
     gateway_login_password: SecretStr = SecretStr("dev-only-insecure-password-change-me")
 
+    push_conflation_ms: int = 250
+
     @computed_field(repr=False)  # type: ignore[prop-decorator]
     @property
     def postgres_dsn(self) -> str:

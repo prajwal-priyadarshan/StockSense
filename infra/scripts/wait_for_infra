@@ -14,12 +14,19 @@ import socket
 import sys
 import time
 
+# `docker compose up -d` (no `--profile`) only starts these three - matches the default profile in
+# `infra/compose/docker-compose.infra.yml`. `minio` and `temporal` are gated behind the
+# `objectstore`/`workflows` profiles respectively, so waiting on them unconditionally makes
+# `make up` fail even when everything requested actually came up healthy.
 DEFAULT_TARGETS: dict[str, tuple[str, int]] = {
     "postgres": ("localhost", 5432),
     "redis": ("localhost", 6379),
     "redpanda": ("localhost", 9092),
-    "minio": ("localhost", 9000),
-    "temporal": ("localhost", 7233),
+}
+
+PROFILE_TARGETS: dict[str, dict[str, tuple[str, int]]] = {
+    "objectstore": {"minio": ("localhost", 9000)},
+    "workflows": {"temporal": ("localhost", 7233)},
 }
 
 
@@ -47,9 +54,21 @@ def wait_for_all(targets: dict[str, tuple[str, int]], timeout: float) -> list[st
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=float, default=60.0)
+    parser.add_argument(
+        "--profile",
+        action="append",
+        default=[],
+        choices=sorted(PROFILE_TARGETS),
+        help="also wait for a compose profile's services (repeatable, matches `--profile` "
+        "flags passed to `docker compose up`)",
+    )
     args = parser.parse_args()
 
-    still_down = wait_for_all(DEFAULT_TARGETS, args.timeout)
+    targets = dict(DEFAULT_TARGETS)
+    for profile in args.profile:
+        targets.update(PROFILE_TARGETS[profile])
+
+    still_down = wait_for_all(targets, args.timeout)
     if still_down:
         print(f"timed out waiting for: {', '.join(still_down)}", file=sys.stderr)
         return 1

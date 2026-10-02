@@ -16,6 +16,7 @@ from datetime import date, datetime
 from typing import Any
 
 import requests
+from SmartApi.smartExceptions import DataException
 
 from stocksense_market_data.angelone.mapping import (
     candle_to_dict,
@@ -93,6 +94,14 @@ class AngelOneClient:
                     self._sleep(self._retry_backoff * 2 ** (attempt - 1))
                     continue
                 raise AngelOneError(f"network error: {type(exc).__name__}") from exc
+            except DataException as exc:
+                # The SDK raises this (instead of returning {"status": False, ...}) when the
+                # backend's raw response isn't JSON at all, which is how rate-limit rejections
+                # ("Access denied because of exceeding access rate") surface for this endpoint.
+                if "access rate" in str(exc).lower() and attempt < self._max_attempts:
+                    self._sleep(self._retry_backoff * 2 ** (attempt - 1))
+                    continue
+                raise AngelOneError(str(exc)) from exc
             self._sleep(self._request_interval)
             if response.get("status"):
                 return response

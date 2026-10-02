@@ -1,7 +1,11 @@
 import math
 
 import pytest
-from stocksense_stream_engine.features.range import gap_vs_previous_close, range_expansion
+from stocksense_stream_engine.features.range import (
+    RollingAverage,
+    gap_vs_previous_close,
+    range_expansion,
+)
 from stocksense_stream_engine.features.realized_vol import RealizedVolatility
 from stocksense_stream_engine.features.returns import log_return
 from stocksense_stream_engine.features.volume_profile import TimeOfDayStats, VolumeProfile
@@ -72,6 +76,28 @@ def test_range_expansion_rejects_bad_inputs() -> None:
         range_expansion(current_range=1.0, average_range=0.0)
     with pytest.raises(ValueError, match="non-negative"):
         range_expansion(current_range=-1.0, average_range=1.0)
+
+
+def test_rolling_average_none_until_window_fills() -> None:
+    avg = RollingAverage(window=3)
+    assert avg.update(1.0) is None
+    assert avg.update(2.0) is None
+    assert avg.update(3.0) == pytest.approx(2.0)
+
+
+def test_rolling_average_window_slides() -> None:
+    avg = RollingAverage(window=2)
+    avg.update(1.0)
+    first = avg.update(3.0)
+    second = avg.update(5.0)
+    assert first == pytest.approx(2.0)
+    assert second == pytest.approx(4.0)
+    assert len(avg) == 2
+
+
+def test_rolling_average_rejects_too_small_window() -> None:
+    with pytest.raises(ValueError, match="window must be >= 2"):
+        RollingAverage(window=1)
 
 
 def test_gap_vs_previous_close() -> None:

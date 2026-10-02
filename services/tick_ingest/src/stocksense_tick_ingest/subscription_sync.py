@@ -15,10 +15,23 @@ from stocksense_clock import Clock
 from stocksense_domain import Instrument, Symbol
 from stocksense_market_data import TickFeed
 from stocksense_observability import get_logger
+from stocksense_schemas import ViewSubscriptionsPayload
+from stocksense_schemas.envelope import EventEnvelope
 
 from stocksense_tick_ingest.subscription_manager import SubscriptionDiff, SubscriptionManager
 
 logger = get_logger(__name__)
+
+
+async def handle_view_subscriptions(
+    envelope: EventEnvelope[ViewSubscriptionsPayload], manager: SubscriptionManager
+) -> None:
+    """Folds a push-gateway session's currently-viewed symbols into the desired subscription set
+    (PHASE-02 §6.4.2/§6.7.4) — an empty `symbols` list clears that session's contribution (it
+    navigated away or disconnected). Doesn't itself call `apply()`: the next periodic refresh
+    picks up the change, same as universe/watchlist updates."""
+    payload = envelope.payload
+    manager.set_viewed(payload.session_id, frozenset(payload.symbols))
 
 
 class UniverseSource(Protocol):

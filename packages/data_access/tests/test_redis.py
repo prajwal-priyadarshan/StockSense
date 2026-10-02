@@ -1,5 +1,5 @@
 import asyncio
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from stocksense_data_access.redis import RedisClient
 
@@ -64,6 +64,38 @@ def test_mark_processed_if_new_uses_idem_key_and_nx() -> None:
 
         assert is_new is True
         mock.set.assert_awaited_once_with("idem:belief-consumer:evt-1", "1", nx=True, ex=3600)
+
+    asyncio.run(run())
+
+
+def test_subscribe_subscribes_and_cleans_up_on_exit() -> None:
+    async def run() -> None:
+        client, mock = _client_with_mock()
+        pubsub_mock = AsyncMock()
+        mock.pubsub = MagicMock(return_value=pubsub_mock)  # `pubsub()` itself is sync
+
+        async with client.subscribe("live:INFY") as pubsub:
+            assert pubsub is pubsub_mock
+            pubsub_mock.subscribe.assert_awaited_once_with("live:INFY")
+
+        pubsub_mock.unsubscribe.assert_awaited_once_with("live:INFY")
+        pubsub_mock.aclose.assert_awaited_once()
+
+    asyncio.run(run())
+
+
+def test_psubscribe_subscribes_to_a_pattern_and_cleans_up_on_exit() -> None:
+    async def run() -> None:
+        client, mock = _client_with_mock()
+        pubsub_mock = AsyncMock()
+        mock.pubsub = MagicMock(return_value=pubsub_mock)  # `pubsub()` itself is sync
+
+        async with client.psubscribe("live:*") as pubsub:
+            assert pubsub is pubsub_mock
+            pubsub_mock.psubscribe.assert_awaited_once_with("live:*")
+
+        pubsub_mock.punsubscribe.assert_awaited_once_with("live:*")
+        pubsub_mock.aclose.assert_awaited_once()
 
     asyncio.run(run())
 

@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 import requests
+from SmartApi.smartExceptions import DataException
 from stocksense_market_data.angelone import AngelOneClient, AngelOneError
 
 RELIANCE = {
@@ -101,6 +102,43 @@ def test_persistent_rate_limit_eventually_raises() -> None:
     with pytest.raises(AngelOneError, match="AB1004"):
         _client(smart).historical_data(2885, date(2026, 9, 1), date(2026, 9, 1), "day")
     assert len(smart.requests) == 3
+
+
+def test_data_exception_rate_limit_is_retried_with_backoff() -> None:
+    # The SDK raises DataException (unparseable JSON) rather than returning {"status": False, ...}
+    # for this rejection, so it needs its own retry path.
+    smart = FakeSmart(
+        [
+            DataException(
+                "Couldn't parse the JSON response received from the server: "
+                "b'Access denied because of exceeding access rate'"
+            ),
+            {"status": True, "data": [["2026-09-01T00:00:00+0530", 1, 2, 0.5, 1.5, 10]]},
+        ]
+    )
+    sleeps: list[float] = []
+    candles = _client(smart, sleeps).historical_data(
+        2885, date(2026, 9, 1), date(2026, 9, 1), "day"
+    )
+
+    assert len(candles) == 1
+    assert len(smart.requests) == 2
+    assert 1.0 in sleeps  # backoff before the retry
+
+
+def test_persistent_data_exception_rate_limit_eventually_raises() -> None:
+    limited = DataException("Access denied because of exceeding access rate")
+    smart = FakeSmart([limited, limited, limited])
+    with pytest.raises(AngelOneError, match="access rate"):
+        _client(smart).historical_data(2885, date(2026, 9, 1), date(2026, 9, 1), "day")
+    assert len(smart.requests) == 3
+
+
+def test_other_data_exceptions_are_not_retried() -> None:
+    smart = FakeSmart([DataException("Some other backend failure")])
+    with pytest.raises(AngelOneError, match="Some other backend failure"):
+        _client(smart).historical_data(2885, date(2026, 9, 1), date(2026, 9, 1), "day")
+    assert len(smart.requests) == 1
 
 
 def test_other_api_errors_are_not_retried() -> None:

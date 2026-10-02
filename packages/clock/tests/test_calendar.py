@@ -1,7 +1,12 @@
 from datetime import UTC, date, datetime
 
 import pytest
-from stocksense_clock.calendar import load_holidays, session_state
+from stocksense_clock.calendar import (
+    load_holidays,
+    minute_of_session,
+    previous_trading_day,
+    session_state,
+)
 from stocksense_domain import MarketSessionState
 
 HOLIDAYS = frozenset({date(2026, 11, 8)})
@@ -56,3 +61,39 @@ def test_session_state_requires_timezone_aware_input() -> None:
 def test_load_holidays_includes_verified_entry() -> None:
     holidays = load_holidays()
     assert date(2026, 11, 8) in holidays
+
+
+@pytest.mark.parametrize(
+    ("hour", "minute", "expected"),
+    [
+        (9, 15, 0),
+        (9, 16, 1),
+        (9, 45, 30),
+        (15, 30, 375),
+    ],
+)
+def test_minute_of_session_counts_from_normal_open(hour: int, minute: int, expected: int) -> None:
+    at = _ist_naive_utc(2026, 9, 23, hour, minute)
+    assert minute_of_session(at) == expected
+
+
+def test_minute_of_session_clamps_before_open_to_zero() -> None:
+    at = _ist_naive_utc(2026, 9, 23, 9, 0)
+    assert minute_of_session(at) == 0
+
+
+def test_minute_of_session_requires_timezone_aware_input() -> None:
+    with pytest.raises(ValueError, match="timezone-aware"):
+        minute_of_session(datetime(2026, 9, 23, 10, 0))
+
+
+def test_previous_trading_day_skips_weekend() -> None:
+    # 2026-09-28 is a Monday; the prior trading day is Friday 2026-09-25.
+    assert previous_trading_day(date(2026, 9, 28), frozenset()) == date(2026, 9, 25)
+
+
+def test_previous_trading_day_skips_holiday() -> None:
+    # 2026-11-09 is a Monday; 2026-11-08 (Sunday) and the Saturday before are already
+    # non-trading, so add a Friday holiday to prove holidays are also skipped.
+    friday_holiday = frozenset({date(2026, 11, 6)})
+    assert previous_trading_day(date(2026, 11, 9), friday_holiday) == date(2026, 11, 5)

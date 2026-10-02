@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from typing import Protocol
 
 from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from stocksense_clock import Clock, LiveClock
 from stocksense_config import Settings
@@ -89,6 +90,16 @@ def create_app(app_state: AppStateProtocol, *, jwt_secret: str = "dev-secret") -
 
     app = FastAPI(title="StockSense API Gateway", lifespan=lifespan)
     app.state.app_state = app_state  # also available before lifespan runs (e.g. in tests)
+
+    # Dev dashboard (web/dev-dashboard) is static HTML served from its own localhost port, so
+    # browser fetches to the gateway are cross-origin - allow local dev origins (PHASE-02 §6.9).
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     app.include_router(auth_router.router, prefix="/v1")
 

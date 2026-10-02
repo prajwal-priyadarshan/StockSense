@@ -1,4 +1,7 @@
+from datetime import UTC, datetime
+
 from fastapi.testclient import TestClient
+from stocksense_clock import ReplayClock
 from stocksense_observability import HealthCheck
 from stocksense_push.handlers import PushConnectionHandler
 from stocksense_push.main import create_app
@@ -17,7 +20,8 @@ class _FakeAppState:
     def __init__(self, *, ready: bool = True) -> None:
         self.registry = SessionRegistry()
         self.publisher = _FakeViewPublisher()
-        self.handler = PushConnectionHandler(self.registry, self.publisher)
+        clock = ReplayClock(datetime(2026, 9, 23, 4, 0, tzinfo=UTC), holidays=frozenset())
+        self.handler = PushConnectionHandler(self.registry, self.publisher, clock)
         self.started = False
         self.stopped = False
         self._ready = ready
