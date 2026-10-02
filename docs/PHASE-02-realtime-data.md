@@ -330,11 +330,11 @@ Closed every *code* gap left by §14/§14.1 that didn't require a live broker se
    trading session's natural gaps) and writes a manifest via the new `player.dump_manifest`.
    `infra/scripts/record_session` is the daily entry point: it checks `trading_session_window()`
    for today, exits cleanly on a non-trading day or after close, and otherwise records until
-   close and writes `replay/manifests/sessions/<date>.yaml`. **Not yet installed as a cron/launchd
-   job** — that's a one-line addition (`infra/scripts/record_session` run daily at ~09:10 IST) the
-   owner still needs to do (or ask for) on whatever machine will actually be up during market
-   hours; it wasn't done automatically here since it's a persistent change to the host outside
-   this repo.
+   close and writes `replay/manifests/sessions/<date>.yaml`. **Installed as a cron job on this
+   machine**: `10 9 * * 1-5` (09:10 IST, weekdays — the script itself no-ops on holidays), logging
+   to `logs/record_session.log`. This only actually records sessions if *this* machine is awake
+   and online at market open; if the live feed ends up running on a different host (a cloud VM,
+   say), move the cron entry there instead.
 
 **Still open, and genuinely can't be closed from this environment right now:**
 - No live verification of any of the above — today (2026-10-02) is an NSE holiday (Gandhi
