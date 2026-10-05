@@ -1,0 +1,17 @@
+[project]
+name = "stocksense_quant"
+version = "0.1.0"
+description = "StockSense quant core: scoring metrics, baselines, conformal calibration, point-in-time features"
+requires-python = ">=3.11"
+dependencies = ["stocksense_domain", "stocksense_clock"]
+
+[tool.uv.sources]
+stocksense_domain = { workspace = true }
+stocksense_clock = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stocksense_quant"]

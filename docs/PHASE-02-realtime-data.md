@@ -351,6 +351,19 @@ Closed every *code* gap left by §14/§14.1 that didn't require a live broker se
 
 Tests: 396 passed (up from 390), `make lint`/`make typecheck` both clean.
 
+### 14.3 Follow-up (2026-10-05): infra up, live feed still blocked by broker login
+
+- `make up`, `make migrate` (no pending), `make topics` (no new topics) all ran clean this morning.
+- Angel One login from this network **fails at TLS**: `apiconnect.angelone.in` (the SmartAPI REST
+  root) and `smartapisocket.angelone.in` (the WebSocket) return `Connection reset by peer` / curl
+  exit 35, while DNS resolves and `margincalculator.angelbroking.com` (the public scrip master)
+  responds. The login succeeded on 2026-09-24, so this is a network or broker-side change, not a
+  credentials problem. Not rerouted to another host: sending the PIN and TOTP elsewhere needs an
+  explicit decision.
+- Consequently nothing has been run against a live feed, and the 09:10 recorder cron cannot
+  capture ticks until login works again.
+- Tests: 440 passed (includes the new `packages/quant` suite, which is Phase 03 work).
+
 ## 15. Handoff to Phase 03
 
 Phase 03 needs: backfilled daily/minute history, streaming features, recorded sessions for replay,

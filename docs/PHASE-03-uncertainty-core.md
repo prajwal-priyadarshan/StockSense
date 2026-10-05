@@ -245,6 +245,32 @@ V12 (library APIs), V13 (adaptive conformal method).
 | Models promoted | |
 | Date completed | |
 
+### 14.1 Progress (2026-10-05): pure quant core built and tested
+
+Built `packages/quant` (`stocksense_quant`), stdlib only, with no new dependencies yet:
+- `metrics.py`: pinball loss, CRPS from quantiles, interval hits, coverage, Brier, binned ECE,
+  and `score_forecast` for the Auditor.
+- `baselines.py`: empirical quantiles, random-walk (overlapping h-day sums), EWMA variance and
+  EWMA-normal forecasts.
+- `conformal.py`: CQR conformity scores and finite-sample split-conformal adjustment.
+- `features.py`: point-in-time `eod_v1` features with a Hypothesis leakage test (rewriting closes
+  after t cannot change features at t).
+- `scenarios.py`: ADR-0007 labels and probabilities (normal and empirical).
+- `calendar_math.py`: trading-day maturity that skips weekends and holidays.
+- `walk_forward.py`: walk-forward harness that issues and scores baseline forecasts.
+
+Tests: 44 in `packages/quant/tests`, all passing. Full `make lint`, `make typecheck` and
+`make test` are clean (440 tests).
+
+**Not yet built** (these need either market history or a new dependency decision): GARCH via
+`arch`, Gaussian HMM via `hmmlearn`, gradient-boosted quantile models, MLflow registry, Dagster
+jobs, `forecast.issued` / `forecast.resolved` events, `ledger.forecasts` migrations, the Auditor
+service and drift detection, `/v1/calibration`, and the first walk-forward report on real data.
+
+**Acceptance status:** none of the §9 criteria is met yet. The prerequisite "at least 5 sessions
+recorded and daily history backfilled" is blocked on the Phase 02 broker-login issue (see
+PHASE-02 §14.3).
+
 ## 15. Handoff to Phase 04
 
 Phase 04 needs: scenario-conditional distribution components, regime probabilities (EOD + live),
