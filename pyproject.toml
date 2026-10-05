@@ -20,7 +20,7 @@ extend-include = ["infra/scripts/*"]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"  # NumPy 2.5 stubs need 3.12 syntax; code remains 3.11-compatible
 strict = true
 warn_unused_ignores = true
 
@@ -42,6 +42,12 @@ module = [
     "pyotp",
     "pyotp.*",
     "logzero",
+    "hmmlearn",
+    "hmmlearn.*",
+    "arch",
+    "arch.*",
+    "scipy",
+    "scipy.*",
 ]
 ignore_missing_imports = true
 

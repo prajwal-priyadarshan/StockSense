@@ -3,7 +3,12 @@ name = "stocksense_quant"
 version = "0.1.0"
 description = "StockSense quant core: scoring metrics, baselines, conformal calibration, point-in-time features"
 requires-python = ">=3.11"
-dependencies = ["stocksense_domain", "stocksense_clock"]
+dependencies = [
+    "stocksense_domain",
+    "stocksense_clock",
+    "arch==8.0.0",
+    "hmmlearn==0.3.3",
+]
 
 [tool.uv.sources]
 stocksense_domain = { workspace = true }

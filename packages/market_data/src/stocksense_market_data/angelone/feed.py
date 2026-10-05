@@ -35,9 +35,11 @@ WebSocketFactory = Callable[[AngelOneSession], Any]
 def _default_websocket_factory(session: AngelOneSession) -> Any:
     from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 
-    return SmartWebSocketV2(
+    socket = SmartWebSocketV2(
         session.auth_token, session.api_key, session.client_code, session.feed_token
     )
+    socket.ROOT_URI = session.ws_root  # the SDK hardcodes the official host as a class constant
+    return socket
 
 
 class AngelOneFeed:

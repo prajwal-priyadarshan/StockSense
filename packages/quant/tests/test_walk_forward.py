@@ -39,3 +39,14 @@ def test_ewma_normal_is_near_nominal_on_normal_returns() -> None:
     assert 0.72 <= result.coverage("80") <= 0.88
     assert 0.85 <= result.coverage("90") <= 0.95
     assert result.mean_crps() > 0.0
+
+
+def test_garch_forecaster_runs_end_to_end_with_sane_coverage() -> None:
+    from stocksense_quant.walk_forward import garch_normal_forecaster
+
+    closes = _gbm_closes(360, 0.01, seed=4)
+    result = run_walk_forward(
+        closes, horizon=1, forecaster=garch_normal_forecaster, min_history=200
+    )
+    assert result.issued == len(closes) - 1 - 200
+    assert 0.70 <= result.coverage("80") <= 0.90

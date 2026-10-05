@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     angel_client_code: str | None = None
     angel_pin: SecretStr | None = None
     angel_totp_secret: SecretStr | None = None
+    # Hosts can be overridden when the official ones are unreachable from a network (see
+    # docs/PHASE-02 §14.3). The defaults are the official Angel One endpoints.
+    angel_api_root: str = "https://apiconnect.angelone.in"
+    angel_ws_root: str = "wss://smartapisocket.angelone.in/smart-stream"
 
     kite_api_key: str | None = None
     kite_api_secret: SecretStr | None = None

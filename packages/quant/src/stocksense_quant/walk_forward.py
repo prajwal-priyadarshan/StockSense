@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from stocksense_quant.baselines import ewma_normal_quantiles, random_walk_quantiles
 from stocksense_quant.features import log_returns
 from stocksense_quant.metrics import ForecastScore, empirical_coverage, score_forecast
+from stocksense_quant.volatility import garch_normal_quantiles
 
 Forecaster = Callable[[Sequence[float], int, Sequence[float]], Mapping[float, float]]
 
@@ -47,6 +48,12 @@ def ewma_normal_forecaster(
     returns: Sequence[float], horizon: int, taus: Sequence[float]
 ) -> Mapping[float, float]:
     return ewma_normal_quantiles(returns, horizon, taus)
+
+
+def garch_normal_forecaster(
+    returns: Sequence[float], horizon: int, taus: Sequence[float]
+) -> Mapping[float, float]:
+    return garch_normal_quantiles(returns, horizon, taus)
 
 
 def run_walk_forward(

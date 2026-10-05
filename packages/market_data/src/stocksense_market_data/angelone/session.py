@@ -17,6 +17,9 @@ from typing import Any
 import pyotp
 from stocksense_config import Settings
 
+DEFAULT_API_ROOT = "https://apiconnect.angelone.in"
+DEFAULT_WS_ROOT = "wss://smartapisocket.angelone.in/smart-stream"
+
 
 class AngelOneAuthError(RuntimeError):
     """Login failed. Messages never include the PIN, TOTP secret, or any token."""
@@ -28,6 +31,8 @@ class AngelOneCredentials:
     client_code: str
     pin: str = field(repr=False)
     totp_secret: str = field(repr=False)
+    api_root: str = DEFAULT_API_ROOT
+    ws_root: str = DEFAULT_WS_ROOT
 
     @classmethod
     def from_settings(cls, settings: Settings) -> AngelOneCredentials | None:
@@ -45,6 +50,8 @@ class AngelOneCredentials:
             client_code=settings.angel_client_code,
             pin=settings.angel_pin.get_secret_value(),
             totp_secret=settings.angel_totp_secret.get_secret_value(),
+            api_root=settings.angel_api_root,
+            ws_root=settings.angel_ws_root,
         )
 
 
@@ -55,15 +62,16 @@ class AngelOneSession:
     client_code: str
     auth_token: str = field(repr=False)
     feed_token: str = field(repr=False)
+    ws_root: str = DEFAULT_WS_ROOT
 
 
-SmartConnectFactory = Callable[[str], Any]
+SmartConnectFactory = Callable[[str, str], Any]
 
 
-def _default_smart_factory(api_key: str) -> Any:
+def _default_smart_factory(api_key: str, root: str) -> Any:
     from SmartApi import SmartConnect
 
-    return SmartConnect(api_key=api_key)
+    return SmartConnect(api_key=api_key, root=root)
 
 
 def login(
@@ -74,7 +82,7 @@ def login(
 ) -> AngelOneSession:
     """Blocking; call via `asyncio.to_thread`. `now` (from the injected Clock) seeds the TOTP."""
     totp = pyotp.TOTP(credentials.totp_secret).at(now)
-    smart = smart_factory(credentials.api_key)
+    smart = smart_factory(credentials.api_key, credentials.api_root)
     try:
         response = smart.generateSession(credentials.client_code, credentials.pin, totp)
         if not response or not response.get("status"):
@@ -87,6 +95,7 @@ def login(
             client_code=credentials.client_code,
             auth_token=str(data["jwtToken"]),
             feed_token=str(data["feedToken"]),
+            ws_root=credentials.ws_root,
         )
     except AngelOneAuthError:
         raise

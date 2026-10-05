@@ -31,7 +31,7 @@ def test_login_derives_totp_from_injected_time_and_returns_tokens() -> None:
             "data": {"jwtToken": "Bearer jwt", "feedToken": "feed", "refreshToken": "r"},
         }
     )
-    session = login(_credentials(), NOW, smart_factory=lambda api_key: smart)
+    session = login(_credentials(), NOW, smart_factory=lambda api_key, root: smart)
 
     assert smart.calls == [("A123456", "4321", pyotp.TOTP(TOTP_SECRET).at(NOW))]
     assert session.auth_token == "Bearer jwt"
@@ -43,7 +43,7 @@ def test_login_derives_totp_from_injected_time_and_returns_tokens() -> None:
 def test_login_rejection_raises_without_leaking_secrets() -> None:
     smart = FakeSmart({"status": False, "message": "Invalid TOTP", "errorcode": "AB1050"})
     with pytest.raises(AngelOneAuthError, match="Invalid TOTP") as exc_info:
-        login(_credentials(), NOW, smart_factory=lambda api_key: smart)
+        login(_credentials(), NOW, smart_factory=lambda api_key, root: smart)
     assert "4321" not in str(exc_info.value)
     assert TOTP_SECRET not in str(exc_info.value)
 
@@ -51,7 +51,7 @@ def test_login_rejection_raises_without_leaking_secrets() -> None:
 @pytest.mark.parametrize("response", [None, {}, {"status": True, "data": {"jwtToken": "x"}}])
 def test_login_malformed_response_is_an_auth_error(response: Any) -> None:
     with pytest.raises(AngelOneAuthError):
-        login(_credentials(), NOW, smart_factory=lambda api_key: FakeSmart(response))
+        login(_credentials(), NOW, smart_factory=lambda api_key, root: FakeSmart(response))
 
 
 def test_credentials_and_session_repr_hide_secrets() -> None:
@@ -60,7 +60,7 @@ def test_credentials_and_session_repr_hide_secrets() -> None:
     smart = FakeSmart(
         {"status": True, "data": {"jwtToken": "SECRETJWT", "feedToken": "SECRETFEED"}}
     )
-    session = login(_credentials(), NOW, smart_factory=lambda api_key: smart)
+    session = login(_credentials(), NOW, smart_factory=lambda api_key, root: smart)
     assert "SECRETJWT" not in repr(session)
     assert "SECRETFEED" not in repr(session)
 
@@ -78,3 +78,46 @@ def test_credentials_from_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANGEL_TOTP_SECRET", TOTP_SECRET)
     credentials = AngelOneCredentials.from_settings(Settings(_env_file=None))
     assert credentials == _credentials()
+
+
+def test_hosts_default_to_official_endpoints() -> None:
+    creds = _credentials()
+    assert creds.api_root == "https://apiconnect.angelone.in"
+    assert creds.ws_root == "wss://smartapisocket.angelone.in/smart-stream"
+
+
+def test_login_passes_configured_hosts_through_to_factory_and_session() -> None:
+    seen: list[str] = []
+    smart = FakeSmart({"status": True, "data": {"jwtToken": "j", "feedToken": "f"}})
+
+    def factory(api_key: str, root: str) -> FakeSmart:
+        seen.append(root)
+        return smart
+
+    creds = AngelOneCredentials(
+        "key",
+        "A123456",
+        pin="4321",
+        totp_secret=TOTP_SECRET,
+        api_root="https://apiconnect.angelbroking.com",
+        ws_root="wss://smartapisocket.angelbroking.com/smart-stream",
+    )
+    session = login(creds, NOW, smart_factory=factory)
+
+    assert seen == ["https://apiconnect.angelbroking.com"]
+    assert session.ws_root == "wss://smartapisocket.angelbroking.com/smart-stream"
+
+
+def test_settings_hosts_reach_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANGEL_API_KEY", "key")
+    monkeypatch.setenv("ANGEL_CLIENT_CODE", "A123456")
+    monkeypatch.setenv("ANGEL_PIN", "4321")
+    monkeypatch.setenv("ANGEL_TOTP_SECRET", TOTP_SECRET)
+    monkeypatch.setenv("ANGEL_API_ROOT", "https://apiconnect.angelbroking.com")
+    monkeypatch.setenv("ANGEL_WS_ROOT", "wss://smartapisocket.angelbroking.com/smart-stream")
+
+    creds = AngelOneCredentials.from_settings(Settings(_env_file=None))
+
+    assert creds is not None
+    assert creds.api_root == "https://apiconnect.angelbroking.com"
+    assert creds.ws_root == "wss://smartapisocket.angelbroking.com/smart-stream"

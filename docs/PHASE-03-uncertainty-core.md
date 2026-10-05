@@ -247,25 +247,31 @@ V12 (library APIs), V13 (adaptive conformal method).
 
 ### 14.1 Progress (2026-10-05): pure quant core built and tested
 
-Built `packages/quant` (`stocksense_quant`), stdlib only, with no new dependencies yet:
+Built `packages/quant` (`stocksense_quant`):
 - `metrics.py`: pinball loss, CRPS from quantiles, interval hits, coverage, Brier, binned ECE,
   and `score_forecast` for the Auditor.
 - `baselines.py`: empirical quantiles, random-walk (overlapping h-day sums), EWMA variance and
   EWMA-normal forecasts.
+- `volatility.py`: GARCH(1,1) via `arch` 8.0.0 (pinned per ADR-0002), with horizon variance and
+  normal quantiles. It raises on non-convergence instead of silently falling back.
+- `regime.py`: Gaussian HMM via `hmmlearn` 0.3.3 (pinned per ADR-0002). States are relabelled
+  calm/trending/stressed by ascending volatility, so labels are stable. Online forward filter that
+  uses only past bars, checked against hmmlearn's posterior on the same prefix.
 - `conformal.py`: CQR conformity scores and finite-sample split-conformal adjustment.
-- `features.py`: point-in-time `eod_v1` features with a Hypothesis leakage test (rewriting closes
-  after t cannot change features at t).
+- `features.py`: point-in-time `eod_v1` features with a Hypothesis leakage test.
 - `scenarios.py`: ADR-0007 labels and probabilities (normal and empirical).
 - `calendar_math.py`: trading-day maturity that skips weekends and holidays.
-- `walk_forward.py`: walk-forward harness that issues and scores baseline forecasts.
+- `walk_forward.py`: walk-forward harness with random-walk, EWMA-normal and GARCH forecasters.
 
-Tests: 44 in `packages/quant/tests`, all passing. Full `make lint`, `make typecheck` and
-`make test` are clean (440 tests).
+Tests: 56 in `packages/quant/tests`. Full `make lint`, `make typecheck` and `make test` pass.
+Config changes made for this: mypy target bumped from 3.11 to 3.12, because NumPy 2.5's stubs
+use 3.12 syntax; and `arch`, `hmmlearn`, `scipy` added to the missing-stubs override list.
+One known warning: hmmlearn's internals emit a NumPy 2.5 deprecation warning during tests.
 
-**Not yet built** (these need either market history or a new dependency decision): GARCH via
-`arch`, Gaussian HMM via `hmmlearn`, gradient-boosted quantile models, MLflow registry, Dagster
-jobs, `forecast.issued` / `forecast.resolved` events, `ledger.forecasts` migrations, the Auditor
-service and drift detection, `/v1/calibration`, and the first walk-forward report on real data.
+**Not yet built:** gradient-boosted quantile models (needs a dependency decision: LightGBM or
+scikit-learn), MLflow registry, Dagster jobs, `forecast.issued` / `forecast.resolved` events,
+`ledger.forecasts` migrations, the Auditor service and drift detection, `/v1/calibration`,
+and the first walk-forward report on real data.
 
 **Acceptance status:** none of the §9 criteria is met yet. The prerequisite "at least 5 sessions
 recorded and daily history backfilled" is blocked on the Phase 02 broker-login issue (see
