@@ -22,6 +22,7 @@ resolution-markers = [
 [manifest]
 members = [
     "stocksense",
+    "stocksense-auditor",
     "stocksense-clock",
     "stocksense-config",
     "stocksense-data-access",
@@ -2560,6 +2561,31 @@ dev = [
 ]
 
 [[package]]
+name = "stocksense-auditor"
+version = "0.1.0"
+source = { editable = "services/auditor" }
+dependencies = [
+    { name = "stocksense-clock" },
+    { name = "stocksense-config" },
+    { name = "stocksense-data-access" },
+    { name = "stocksense-domain" },
+    { name = "stocksense-events" },
+    { name = "stocksense-quant" },
+    { name = "stocksense-schemas" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-config", editable = "packages/config" },
+    { name = "stocksense-data-access", editable = "packages/data_access" },
+    { name = "stocksense-domain", editable = "packages/domain" },
+    { name = "stocksense-events", editable = "packages/events" },
+    { name = "stocksense-quant", editable = "packages/quant" },
+    { name = "stocksense-schemas", editable = "packages/schemas" },
+]
+
+[[package]]
 name = "stocksense-clock"
 version = "0.1.0"
 source = { editable = "packages/clock" }
@@ -2646,6 +2672,7 @@ dependencies = [
     { name = "stocksense-data-access" },
     { name = "stocksense-domain" },
     { name = "stocksense-observability" },
+    { name = "stocksense-quant" },
     { name = "stocksense-schemas" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -2659,6 +2686,7 @@ requires-dist = [
     { name = "stocksense-data-access", editable = "packages/data_access" },
     { name = "stocksense-domain", editable = "packages/domain" },
     { name = "stocksense-observability", editable = "packages/observability" },
+    { name = "stocksense-quant", editable = "packages/quant" },
     { name = "stocksense-schemas", editable = "packages/schemas" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]

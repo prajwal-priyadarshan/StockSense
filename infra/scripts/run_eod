@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Run the end-of-day forecast cycle (PHASE-03 §6.7-6.8).
+
+Default: one live run for today (IST). Issues forecasts from the production models for every
+symbol with a close today, resolves every forecast whose maturity close is known, refreshes
+rolling calibration and live drift, and writes `replay/reports/live-<date>.md`. Idempotent.
+
+Backfill: `--backfill-from D1 --backfill-to D2` replays the same cycle over past trading days,
+with each forecast's known time set to its issue session's close. Backfilled forecasts are scored
+but never feed live drift, and no events are published.
+
+Usage: infra/scripts/run_eod [--date YYYY-MM-DD] [--no-publish]
+       infra/scripts/run_eod --backfill-from YYYY-MM-DD --backfill-to YYYY-MM-DD
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from datetime import date, timedelta
+from pathlib import Path
+
+from stocksense_auditor.eod import (
+    EodSummary,
+    load_daily_closes,
+    load_production,
+    run_eod,
+    symbols_with_daily_bars,
+    write_report,
+)
+from stocksense_clock import IST, LiveClock, load_holidays, trading_session_window
+from stocksense_config import Settings
+from stocksense_data_access import BarsRepository, PostgresPool
+from stocksense_events import EventProducer
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+PRODUCTION_PATH = REPO_ROOT / "replay" / "models" / "production.json"
+REPORTS_DIR = REPO_ROOT / "replay" / "reports"
+
+
+async def run_live(pool: PostgresPool, settings: Settings, args: argparse.Namespace) -> EodSummary:
+    clock = LiveClock()
+    as_of: date = args.date or clock.now().astimezone(IST).date()
+    producer: EventProducer | None = None
+    if not args.no_publish:
+        producer = EventProducer(settings.kafka_bootstrap_servers, "auditor", clock)
+        await producer.start()
+    try:
+        return await run_eod(
+            as_of,
+            pool=pool,
+            holidays=load_holidays(),
+            production=load_production(PRODUCTION_PATH),
+            producer=producer,
+            report_dir=REPORTS_DIR,
+            known_time=clock.now(),
+            origin="live",
+        )
+    finally:
+        if producer is not None:
+            await producer.stop()
+
+
+async def run_backfill(pool: PostgresPool, args: argparse.Namespace) -> EodSummary:
+    holidays = load_holidays()
+    production = load_production(PRODUCTION_PATH)
+    symbols = await symbols_with_daily_bars(pool)
+    clock = LiveClock()
+    closes = await load_daily_closes(
+        BarsRepository(pool), symbols, until=clock.now() + timedelta(days=1)
+    )
+    start, end = args.backfill_from, args.backfill_to
+    trading_days = sorted({d for by_date in closes.values() for d in by_date if start <= d <= end})
+
+    summary: EodSummary | None = None
+    for day in trading_days:
+        window = trading_session_window(day, holidays)
+        if window is None:
+            continue
+        _open, close = window
+        summary = await run_eod(
+            day,
+            pool=pool,
+            holidays=holidays,
+            production=production,
+            producer=None,
+            report_dir=None,
+            known_time=close,
+            origin="backfill",
+            closes=closes,
+        )
+        print(f"{day}: issued {summary.issued}, resolved {summary.resolved}", flush=True)
+    if summary is None:
+        raise SystemExit("no trading days with closes in the requested range")
+    summary.report_path = write_report(summary, REPORTS_DIR, prefix=f"backfill-{start}-to-{end}")
+    return summary
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", type=date.fromisoformat, default=None)
+    parser.add_argument("--no-publish", action="store_true", help="skip event publishing")
+    parser.add_argument("--backfill-from", type=date.fromisoformat, default=None)
+    parser.add_argument("--backfill-to", type=date.fromisoformat, default=None)
+    args = parser.parse_args()
+    if (args.backfill_from is None) != (args.backfill_to is None):
+        parser.error("--backfill-from and --backfill-to must be given together")
+
+    settings = Settings()
+    pool = PostgresPool(settings.postgres_dsn)
+    await pool.open()
+    try:
+        if args.backfill_from is not None:
+            summary = await run_backfill(pool, args)
+        else:
+            summary = await run_live(pool, settings, args)
+    finally:
+        await pool.close()
+
+    print(
+        f"{summary.as_of}: issued {summary.issued}, resolved {summary.resolved}, "
+        f"awaiting close {summary.pending_maturity}, drift signals {len(summary.drift)}, "
+        f"failed {len(summary.failed)}"
+    )
+    if summary.report_path is not None:
+        print(f"wrote {summary.report_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))
