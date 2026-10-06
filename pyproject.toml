@@ -8,7 +8,7 @@ requires-python = ">=3.11"
 package = false
 
 [tool.uv.workspace]
-members = ["packages/*", "services/*", "services/scouts/price", "replay"]
+members = ["packages/*", "services/*", "services/scouts/price", "replay", "workflows"]
 exclude = ["services/scouts"]
 
 [tool.ruff]
@@ -54,7 +54,7 @@ module = [
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["packages", "services", "tests"]
+testpaths = ["packages", "services", "tests", "workflows"]
 addopts = "-ra --import-mode=importlib"
 
 [dependency-groups]

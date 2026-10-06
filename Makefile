@@ -11,6 +11,7 @@ lint:
 
 typecheck:
 	uv run mypy packages/*/src services/*/src services/scouts/price/src replay/src
+	uv run mypy workflows/src
 	uv run mypy --scripts-are-modules infra/scripts/run_migrations infra/scripts/create_topics infra/scripts/wait_for_infra infra/scripts/reset_dev infra/scripts/record_session infra/scripts/run_services
 
 test:

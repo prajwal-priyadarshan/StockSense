@@ -1,0 +1,74 @@
+"""Durable workflows (PHASE-06 §6.1-6.2). A workflow only sequences activities and records its
+progress, so it can be replayed after a worker restart and resume at the first unfinished step.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+from temporalio import workflow
+from temporalio.common import RetryPolicy
+
+with workflow.unsafe.imports_passed_through():
+    from stocksense_workflows.activities import (
+        AnalysisRequest,
+        gather_belief_facts,
+        narrate_analysis,
+        run_eod_for_day,
+        save_analysis_report,
+    )
+
+TASK_QUEUE = "stocksense"
+RETRY = RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=5)
+
+
+@workflow.defn(name="DeepAnalysisWorkflow")
+class DeepAnalysisWorkflow:
+    def __init__(self) -> None:
+        self._stages: list[str] = []
+
+    @workflow.run
+    async def run(self, request: AnalysisRequest) -> dict[str, Any]:
+        self._stages.append("gathering")
+        facts = await workflow.execute_activity(
+            gather_belief_facts,
+            request,
+            start_to_close_timeout=timedelta(seconds=60),
+            retry_policy=RETRY,
+        )
+        self._stages.append("narrating")
+        result: dict[str, Any] = await workflow.execute_activity(
+            narrate_analysis,
+            args=[request, facts],
+            # A worker that dies mid-activity is only retried after this timeout, so keep it
+            # close to the longest a model call should take.
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=RETRY,
+        )
+        self._stages.append("saving")
+        await workflow.execute_activity(
+            save_analysis_report,
+            args=[request, [*self._stages], result],
+            start_to_close_timeout=timedelta(seconds=60),
+            retry_policy=RETRY,
+        )
+        self._stages.append("done")
+        return {"workflow_id": request.workflow_id, "stages": list(self._stages), **result}
+
+    @workflow.query
+    def progress(self) -> list[str]:
+        return list(self._stages)
+
+
+@workflow.defn(name="EodWorkflow")
+class EodWorkflow:
+    @workflow.run
+    async def run(self, as_of_iso: str | None) -> dict[str, Any]:
+        result: dict[str, Any] = await workflow.execute_activity(
+            run_eod_for_day,
+            as_of_iso,
+            start_to_close_timeout=timedelta(minutes=30),
+            retry_policy=RETRY,
+        )
+        return result

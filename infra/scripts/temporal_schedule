@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Register the daily end-of-day schedule with Temporal (PHASE-06 §6.2).
+
+Runs EodWorkflow at 16:00 IST on weekdays, after the 15:30 close. The workflow's activity checks the
+trading calendar, so a holiday that falls on a weekday is a clean no-op. Re-running this script
+updates the schedule in place.
+
+Usage: infra/scripts/temporal_schedule
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+from stocksense_config import Settings
+from stocksense_workflows.workflows import TASK_QUEUE
+from temporalio.client import (
+    Client,
+    Schedule,
+    ScheduleActionStartWorkflow,
+    ScheduleAlreadyRunningError,
+    ScheduleSpec,
+    ScheduleUpdate,
+)
+
+SCHEDULE_ID = "eod-daily"
+CRON = "0 16 * * 1-5"  # minute hour day month weekday; weekdays only
+
+
+async def main() -> None:
+    settings = Settings()
+    client = await Client.connect(settings.temporal_address, namespace=settings.temporal_namespace)
+    schedule = Schedule(
+        action=ScheduleActionStartWorkflow(
+            "EodWorkflow",
+            None,
+            id=f"{SCHEDULE_ID}-run",
+            task_queue=TASK_QUEUE,
+        ),
+        spec=ScheduleSpec(cron_expressions=[CRON], time_zone_name="Asia/Kolkata"),
+    )
+    try:
+        await client.create_schedule(SCHEDULE_ID, schedule)
+        print(f"created schedule {SCHEDULE_ID}: {CRON} Asia/Kolkata")
+    except ScheduleAlreadyRunningError:
+        handle = client.get_schedule_handle(SCHEDULE_ID)
+        await handle.update(lambda _: ScheduleUpdate(schedule=schedule))
+        print(f"updated schedule {SCHEDULE_ID}: {CRON} Asia/Kolkata")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
