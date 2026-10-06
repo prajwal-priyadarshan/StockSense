@@ -1,0 +1,76 @@
+"""The Narrator: explains a belief in plain language from facts the code computed (PHASE-05 §6.7).
+
+The model receives numbered facts and may only phrase them. Its answer is checked before it is
+shown: every number must be supported by a fact, and every citation must name a fact that exists.
+If a check fails, or the model cannot be reached, the deterministic template is shown instead and
+the reason is recorded. The template is never empty, so a stock page always has a true statement.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from stocksense_llm_client import LLMGateway, LLMRequest
+
+from stocksense_agents.numbers import unsupported_numbers
+
+SYSTEM_PROMPT = (
+    "You explain a stock's computed belief to a retail reader. Use only the numbered facts. "
+    "Cite each fact you use as [F1], [F2] and so on. Do not introduce any number that is not in "
+    "the facts, do not predict prices, and do not recommend a trade."
+)
+_CITATION = re.compile(r"\[F(\d+)\]")
+
+
+@dataclass(frozen=True)
+class Fact:
+    fact_id: str  # "F1", "F2", ...
+    text: str  # a sentence with its numbers already formatted
+
+
+@dataclass(frozen=True)
+class Narrative:
+    text: str
+    source: str  # "llm" or "template"
+    violations: tuple[str, ...] = ()
+
+
+def template_narrative(facts: list[Fact]) -> str:
+    """The deterministic fallback: each fact as a sentence, in order, with its citation."""
+    return " ".join(f"{fact.text} [{fact.fact_id}]" for fact in facts)
+
+
+def _fact_block(facts: list[Fact]) -> str:
+    return "\n".join(f"{fact.fact_id}: {fact.text}" for fact in facts)
+
+
+def check_narrative(text: str, facts: list[Fact]) -> list[str]:
+    """Problems with a model answer: unsupported numbers, and citations to missing facts."""
+    known = {fact.fact_id for fact in facts}
+    problems = [f"unsupported number {n}" for n in unsupported_numbers(text, _fact_block(facts))]
+    for cited in _CITATION.findall(text):
+        if f"F{cited}" not in known:
+            problems.append(f"citation to unknown fact F{cited}")
+    return problems
+
+
+async def narrate(facts: list[Fact], *, gateway: LLMGateway, model: str) -> Narrative:
+    fallback = template_narrative(facts)
+    request = LLMRequest(
+        system=SYSTEM_PROMPT,
+        user=_fact_block(facts),
+        model=model,
+        purpose="narrate",
+        max_tokens=300,
+    )
+    try:
+        response = await gateway.complete(request)
+    except Exception as exc:
+        # Any failure (budget stop, network, bad response) falls back to the template, and the
+        # reason is kept so the page can say why the plain version is shown.
+        return Narrative(fallback, "template", (f"model unavailable: {type(exc).__name__}",))
+    problems = check_narrative(response.text, facts)
+    if problems:
+        return Narrative(fallback, "template", tuple(problems))
+    return Narrative(response.text.strip(), "llm")

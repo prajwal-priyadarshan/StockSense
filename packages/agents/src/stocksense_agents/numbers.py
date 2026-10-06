@@ -1,0 +1,39 @@
+"""Numeric post-validation for LLM text (PHASE-05 §6.7, acceptance: 100% of numbers trace to the
+computed facts). The model may phrase a result but may not introduce a number the code did not
+compute. Every numeric token in the answer must match a number in the facts, at the precision the
+answer uses."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+
+_NUMBER = re.compile(
+    r"(?<![\w.])[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?%?|(?<![\w.])[-+]?\d+(?:\.\d+)?%?"
+)
+
+
+def extract_numbers(text: str) -> list[tuple[float, int, bool]]:
+    """(value, decimals, is_percent) for every number in `text`. Commas are thousands separators."""
+    out: list[tuple[float, int, bool]] = []
+    for match in _NUMBER.finditer(text):
+        token = match.group(0)
+        is_percent = token.endswith("%")
+        digits = token.rstrip("%").replace(",", "")
+        decimals = len(digits.split(".")[1]) if "." in digits else 0
+        out.append((float(digits), decimals, is_percent))
+    return out
+
+
+def unsupported_numbers(answer: str, facts: str) -> list[str]:
+    """Numbers in `answer` that no number in `facts` supports. A percentage matches either the
+    percentage of a fact or the fact itself, and matching is done at the answer's precision."""
+    fact_values = [value for value, _, _ in extract_numbers(facts)]
+    violations: list[str] = []
+    for value, decimals, is_percent in extract_numbers(answer):
+        candidates: Iterable[float] = fact_values
+        if is_percent:
+            candidates = [*fact_values, *(v * 100 for v in fact_values)]
+        if not any(round(c, decimals) == round(value, decimals) for c in candidates):
+            violations.append(f"{value:g}{'%' if is_percent else ''}")
+    return violations
