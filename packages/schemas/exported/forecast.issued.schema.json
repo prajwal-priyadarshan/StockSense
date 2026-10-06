@@ -1,0 +1,74 @@
+{
+  "event_type": "forecast.issued",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "baseline_quantiles": {
+        "additionalProperties": {
+          "type": "number"
+        },
+        "title": "Baseline Quantiles",
+        "type": "object"
+      },
+      "forecast_id": {
+        "title": "Forecast Id",
+        "type": "string"
+      },
+      "horizon": {
+        "title": "Horizon",
+        "type": "integer"
+      },
+      "issue_close": {
+        "title": "Issue Close",
+        "type": "number"
+      },
+      "issue_date": {
+        "format": "date",
+        "title": "Issue Date",
+        "type": "string"
+      },
+      "maturity_date": {
+        "format": "date",
+        "title": "Maturity Date",
+        "type": "string"
+      },
+      "model": {
+        "title": "Model",
+        "type": "string"
+      },
+      "quantiles": {
+        "additionalProperties": {
+          "type": "number"
+        },
+        "title": "Quantiles",
+        "type": "object"
+      },
+      "scenario_probs": {
+        "additionalProperties": {
+          "type": "number"
+        },
+        "title": "Scenario Probs",
+        "type": "object"
+      },
+      "symbol": {
+        "title": "Symbol",
+        "type": "string"
+      }
+    },
+    "required": [
+      "forecast_id",
+      "symbol",
+      "model",
+      "horizon",
+      "issue_date",
+      "maturity_date",
+      "issue_close",
+      "quantiles",
+      "baseline_quantiles",
+      "scenario_probs"
+    ],
+    "title": "ForecastIssuedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

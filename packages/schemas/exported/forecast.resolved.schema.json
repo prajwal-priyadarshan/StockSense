@@ -1,0 +1,78 @@
+{
+  "event_type": "forecast.resolved",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "brier": {
+        "title": "Brier",
+        "type": "number"
+      },
+      "covered_50": {
+        "title": "Covered 50",
+        "type": "boolean"
+      },
+      "covered_80": {
+        "title": "Covered 80",
+        "type": "boolean"
+      },
+      "covered_90": {
+        "title": "Covered 90",
+        "type": "boolean"
+      },
+      "crps": {
+        "title": "Crps",
+        "type": "number"
+      },
+      "forecast_id": {
+        "title": "Forecast Id",
+        "type": "string"
+      },
+      "horizon": {
+        "title": "Horizon",
+        "type": "integer"
+      },
+      "log_score": {
+        "title": "Log Score",
+        "type": "number"
+      },
+      "model": {
+        "title": "Model",
+        "type": "string"
+      },
+      "realised_return": {
+        "title": "Realised Return",
+        "type": "number"
+      },
+      "realised_scenario": {
+        "title": "Realised Scenario",
+        "type": "string"
+      },
+      "symbol": {
+        "title": "Symbol",
+        "type": "string"
+      },
+      "width_80": {
+        "title": "Width 80",
+        "type": "number"
+      }
+    },
+    "required": [
+      "forecast_id",
+      "symbol",
+      "model",
+      "horizon",
+      "realised_return",
+      "realised_scenario",
+      "crps",
+      "brier",
+      "log_score",
+      "covered_50",
+      "covered_80",
+      "covered_90",
+      "width_80"
+    ],
+    "title": "ForecastResolvedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

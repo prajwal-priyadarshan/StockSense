@@ -60,6 +60,25 @@ topics:
   - name: market.gap.detected.dlq
     partitions: 1
     retention_ms: -1
+  # Forecast lifecycle and calibration drift (PHASE-03 §6.7-6.8). Durable facts: no expiry.
+  - name: forecast.issued
+    partitions: 3
+    retention_ms: -1
+  - name: forecast.issued.dlq
+    partitions: 1
+    retention_ms: -1
+  - name: forecast.resolved
+    partitions: 3
+    retention_ms: -1
+  - name: forecast.resolved.dlq
+    partitions: 1
+    retention_ms: -1
+  - name: drift.detected
+    partitions: 1
+    retention_ms: -1
+  - name: drift.detected.dlq
+    partitions: 1
+    retention_ms: -1
   - name: view.subscriptions
     partitions: 1
     retention_ms: 3600000 # 1h - ephemeral session-state signal, not a durable fact

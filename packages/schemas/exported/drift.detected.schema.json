@@ -1,0 +1,44 @@
+{
+  "event_type": "drift.detected",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "as_of": {
+        "format": "date",
+        "title": "As Of",
+        "type": "string"
+      },
+      "coverage": {
+        "title": "Coverage",
+        "type": "number"
+      },
+      "horizon": {
+        "title": "Horizon",
+        "type": "integer"
+      },
+      "level": {
+        "title": "Level",
+        "type": "string"
+      },
+      "model": {
+        "title": "Model",
+        "type": "string"
+      },
+      "windows": {
+        "title": "Windows",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "model",
+      "horizon",
+      "level",
+      "coverage",
+      "windows",
+      "as_of"
+    ],
+    "title": "DriftDetectedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}
