@@ -15,6 +15,7 @@ from stocksense_agents.facts import belief_facts
 from stocksense_agents.narrator import Fact, narrate
 from stocksense_auditor.beliefs import load_histories
 from stocksense_auditor.eod import load_production, run_eod, symbols_with_daily_bars
+from stocksense_auditor.reconciliation import reconcile_positions
 from stocksense_auditor.sentinel_job import run_sentinel
 from stocksense_clock import IST, LiveClock, load_holidays
 from stocksense_config import Settings
@@ -23,6 +24,7 @@ from stocksense_data_access import (
     BarsRepository,
     BeliefRepository,
     PostgresPool,
+    TradingRepository,
 )
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
 from temporalio import activity
@@ -85,6 +87,7 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
             histories=histories,
         )
         sentinel = await run_sentinel(pool, clock.now())
+        reconciliation = await reconcile_positions(TradingRepository(pool), clock.now())
     finally:
         await pool.close()
     return {
@@ -95,7 +98,22 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
         "drift_signals": len(summary.drift),
         "failed": len(summary.failed),
         "alerts": sentinel["alerts"],
+        "reconciliation_mismatches": len(reconciliation),
     }
+
+
+@activity.defn(name="propose_trades_for_day")
+async def propose_trades_for_day(as_of_iso: str) -> list[str]:
+    """Turn the day's beliefs into risk-checked proposals. Returns the ids awaiting approval."""
+    from stocksense_auditor.trading_job import propose_trades
+
+    pool = PostgresPool(_settings().postgres_dsn)
+    await pool.open()
+    try:
+        created = await propose_trades(pool, LiveClock().now())
+    finally:
+        await pool.close()
+    return [c.proposal_id for c in created]
 
 
 @activity.defn(name="gather_belief_facts")
@@ -157,6 +175,7 @@ __all__ = [
     "AnalysisRequest",
     "gather_belief_facts",
     "narrate_analysis",
+    "propose_trades_for_day",
     "run_eod_for_day",
     "save_analysis_report",
 ]

@@ -14,6 +14,13 @@ from stocksense_workflows.activities import (
     save_analysis_report,
 )
 from stocksense_workflows.activities import narrate_analysis as real_narrate
+from stocksense_workflows.trading import TradeProposalWorkflow
+from stocksense_workflows.trading_activities import (
+    trade_finish_without_approval,
+    trade_mark_approved,
+    trade_request_approval,
+    trade_submit,
+)
 from stocksense_workflows.workflows import TASK_QUEUE, DeepAnalysisWorkflow, EodWorkflow
 from temporalio import activity
 from temporalio.client import Client
@@ -31,8 +38,17 @@ async def main() -> None:
     worker = Worker(
         client,
         task_queue=TASK_QUEUE,
-        workflows=[DeepAnalysisWorkflow, EodWorkflow],
-        activities=[gather_belief_facts, slow_narrate, run_eod_for_day, save_analysis_report],
+        workflows=[DeepAnalysisWorkflow, EodWorkflow, TradeProposalWorkflow],
+        activities=[
+            gather_belief_facts,
+            slow_narrate,
+            run_eod_for_day,
+            save_analysis_report,
+            trade_request_approval,
+            trade_finish_without_approval,
+            trade_mark_approved,
+            trade_submit,
+        ],
     )
     await worker.run()
 
