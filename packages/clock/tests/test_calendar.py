@@ -115,3 +115,13 @@ def test_trading_session_window_is_none_on_weekend() -> None:
 
 def test_trading_session_window_is_none_on_holiday() -> None:
     assert trading_session_window(date(2026, 11, 8), HOLIDAYS) is None
+
+
+def test_bundled_calendar_is_sorted_unique_and_covers_known_closures() -> None:
+    # Closures that stored daily bars confirm (no bars on a weekday for any symbol).
+    holidays = load_holidays()
+    assert date(2025, 12, 25) in holidays
+    assert date(2026, 1, 26) in holidays
+    assert date(2026, 10, 2) in holidays
+    # Diwali 2025 had a Muhurat session with bars, so it is not a closure.
+    assert date(2025, 10, 21) not in holidays

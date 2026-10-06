@@ -1,13 +1,125 @@
 {
-  "_comment": "NSE equity-segment trading holidays. Manually transcribed from NSE's official holiday circular, never scraped at runtime (docs/research/exchange-data.md, V14, explains why). This list is DELIBERATELY INCOMPLETE: it only includes what Phase 00 research actually verified against a primary/secondary source, rather than a full year transcribed from memory. Before Phase 02 relies on this for real trading-day filtering, transcribe the rest of the current year's NSE equity holiday circular here, and refresh every December per the research doc's recommendation.",
+  "_comment": "NSE equity-segment trading holidays. Weekday closures in the stored daily bars (Sep 2025 to Oct 2026) match this list exactly, except 2025-10-21, a Diwali Muhurat session that traded. Entries marked 'secondary' come from NSE calendar aggregators and still need checking against NSE's circular. Refresh every December.",
   "holidays": [
     {
+      "date": "2025-02-26",
+      "description": "Mahashivratri. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2025-03-14",
+      "description": "Holi. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2025-03-31",
+      "description": "Eid-ul-Fitr (Ramadan Id). Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2025-04-10",
+      "description": "Shri Mahavir Jayanti. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2025-04-14",
+      "description": "Dr. Baba Saheb Ambedkar Jayanti. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2025-04-18",
+      "description": "Good Friday. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2025-05-01",
+      "description": "Maharashtra Day. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2025-08-15",
+      "description": "Independence Day. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2025-08-27",
+      "description": "Ganesh Chaturthi. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2025-10-02",
+      "description": "Mahatma Gandhi Jayanti (Dussehra per some lists). Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2025-10-22",
+      "description": "Diwali-Balipratipada. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2025-11-05",
+      "description": "Prakash Gurpurb Sri Guru Nanak Dev. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2025-12-25",
+      "description": "Christmas. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-01-15",
+      "description": "Municipal Corporation Election - Maharashtra. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-01-26",
+      "description": "Republic Day. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-03-03",
+      "description": "Holi. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-03-26",
+      "description": "Shri Ram Navami. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-03-31",
+      "description": "Shri Mahavir Jayanti. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-04-03",
+      "description": "Good Friday. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-04-14",
+      "description": "Dr. Baba Saheb Ambedkar Jayanti. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-05-01",
+      "description": "Maharashtra Day. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-05-28",
+      "description": "Bakri Id. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-06-26",
+      "description": "Muharram. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-09-14",
+      "description": "Ganesh Chaturthi. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
       "date": "2026-10-02",
-      "description": "Gandhi Jayanti — a fixed national holiday (2 October every year) on which NSE/BSE are always closed. Added from general knowledge of the fixed date, not yet cross-checked against this year's specific NSE holiday circular PDF like the other entries here — do that before relying on this file as complete."
+      "description": "Mahatma Gandhi Jayanti. Confirmed by the stored daily bars: no bars for any symbol on this weekday."
+    },
+    {
+      "date": "2026-10-20",
+      "description": "Dussehra. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
     },
     {
       "date": "2026-11-08",
       "description": "Diwali Laxmi Pujan. Also the special Muhurat Trading day — Muhurat's own (short, evening) session hours are NOT modeled by this generic session calendar and must be handled as a separate special-session override if a future phase needs it."
+    },
+    {
+      "date": "2026-11-10",
+      "description": "Diwali-Balipratipada. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2026-11-24",
+      "description": "Prakash Gurpurb Sri Guru Nanak Dev. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
+    },
+    {
+      "date": "2026-12-25",
+      "description": "Christmas. Listed by secondary NSE calendar aggregators (2026 and 2025 lists); not yet checked against the NSE circular PDF."
     }
   ]
 }
