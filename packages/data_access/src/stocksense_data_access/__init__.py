@@ -2,6 +2,7 @@
 
 from stocksense_data_access.bars_repo import BarsRepository
 from stocksense_data_access.bitemporal import BitemporalRepository, as_of_clause
+from stocksense_data_access.forecasts_repo import ForecastsRepository, NewForecast, StoredForecast
 from stocksense_data_access.instruments_repo import InstrumentsRepository
 from stocksense_data_access.live_state import LiveStateStore
 from stocksense_data_access.objectstore import ObjectStoreClient
@@ -14,6 +15,9 @@ __version__ = "0.1.0"
 
 __all__ = [
     "BarsRepository",
+    "ForecastsRepository",
+    "NewForecast",
+    "StoredForecast",
     "BitemporalRepository",
     "InstrumentsRepository",
     "LiveStateStore",
