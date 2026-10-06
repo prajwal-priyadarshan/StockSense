@@ -10,6 +10,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Protocol
 
 from fastapi import Depends, FastAPI
@@ -18,6 +19,8 @@ from fastapi.responses import JSONResponse, Response
 from stocksense_clock import Clock, LiveClock
 from stocksense_config import Settings
 from stocksense_data_access import (
+    AlertsRepository,
+    AnalysisReportsRepository,
     BarsRepository,
     BeliefRepository,
     ConversationsRepository,
@@ -35,10 +38,14 @@ from stocksense_observability import (
     render_latest,
     run_checks,
 )
+from stocksense_workflows.client import start_deep_analysis
+from temporalio.client import Client
+from temporalio.service import RPCError, RPCStatusCode
 
 from stocksense_gateway.auth import require_auth
-from stocksense_gateway.routers import auth as auth_router
 from stocksense_gateway.routers import (
+    alerts,
+    analysis,
     calibration,
     chat,
     dashboard,
@@ -47,6 +54,7 @@ from stocksense_gateway.routers import (
     system,
     watchlist,
 )
+from stocksense_gateway.routers import auth as auth_router
 
 SERVICE_NAME = "gateway"
 DEFAULT_USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -62,6 +70,9 @@ class AppState:
         self.forecasts_repo = ForecastsRepository(self.postgres)
         self.beliefs_repo = BeliefRepository(self.postgres)
         self.conversations_repo = ConversationsRepository(self.postgres)
+        self.alerts_repo = AlertsRepository(self.postgres)
+        self.analysis_repo = AnalysisReportsRepository(self.postgres)
+        self._temporal: Client | None = None
         self.llm = _build_llm(self.settings, self.clock)
         self.watchlist_repo = WatchlistRepository(self.postgres)
         self.live_state = LiveStateStore(self.redis)
@@ -79,6 +90,31 @@ class AppState:
     async def readiness_checks(self) -> dict[str, HealthCheck]:
         return {"postgres": self.postgres.ping, "redis": self.redis.ping}
 
+    async def _temporal_client(self) -> Client:
+        if self._temporal is None:
+            self._temporal = await Client.connect(
+                self.settings.temporal_address, namespace=self.settings.temporal_namespace
+            )
+        return self._temporal
+
+    async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str:
+        handle = await start_deep_analysis(
+            await self._temporal_client(), symbol=symbol, horizon=horizon, snapshot=snapshot
+        )
+        return str(handle.id)
+
+    async def analysis_status(self, workflow_id: str) -> str | None:
+        """The Temporal status of a run, or None when no run has that id."""
+        try:
+            description = (
+                await (await self._temporal_client()).get_workflow_handle(workflow_id).describe()
+            )
+        except RPCError as exc:
+            if exc.status == RPCStatusCode.NOT_FOUND:
+                return None
+            raise
+        return description.status.name.lower() if description.status else None
+
     async def known_symbols(self) -> set[str]:
         """Symbols the system has daily bars for. The Conductor only routes to these."""
         async with self.postgres.connection() as conn:
@@ -93,6 +129,8 @@ class AppStateProtocol(Protocol):
     forecasts_repo: ForecastsRepository
     beliefs_repo: BeliefRepository
     conversations_repo: ConversationsRepository
+    alerts_repo: AlertsRepository
+    analysis_repo: AnalysisReportsRepository
     llm: LLMGateway | None
     live_state: LiveStateStore
     clock: Clock
@@ -103,6 +141,8 @@ class AppStateProtocol(Protocol):
     async def stop(self) -> None: ...
     async def readiness_checks(self) -> dict[str, HealthCheck]: ...
     async def known_symbols(self) -> set[str]: ...
+    async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str: ...
+    async def analysis_status(self, workflow_id: str) -> str | None: ...
 
 
 def _build_llm(settings: Settings, clock: Clock) -> LLMGateway | None:
@@ -152,6 +192,8 @@ def create_app(app_state: AppStateProtocol, *, jwt_secret: str = "dev-secret") -
     app.include_router(calibration.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(screener.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(chat.router, prefix="/v1", dependencies=[auth_dependency])
+    app.include_router(alerts.router, prefix="/v1", dependencies=[auth_dependency])
+    app.include_router(analysis.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(watchlist.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(system.router, prefix="/v1", dependencies=[auth_dependency])
 

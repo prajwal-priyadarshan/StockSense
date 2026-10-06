@@ -126,6 +126,26 @@ class _FakeConversationsRepo:
         self.sessions[session_id].append(message)
 
 
+class _FakeAlertsRepo:
+    def __init__(self) -> None:
+        self.rules: list[object] = []
+        self.alerts: list[dict[str, object]] = []
+
+    async def save_rule(self, rule: object) -> None:
+        self.rules.append(rule)
+
+    async def recent_alerts(self, limit: int = 50) -> list[dict[str, object]]:
+        return self.alerts[:limit]
+
+
+class _FakeAnalysisRepo:
+    def __init__(self, completed: list[dict[str, object]]) -> None:
+        self._completed = {str(r["workflow_id"]): r for r in completed}
+
+    async def get(self, workflow_id: str) -> dict[str, object] | None:
+        return self._completed.get(workflow_id)
+
+
 class _FakeAppState:
     def __init__(
         self,
@@ -146,6 +166,10 @@ class _FakeAppState:
         self.conversations_repo = _FakeConversationsRepo()
         self.llm = None
         self.known = {"INFY", "TCS"}
+        self.alerts_repo = _FakeAlertsRepo()
+        self.analysis_repo = _FakeAnalysisRepo(completed=[])
+        self.started: list[tuple[str, int]] = []
+        self.analysis_statuses: dict[str, str] = {}
         self.live_state = _FakeLiveState(has_quote=has_quote)
         self.redis = _FakeRedis()
         self.default_user_id = uuid.uuid4()
@@ -159,6 +183,13 @@ class _FakeAppState:
 
     async def known_symbols(self) -> set[str]:
         return set(self.known)
+
+    async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str:
+        self.started.append((symbol, horizon))
+        return f"deep-{symbol}-h{horizon}-{snapshot.isoformat()}"
+
+    async def analysis_status(self, workflow_id: str) -> str | None:
+        return self.analysis_statuses.get(workflow_id)
 
     async def readiness_checks(self) -> dict[str, HealthCheck]:
         async def ok() -> None:
@@ -487,3 +518,79 @@ def test_an_empty_message_is_rejected_by_validation() -> None:
             f"/v1/chat/sessions/{sid}/messages", json={"content": ""}, headers=_auth_headers()
         )
     assert response.status_code == 422
+
+
+def test_a_malformed_alert_rule_is_rejected_before_it_is_stored() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/alert-rules",
+            json={"rule_id": "derate", "expression": "derate is high"},
+            headers=_auth_headers(),
+        )
+    assert response.status_code == 422
+    assert state.alerts_repo.rules == []
+
+
+def test_a_valid_alert_rule_is_stored_with_its_cooldown_in_seconds() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/alert-rules",
+            json={
+                "rule_id": "derate-40",
+                "expression": "belief.derate.5 > 0.40",
+                "severity": "critical",
+                "cooldown_hours": 2,
+            },
+            headers=_auth_headers(),
+        )
+    assert response.status_code == 201
+    stored = state.alerts_repo.rules[0]
+    assert stored.cooldown_seconds == 7200  # type: ignore[attr-defined]
+    assert stored.severity == "critical"  # type: ignore[attr-defined]
+
+
+def test_starting_an_analysis_returns_a_workflow_id_and_rejects_other_horizons() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        ok = client.post("/v1/analysis?symbol=infy&horizon=5", headers=_auth_headers())
+        bad = client.post("/v1/analysis?symbol=infy&horizon=7", headers=_auth_headers())
+    assert ok.status_code == 202 and ok.json()["workflow_id"].startswith("deep-INFY-h5-")
+    assert bad.status_code == 422
+    assert state.started == [("INFY", 5)]
+
+
+def test_a_completed_analysis_returns_its_stored_report() -> None:
+    from datetime import date as _date
+
+    report = {
+        "workflow_id": "deep-INFY-h5-2026-10-06",
+        "symbol": "INFY",
+        "horizon": 5,
+        "snapshot_date": _date(2026, 10, 6),
+        "stages": ["gathering", "narrating", "saving", "done"],
+        "narrative": "INFY over 5 sessions: re-rating probability 61%. [F1]",
+        "answer_source": "template",
+        "reasons": ["no model configured"],
+        "facts": ["INFY over 5 sessions: re-rating probability 61%."],
+    }
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    app.state.app_state.analysis_repo = _FakeAnalysisRepo([report])
+    with TestClient(app) as client:
+        body = client.get("/v1/analysis/deep-INFY-h5-2026-10-06", headers=_auth_headers()).json()
+    assert body["status"] == "completed" and body["stages"][-1] == "done"
+
+
+def test_an_unknown_analysis_is_not_found_and_a_running_one_reports_its_status() -> None:
+    state = _FakeAppState()
+    state.analysis_statuses["deep-TCS-h1-x"] = "running"
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        running = client.get("/v1/analysis/deep-TCS-h1-x", headers=_auth_headers())
+        missing = client.get("/v1/analysis/nope", headers=_auth_headers())
+    assert running.json() == {"workflow_id": "deep-TCS-h1-x", "status": "running"}
+    assert missing.status_code == 404
