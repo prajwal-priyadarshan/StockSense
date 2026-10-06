@@ -33,7 +33,7 @@ class Fact:
 class Narrative:
     text: str
     source: str  # "llm" or "template"
-    violations: tuple[str, ...] = ()
+    reasons: tuple[str, ...] = ()  # why the template was used, or empty for a model answer
 
 
 def template_narrative(facts: list[Fact]) -> str:
@@ -55,8 +55,10 @@ def check_narrative(text: str, facts: list[Fact]) -> list[str]:
     return problems
 
 
-async def narrate(facts: list[Fact], *, gateway: LLMGateway, model: str) -> Narrative:
+async def narrate(facts: list[Fact], *, gateway: LLMGateway | None, model: str) -> Narrative:
     fallback = template_narrative(facts)
+    if gateway is None:
+        return Narrative(fallback, "template", ("no model configured",))
     request = LLMRequest(
         system=SYSTEM_PROMPT,
         user=_fact_block(facts),

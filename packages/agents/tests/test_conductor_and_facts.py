@@ -1,0 +1,93 @@
+from stocksense_agents.conductor import route
+from stocksense_agents.facts import belief_facts, calibration_facts, screener_facts
+from stocksense_agents.narrator import check_narrative, template_narrative
+
+SYMBOLS = {"INFY", "TCS", "RELIANCE", "HDFCBANK"}
+
+
+def test_a_clear_question_about_one_stock_is_routed() -> None:
+    r = route("What is the belief for INFY over 5 sessions?", SYMBOLS)
+    assert r.answerable and r.intent == "belief" and r.symbol == "INFY" and r.horizon == 5
+
+
+def test_a_stock_name_is_matched_case_insensitively_and_whole_word_only() -> None:
+    assert route("show the forecast for infy", SYMBOLS).symbol == "INFY"
+    assert route("is TCSX interesting?", SYMBOLS).intent is None  # no intent, so no symbol match
+    assert route("forecast for TCSX", SYMBOLS).clarify == "Which stock do you mean?"
+
+
+def test_an_ambiguous_intent_gets_a_question_not_a_guess() -> None:
+    r = route("INFY belief and forecast", SYMBOLS)
+    assert not r.answerable
+    assert r.clarify is not None and "belief or forecast" in r.clarify
+
+
+def test_a_missing_stock_gets_a_question() -> None:
+    r = route("what is the belief?", SYMBOLS)
+    assert r.clarify == "Which stock do you mean?"
+
+
+def test_two_stocks_for_one_question_get_a_question() -> None:
+    r = route("compare the belief for INFY and TCS", SYMBOLS)
+    assert r.clarify == "Which one: INFY or TCS?"
+
+
+def test_an_unsupported_horizon_is_asked_about_not_silently_changed() -> None:
+    r = route("INFY belief over 10 days", SYMBOLS)
+    assert r.clarify is not None and "1, 5 and 20" in r.clarify
+
+
+def test_a_request_for_a_trade_call_gets_the_capability_question() -> None:
+    r = route("should I buy INFY now?", SYMBOLS)
+    assert not r.answerable and r.clarify is not None and "Which would you like" in r.clarify
+
+
+def test_empty_or_greeting_messages_get_a_question() -> None:
+    assert not route("   ", SYMBOLS).answerable
+    assert not route("hello there", SYMBOLS).answerable
+
+
+def test_screener_and_calibration_need_no_stock() -> None:
+    assert route("show the top re-rating names", SYMBOLS).intent == "screener"
+    assert route("how well calibrated is the model", SYMBOLS).intent == "calibration"
+
+
+def test_belief_facts_cover_every_scenario_and_reasons() -> None:
+    belief = {
+        "probabilities": {"rerate": 0.61, "range": 0.27, "derate": 0.12},
+        "top_keys": [["technical.breakout_20d:strong", 0.9]],
+        "no_edge": True,
+        "no_edge_reasons": ["no scenario above 45% (leader 61%)"],
+    }
+    facts = belief_facts(belief, horizon=5, symbol="INFY")
+    text = " ".join(f.text for f in facts)
+    assert "re-rating probability 61%" in text
+    assert "No edge: no scenario above 45%" in text
+
+
+def test_a_narrative_built_from_facts_passes_its_own_checks() -> None:
+    belief = {
+        "probabilities": {"rerate": 0.61, "range": 0.27, "derate": 0.12},
+        "top_keys": [],
+        "no_edge": False,
+        "no_edge_reasons": [],
+    }
+    facts = belief_facts(belief, horizon=5, symbol="INFY")
+    assert check_narrative(template_narrative(facts), facts) == []
+
+
+def test_screener_and_calibration_facts_are_formatted_from_stored_values() -> None:
+    rows = [{"symbol": "INFY", "score": 0.4, "probabilities": {"rerate": 0.6, "derate": 0.2}}]
+    assert "INFY over 5 sessions" in screener_facts(rows, horizon=5, side="re-rating")[0].text
+    windows = [
+        {
+            "model": "belief_v1",
+            "horizon": 5,
+            "window": 10**9,
+            "n": 100,
+            "coverage_80": 0.84,
+            "mean_brier": 0.42,
+        }
+    ]
+    text = calibration_facts(windows, model="belief_v1")[0].text
+    assert "80% coverage 84.0%" in text and "Brier 0.420" in text

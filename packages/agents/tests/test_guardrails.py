@@ -105,7 +105,7 @@ FACTS = [
 def test_a_clean_answer_that_cites_known_facts_is_used() -> None:
     gw = _ScriptedGateway("Re-rating is 61% likely [F1]. Range is 25% likely [F2].")
     result = asyncio.run(narrate(FACTS, gateway=gw, model="m"))  # type: ignore[arg-type]
-    assert result.source == "llm" and result.violations == ()
+    assert result.source == "llm" and result.reasons == ()
 
 
 def test_an_answer_with_an_invented_number_falls_back_to_the_template() -> None:
@@ -113,7 +113,7 @@ def test_an_answer_with_an_invented_number_falls_back_to_the_template() -> None:
     result = asyncio.run(narrate(FACTS, gateway=gw, model="m"))  # type: ignore[arg-type]
     assert result.source == "template"
     assert result.text == template_narrative(FACTS)
-    assert any("88" in v for v in result.violations)
+    assert any("88" in v for v in result.reasons)
 
 
 def test_an_answer_citing_a_missing_fact_is_rejected() -> None:
@@ -125,7 +125,7 @@ def test_a_budget_stop_or_outage_falls_back_with_the_reason_recorded() -> None:
     gw = _ScriptedGateway(BudgetExceeded("daily limit"))
     result = asyncio.run(narrate(FACTS, gateway=gw, model="m"))  # type: ignore[arg-type]
     assert result.source == "template"
-    assert result.violations == ("model unavailable: BudgetExceeded",)
+    assert result.reasons == ("model unavailable: BudgetExceeded",)
 
 
 def test_the_real_gateway_budget_stop_reaches_the_narrator_as_a_fallback() -> None:
@@ -196,3 +196,10 @@ def test_challenge_factors_are_validated_against_their_direction() -> None:
         Challenge("x", "downweight", ("k",), 1.5)
     with pytest.raises(ValueError, match="widen"):
         Challenge("x", "widen", (), 0.8)
+
+
+def test_with_no_model_configured_the_template_is_used_and_says_so() -> None:
+    result = asyncio.run(narrate(FACTS, gateway=None, model="m"))
+    assert result.source == "template"
+    assert result.reasons == ("no model configured",)
+    assert result.text == template_narrative(FACTS)
