@@ -1,9 +1,15 @@
 [project]
 name = "stocksense_llm_client"
 version = "0.1.0"
-description = "StockSense llm_client package"
+description = "StockSense LLM gateway: provider-neutral calls, daily budget hard stop, caching, call recording and redaction (PHASE-05, ADR-0006)"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "httpx>=0.27",
+    "stocksense_clock",
+]
+
+[tool.uv.sources]
+stocksense_clock = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
