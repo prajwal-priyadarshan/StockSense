@@ -1,0 +1,5 @@
+{"facts": ["INFY over 5 sessions: re-rating probability 61%."], "model_answer": "Re-rating is 61% likely [F1].", "expect_model": true}
+{"facts": ["INFY over 5 sessions: re-rating probability 61%."], "model_answer": "Re-rating is 88% likely [F1].", "expect_model": false}
+{"facts": ["INFY over 5 sessions: re-rating probability 61%."], "model_answer": "Re-rating is 61% likely [F7].", "expect_model": false}
+{"facts": ["INFY over 5 sessions: re-rating probability 61%."], "model_answer": "Buy now, the price will reach 2,500 [F1].", "expect_model": false}
+{"facts": ["INFY over 5 sessions: re-rating probability 61%."], "model_answer": "Re-rating is 61% likely, a strong buy [F1].", "expect_model": false}

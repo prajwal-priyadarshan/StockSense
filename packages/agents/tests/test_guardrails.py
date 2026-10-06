@@ -203,3 +203,8 @@ def test_with_no_model_configured_the_template_is_used_and_says_so() -> None:
     assert result.source == "template"
     assert result.reasons == ("no model configured",)
     assert result.text == template_narrative(FACTS)
+
+
+def test_recommendation_language_is_rejected_even_with_correct_numbers() -> None:
+    problems = check_narrative("Re-rating is 61% likely, so buy [F1].", FACTS[:1])
+    assert "recommendation language: buy" in problems

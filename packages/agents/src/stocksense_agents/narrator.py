@@ -21,6 +21,10 @@ SYSTEM_PROMPT = (
     "the facts, do not predict prices, and do not recommend a trade."
 )
 _CITATION = re.compile(r"\[F(\d+)\]")
+# The Narrator explains; it never recommends a trade or promises an outcome.
+_RECOMMENDATION = re.compile(
+    r"\b(buy|sell|hold|accumulate|target price|guaranteed|sure to|will reach)\b", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,8 @@ def check_narrative(text: str, facts: list[Fact]) -> list[str]:
     for cited in _CITATION.findall(text):
         if f"F{cited}" not in known:
             problems.append(f"citation to unknown fact F{cited}")
+    for word in sorted({m.group(0).lower() for m in _RECOMMENDATION.finditer(text)}):
+        problems.append(f"recommendation language: {word}")
     return problems
 
 
