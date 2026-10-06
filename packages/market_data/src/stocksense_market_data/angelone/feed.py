@@ -35,7 +35,7 @@ WebSocketFactory = Callable[[AngelOneSession], Any]
 def _default_websocket_factory(session: AngelOneSession) -> Any:
     from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 
-    class _ReconnectSafeSocket(SmartWebSocketV2):
+    class _ReconnectSafeSocket(SmartWebSocketV2):  # type: ignore[misc]  # SDK ships untyped
         # websocket-client calls on_close(ws, status, reason), but the SDK's own _on_close takes
         # only ws. That TypeError aborts the SDK's close path before its reconnect logic runs.
         def _on_close(self, wsapp: Any, *args: Any) -> None:  # noqa: ARG002

@@ -64,7 +64,7 @@ class _FakeLiveState:
 
 class _FakeRedis:
     async def hgetall(self, key: str) -> dict[str, str]:
-        return {"status": "connected"}
+        return {"status": "connected", "updated_at": datetime.now(UTC).isoformat()}
 
     async def ping(self) -> None:
         return None

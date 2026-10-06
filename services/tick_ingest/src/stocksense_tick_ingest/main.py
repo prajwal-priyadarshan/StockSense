@@ -41,6 +41,11 @@ from stocksense_observability import (
 from stocksense_schemas import ViewSubscriptionsPayload
 
 from stocksense_tick_ingest.feed_factory import build_feed
+from stocksense_tick_ingest.feed_status import (
+    report_feed_status,
+    startup_feed_status,
+    write_feed_status,
+)
 from stocksense_tick_ingest.gap_detector import GapDetector
 from stocksense_tick_ingest.handlers import TickIngestHandler
 from stocksense_tick_ingest.subscription_manager import SubscriptionManager
@@ -74,15 +79,28 @@ class AppState:
         self._tasks: list[asyncio.Task[None]] = []
         self._dlq_producer: AIOKafkaProducer | None = None
         self._view_consumer: EventConsumer[ViewSubscriptionsPayload] | None = None
+        self._startup_feed_status = "down"
+
+    def _current_feed_status(self) -> str:
+        if self._connection is None:
+            return self._startup_feed_status
+        return self._connection.status
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
         configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
         await self.producer.start()
+        self._tasks.append(
+            asyncio.create_task(
+                report_feed_status(self.redis, self._current_feed_status, self.clock)
+            )
+        )
 
         self._connection = await build_feed(self.settings, self.clock)
         if self._connection is None:
-            return  # health-only mode: no usable broker credentials
+            # health-only mode: no usable broker credentials, or the login was rejected
+            self._startup_feed_status = startup_feed_status(self.settings)
+            return
         handler = TickIngestHandler(
             self.clock,
             self.producer,
@@ -159,6 +177,12 @@ class AppState:
             await self._dlq_producer.stop()
         await self.producer.stop()
         await self.postgres.close()
+        try:
+            await write_feed_status(
+                self.redis, "down", self.clock
+            )  # never report a dead feed as up
+        except Exception:  # noqa: BLE001 - shutdown must finish even if Redis is unreachable
+            logger.exception("feed_status_write_failed")
         await self.redis.close()
 
     async def readiness_checks(self) -> dict[str, HealthCheck]:
