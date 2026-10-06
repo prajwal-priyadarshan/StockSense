@@ -20,12 +20,14 @@ from stocksense_config import Settings
 from stocksense_data_access import (
     BarsRepository,
     BeliefRepository,
+    ConversationsRepository,
     ForecastsRepository,
     LiveStateStore,
     PostgresPool,
     RedisClient,
     WatchlistRepository,
 )
+from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
 from stocksense_observability import (
     HealthCheck,
     configure_logging,
@@ -36,7 +38,15 @@ from stocksense_observability import (
 
 from stocksense_gateway.auth import require_auth
 from stocksense_gateway.routers import auth as auth_router
-from stocksense_gateway.routers import calibration, dashboard, screener, stocks, system, watchlist
+from stocksense_gateway.routers import (
+    calibration,
+    chat,
+    dashboard,
+    screener,
+    stocks,
+    system,
+    watchlist,
+)
 
 SERVICE_NAME = "gateway"
 DEFAULT_USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -51,6 +61,8 @@ class AppState:
         self.bars_repo = BarsRepository(self.postgres)
         self.forecasts_repo = ForecastsRepository(self.postgres)
         self.beliefs_repo = BeliefRepository(self.postgres)
+        self.conversations_repo = ConversationsRepository(self.postgres)
+        self.llm = _build_llm(self.settings, self.clock)
         self.watchlist_repo = WatchlistRepository(self.postgres)
         self.live_state = LiveStateStore(self.redis)
         self.default_user_id = DEFAULT_USER_ID
@@ -67,6 +79,12 @@ class AppState:
     async def readiness_checks(self) -> dict[str, HealthCheck]:
         return {"postgres": self.postgres.ping, "redis": self.redis.ping}
 
+    async def known_symbols(self) -> set[str]:
+        """Symbols the system has daily bars for. The Conductor only routes to these."""
+        async with self.postgres.connection() as conn:
+            rows = await conn.fetch("SELECT DISTINCT symbol FROM market.bars_1d")
+        return {str(row["symbol"]) for row in rows}
+
 
 class AppStateProtocol(Protocol):
     settings: Settings
@@ -74,6 +92,8 @@ class AppStateProtocol(Protocol):
     bars_repo: BarsRepository
     forecasts_repo: ForecastsRepository
     beliefs_repo: BeliefRepository
+    conversations_repo: ConversationsRepository
+    llm: LLMGateway | None
     live_state: LiveStateStore
     clock: Clock
     redis: RedisClient
@@ -82,6 +102,23 @@ class AppStateProtocol(Protocol):
     async def start(self) -> None: ...
     async def stop(self) -> None: ...
     async def readiness_checks(self) -> dict[str, HealthCheck]: ...
+    async def known_symbols(self) -> set[str]: ...
+
+
+def _build_llm(settings: Settings, clock: Clock) -> LLMGateway | None:
+    """The model gateway, or None when no endpoint is configured. Without a model the chat
+    answers from the deterministic template, which is still accurate."""
+    if not settings.llm_base_url or not settings.llm_model:
+        return None
+    key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
+    price = (settings.llm_price_input_per_million_usd, settings.llm_price_output_per_million_usd)
+    provider = OpenAICompatibleProvider(settings.llm_base_url, key, price_per_million_tokens=price)
+    return LLMGateway(
+        provider,
+        clock=clock,
+        daily_budget_usd=settings.llm_daily_budget_usd or 0.0,
+        price_per_million_tokens=price,
+    )
 
 
 def create_app(app_state: AppStateProtocol, *, jwt_secret: str = "dev-secret") -> FastAPI:
@@ -114,6 +151,7 @@ def create_app(app_state: AppStateProtocol, *, jwt_secret: str = "dev-secret") -
     app.include_router(stocks.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(calibration.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(screener.router, prefix="/v1", dependencies=[auth_dependency])
+    app.include_router(chat.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(watchlist.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(system.router, prefix="/v1", dependencies=[auth_dependency])
 

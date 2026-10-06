@@ -73,6 +73,7 @@ class _FakeRedis:
 
 class _FakeSettings:
     def __init__(self) -> None:
+        self.llm_model = None
         self.gateway_login_password = _FakeSecret("test-password")
         self.gateway_jwt_secret = _FakeSecret(JWT_SECRET)
 
@@ -109,6 +110,22 @@ class _FakeBeliefsRepo:
         return [e for e in self._evidence if getattr(e, "symbol", None) == symbol]
 
 
+class _FakeConversationsRepo:
+    def __init__(self) -> None:
+        self.sessions: dict[uuid.UUID, list[object]] = {}
+
+    async def create_session(self, user_id: uuid.UUID) -> uuid.UUID:
+        sid = uuid.uuid4()
+        self.sessions[sid] = []
+        return sid
+
+    async def session_exists(self, session_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        return session_id in self.sessions
+
+    async def append(self, session_id: uuid.UUID, message: object) -> None:
+        self.sessions[session_id].append(message)
+
+
 class _FakeAppState:
     def __init__(
         self,
@@ -126,6 +143,9 @@ class _FakeAppState:
         self.bars_repo = _FakeBarsRepo()
         self.forecasts_repo = _FakeForecastsRepo(open_forecasts or [], resolved or [])
         self.beliefs_repo = _FakeBeliefsRepo(beliefs or [], evidence or [])
+        self.conversations_repo = _FakeConversationsRepo()
+        self.llm = None
+        self.known = {"INFY", "TCS"}
         self.live_state = _FakeLiveState(has_quote=has_quote)
         self.redis = _FakeRedis()
         self.default_user_id = uuid.uuid4()
@@ -136,6 +156,9 @@ class _FakeAppState:
 
     async def stop(self) -> None:
         pass
+
+    async def known_symbols(self) -> set[str]:
+        return set(self.known)
 
     async def readiness_checks(self) -> dict[str, HealthCheck]:
         async def ok() -> None:
@@ -359,4 +382,106 @@ def test_screener_rejects_an_out_of_range_horizon() -> None:
     app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
         response = client.get("/v1/screener?horizon=0", headers=_auth_headers())
+    assert response.status_code == 422
+
+
+def _sse_events(text: str) -> list[tuple[str, dict[str, object]]]:
+    import json as _json
+
+    events: list[tuple[str, dict[str, object]]] = []
+    for block in text.strip().split("\n\n"):
+        name = block.split("\n")[0].removeprefix("event: ")
+        data = block.split("\n")[1].removeprefix("data: ")
+        events.append((name, _json.loads(data)))
+    return events
+
+
+def _new_session(client: TestClient) -> str:
+    response = client.post("/v1/chat/sessions", headers=_auth_headers())
+    assert response.status_code == 201
+    return str(response.json()["session_id"])
+
+
+def test_a_belief_question_streams_route_tokens_and_done() -> None:
+    app = create_app(_FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.12)]), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        response = client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": "what is the belief for INFY over 5 sessions"},
+            headers=_auth_headers(),
+        )
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = _sse_events(response.text)
+    assert events[0] == ("route", {"intent": "belief", "symbol": "INFY", "horizon": 5})
+    assert events[-1][0] == "done"
+    assert events[-1][1]["source"] == "template"
+    assert events[-1][1]["reasons"] == ["no model configured"]
+    streamed = "".join(str(data["text"]) for name, data in events if name == "token")
+    assert "re-rating probability 61%" in streamed
+
+
+def test_streamed_tokens_reassemble_into_the_stored_answer() -> None:
+    fake = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.12)])
+    app = create_app(fake, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        response = client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": "INFY belief"},
+            headers=_auth_headers(),
+        )
+    streamed = "".join(str(d["text"]) for n, d in _sse_events(response.text) if n == "token")
+    stored = fake.conversations_repo.sessions[uuid.UUID(sid)][-1]
+    assert streamed.strip() == stored.content  # type: ignore[attr-defined]
+
+
+def test_an_ambiguous_message_gets_a_clarifying_question_and_no_facts() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        response = client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": "tell me about the stock"},
+            headers=_auth_headers(),
+        )
+    events = _sse_events(response.text)
+    done = events[-1][1]
+    assert done["source"] == "clarify"
+    assert done["facts"] == []
+    # No intent in the message, so the answer lists what can be shown instead of guessing.
+    assert "Which would you like?" in "".join(str(d["text"]) for n, d in events if n == "token")
+
+
+def test_a_question_with_no_stored_belief_says_so_rather_than_inventing_one() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        response = client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": "INFY belief over 20 sessions"},
+            headers=_auth_headers(),
+        )
+    done = _sse_events(response.text)[-1][1]
+    assert done["source"] == "unavailable"
+
+
+def test_an_unknown_session_is_not_found() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post(
+            f"/v1/chat/sessions/{uuid.uuid4()}/messages",
+            json={"content": "INFY belief"},
+            headers=_auth_headers(),
+        )
+    assert response.status_code == 404
+
+
+def test_an_empty_message_is_rejected_by_validation() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        response = client.post(
+            f"/v1/chat/sessions/{sid}/messages", json={"content": ""}, headers=_auth_headers()
+        )
     assert response.status_code == 422

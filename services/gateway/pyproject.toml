@@ -7,9 +7,11 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "pyjwt>=2.9",
+    "stocksense_agents",
     "stocksense_clock",
     "stocksense_config",
     "stocksense_data_access",
+    "stocksense_llm_client",
     "stocksense_domain",
     "stocksense_observability",
     "stocksense_quant",
@@ -17,9 +19,11 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+stocksense_agents = { workspace = true }
 stocksense_clock = { workspace = true }
 stocksense_config = { workspace = true }
 stocksense_data_access = { workspace = true }
+stocksense_llm_client = { workspace = true }
 stocksense_domain = { workspace = true }
 stocksense_observability = { workspace = true }
 stocksense_quant = { workspace = true }
