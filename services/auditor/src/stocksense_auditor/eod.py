@@ -1,4 +1,5 @@
-"""The end-of-day forecast cycle (PHASE-03 §6.7-6.8): issue, resolve, aggregate, detect drift.
+"""The end-of-day cycle (PHASE-03 §6.7-6.8, PHASE-04 beliefs): issue, believe, resolve, aggregate,
+detect drift.
 
 Runs once per trading day after the close, as a plain scheduled job. Phase 06 moves it into a
 Temporal workflow. Each step is idempotent: issuing is keyed by a deterministic forecast id,
@@ -21,8 +22,7 @@ from typing import Any, Literal
 
 from stocksense_clock import IST
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
-from stocksense_data_access.forecasts_repo import NewForecast, StoredForecast
-from stocksense_domain import Scenario, Symbol
+from stocksense_domain import Symbol
 from stocksense_events import EventProducer
 from stocksense_quant.auditor import (
     ALL_HISTORY,
@@ -39,12 +39,17 @@ from stocksense_quant.forecaster import (
     production_models,
     resolve_forecast,
 )
-from stocksense_schemas import DriftDetectedPayload, ForecastIssuedPayload, ForecastResolvedPayload
+from stocksense_schemas import DriftDetectedPayload, ForecastResolvedPayload
+
+from stocksense_auditor.beliefs import BELIEF_MODEL, SymbolHistory, run_beliefs_for_day
+from stocksense_auditor.forecast_io import from_stored, issued_payload, to_new
 
 Origin = Literal["live", "backfill"]
 HORIZONS: tuple[int, ...] = (1, 5, 20)
 MIN_HISTORY = 60  # closes before a symbol is issued; shorter series give unstable fits
 ROLLING_WINDOWS: tuple[int, ...] = (20, 60, 250)
+CALIBRATION_WINDOW = 60  # sessions over which the production model's coverage is checked
+CALIBRATION_TOLERANCE = 0.05
 _HISTORY_START = datetime(2000, 1, 1, tzinfo=UTC)
 
 
@@ -52,6 +57,8 @@ _HISTORY_START = datetime(2000, 1, 1, tzinfo=UTC)
 class EodSummary:
     as_of: date
     issued: int = 0
+    beliefs: int = 0
+    no_edge: int = 0
     skipped_short_history: int = 0
     failed: list[str] = field(default_factory=list)
     resolved: int = 0
@@ -87,6 +94,12 @@ async def load_daily_closes(
     return out
 
 
+async def symbols_with_daily_bars(pool: PostgresPool) -> list[str]:
+    async with pool.connection() as conn:
+        rows = await conn.fetch("SELECT DISTINCT symbol FROM market.bars_1d ORDER BY symbol")
+    return [str(row["symbol"]) for row in rows]
+
+
 async def run_eod(
     as_of: date,
     *,
@@ -98,19 +111,45 @@ async def run_eod(
     known_time: datetime,
     origin: Origin = "live",
     closes: Mapping[str, Mapping[date, float]] | None = None,
+    histories: Mapping[str, SymbolHistory] | None = None,
 ) -> EodSummary:
     """Run one day's cycle. `known_time` is when this day's information became available: the
     live clock for a live run, or the issue session's close for a walk-forward backfill.
-    Backfilled forecasts are scored but never feed live drift."""
-    bars = BarsRepository(pool)
+    Backfilled forecasts are scored but never feed live drift. Pass `histories` to also run the
+    belief engine for the day."""
     store = ForecastsRepository(pool)
     summary = EodSummary(as_of=as_of)
 
     if closes is None:
-        symbols = await symbols_with_daily_bars(pool)
-        closes = await load_daily_closes(bars, symbols, until=known_time + timedelta(days=1))
+        closes = await load_daily_closes(
+            BarsRepository(pool),
+            await symbols_with_daily_bars(pool),
+            until=known_time + timedelta(days=1),
+        )
 
-    await _issue(as_of, closes, store, holidays, production, producer, known_time, origin, summary)
+    issued = await _issue(
+        as_of, closes, store, holidays, production, producer, known_time, origin, summary
+    )
+
+    if histories is not None:
+        beliefs = await run_beliefs_for_day(
+            as_of,
+            histories=histories,
+            production=issued,
+            calibration_failing=await _calibration_failing(store, production),
+            pool=pool,
+            known_time=known_time,
+            origin=origin,
+        )
+        summary.beliefs = beliefs.beliefs
+        summary.no_edge = beliefs.no_edge
+        for forecast in beliefs.forecasts:
+            summary.issued += 1
+            if producer is not None:
+                await producer.publish(
+                    "forecast.issued", issued_payload(forecast), symbol=forecast.symbol
+                )
+
     await _resolve(as_of, closes, store, producer, known_time, summary)
     await _aggregate(store, producer, summary)
 
@@ -119,10 +158,35 @@ async def run_eod(
     return summary
 
 
-async def symbols_with_daily_bars(pool: PostgresPool) -> list[str]:
-    async with pool.connection() as conn:
-        rows = await conn.fetch("SELECT DISTINCT symbol FROM market.bars_1d ORDER BY symbol")
-    return [str(row["symbol"]) for row in rows]
+async def _calibration_failing(
+    store: ForecastsRepository, production: Mapping[int, str]
+) -> dict[int, bool]:
+    """Per horizon: has the production model's 80% coverage left tolerance over the recent
+    window? Beliefs built on a miscalibrated model are flagged as no-edge."""
+    records = [
+        ResolvedRecord(
+            model=row.model,
+            horizon=row.horizon,
+            maturity_date=row.maturity_date,
+            hits={"50": row.covered_50, "80": row.covered_80, "90": row.covered_90},
+            crps=row.crps,
+            brier=row.brier,
+            width_80=row.width_80,
+        )
+        for row in await store.resolved_rows()
+    ]
+    failing: dict[int, bool] = {}
+    for horizon in HORIZONS:
+        model = production[horizon]
+        mine = [r for r in records if r.horizon == horizon and r.model == model]
+        if not mine:
+            failing[horizon] = False
+            continue
+        recent = rolling_summaries(mine, (CALIBRATION_WINDOW,))[
+            (model, horizon, CALIBRATION_WINDOW)
+        ]
+        failing[horizon] = abs(recent.coverage["80"] - NOMINAL["80"]) > CALIBRATION_TOLERANCE
+    return failing
 
 
 async def _issue(
@@ -135,7 +199,10 @@ async def _issue(
     known_time: datetime,
     origin: Origin,
     summary: EodSummary,
-) -> None:
+) -> dict[tuple[str, int], IssuedForecast]:
+    """Issue the production forecasts for every symbol with a close on `as_of`. Returns them
+    keyed by (symbol, horizon), so the belief step can reuse the production quantiles."""
+    issued_by_key: dict[tuple[str, int], IssuedForecast] = {}
     for symbol, by_date in closes.items():
         if as_of not in by_date:
             continue  # no close for today yet; nothing to issue from
@@ -150,15 +217,15 @@ async def _issue(
             except (ValueError, RuntimeError) as exc:
                 summary.failed.append(f"{symbol} h={horizon} {model}: {exc}")
                 continue
+            issued_by_key[(symbol, horizon)] = issued
             inserted = await store.insert_forecast(
-                _to_new(issued, origin=origin, known_time=known_time)
+                to_new(issued, origin=origin, known_time=known_time)
             )
             if inserted:
                 summary.issued += 1
                 if producer is not None:
-                    await producer.publish(
-                        "forecast.issued", _issued_payload(issued), symbol=symbol
-                    )
+                    await producer.publish("forecast.issued", issued_payload(issued), symbol=symbol)
+    return issued_by_key
 
 
 async def _resolve(
@@ -174,8 +241,7 @@ async def _resolve(
         if maturity_close is None:
             summary.pending_maturity += 1  # close not backfilled yet; try again tomorrow
             continue
-        issued = _from_stored(stored)
-        resolved = resolve_forecast(issued, maturity_close)
+        resolved = resolve_forecast(from_stored(stored), maturity_close)
         s = resolved.score
         metrics: dict[str, Any] = {
             "covered_50": s.hits["50"],
@@ -258,6 +324,7 @@ def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
         f"# StockSense calibration snapshot, {summary.as_of.isoformat()}",
         "",
         f"- Issued today: {summary.issued}",
+        f"- Beliefs today: {summary.beliefs} ({summary.no_edge} no-edge)",
         f"- Resolved today: {summary.resolved}",
         f"- Matured but awaiting a close: {summary.pending_maturity}",
         f"- Skipped (history under {MIN_HISTORY} sessions): {summary.skipped_short_history}",
@@ -265,7 +332,8 @@ def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
         "",
         "## Rolling calibration",
         "",
-        "Windows count trading sessions, not forecasts.",
+        "Windows count trading sessions, not forecasts. The production model and "
+        f"`{BELIEF_MODEL}` are both listed, so beliefs can be compared with model-only forecasts.",
         "",
         "| Model | Horizon | Window | n | Cov 50% | Cov 80% | Cov 90% | Mean CRPS | Mean Brier |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
@@ -294,52 +362,3 @@ def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
     report_dir.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
     return path
-
-
-def _to_new(issued: IssuedForecast, *, origin: Origin, known_time: datetime) -> NewForecast:
-    return NewForecast(
-        forecast_id=issued.forecast_id,
-        symbol=issued.symbol,
-        model=issued.model,
-        horizon=issued.horizon,
-        origin=origin,
-        issued_known_time=known_time,
-        issue_date=issued.issue_date,
-        maturity_date=issued.maturity_date,
-        issue_close=issued.issue_close,
-        quantiles={str(t): v for t, v in issued.quantiles.items()},
-        baseline_quantiles={str(t): v for t, v in issued.baseline_quantiles.items()},
-        scenario_probs={k.value: v for k, v in issued.scenario_probs.items()},
-        sigma_h=issued.sigma_h,
-    )
-
-
-def _from_stored(row: StoredForecast) -> IssuedForecast:
-    return IssuedForecast(
-        forecast_id=row.forecast_id,
-        symbol=row.symbol,
-        model=row.model,
-        horizon=row.horizon,
-        issue_date=row.issue_date,
-        maturity_date=row.maturity_date,
-        issue_close=row.issue_close,
-        quantiles={float(k): v for k, v in row.quantiles.items()},
-        baseline_quantiles={float(k): v for k, v in row.baseline_quantiles.items()},
-        scenario_probs={Scenario(k): v for k, v in row.scenario_probs.items()},
-        sigma_h=row.sigma_h,
-    )
-
-
-def _issued_payload(issued: IssuedForecast) -> ForecastIssuedPayload:
-    return ForecastIssuedPayload(
-        forecast_id=issued.forecast_id,
-        symbol=issued.symbol,
-        model=issued.model,
-        horizon=issued.horizon,
-        issue_date=issued.issue_date,
-        maturity_date=issued.maturity_date,
-        issue_close=issued.issue_close,
-        quantiles={str(t): v for t, v in issued.quantiles.items()},
-        baseline_quantiles={str(t): v for t, v in issued.baseline_quantiles.items()},
-        scenario_probs={k.value: v for k, v in issued.scenario_probs.items()},
-    )

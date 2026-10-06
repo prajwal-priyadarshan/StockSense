@@ -20,9 +20,9 @@ import asyncio
 from datetime import date, timedelta
 from pathlib import Path
 
+from stocksense_auditor.beliefs import SymbolHistory, load_histories
 from stocksense_auditor.eod import (
     EodSummary,
-    load_daily_closes,
     load_production,
     run_eod,
     symbols_with_daily_bars,
@@ -46,6 +46,10 @@ async def run_live(pool: PostgresPool, settings: Settings, args: argparse.Namesp
         producer = EventProducer(settings.kafka_bootstrap_servers, "auditor", clock)
         await producer.start()
     try:
+        symbols = await symbols_with_daily_bars(pool)
+        histories = await load_histories(
+            BarsRepository(pool), symbols, until=clock.now() + timedelta(days=1)
+        )
         return await run_eod(
             as_of,
             pool=pool,
@@ -55,6 +59,7 @@ async def run_live(pool: PostgresPool, settings: Settings, args: argparse.Namesp
             report_dir=REPORTS_DIR,
             known_time=clock.now(),
             origin="live",
+            histories=histories,
         )
     finally:
         if producer is not None:
@@ -64,11 +69,12 @@ async def run_live(pool: PostgresPool, settings: Settings, args: argparse.Namesp
 async def run_backfill(pool: PostgresPool, args: argparse.Namespace) -> EodSummary:
     holidays = load_holidays()
     production = load_production(PRODUCTION_PATH)
-    symbols = await symbols_with_daily_bars(pool)
     clock = LiveClock()
-    closes = await load_daily_closes(
+    symbols = await symbols_with_daily_bars(pool)
+    histories: dict[str, SymbolHistory] = await load_histories(
         BarsRepository(pool), symbols, until=clock.now() + timedelta(days=1)
     )
+    closes = {symbol: dict(zip(h.dates, h.closes, strict=True)) for symbol, h in histories.items()}
     start, end = args.backfill_from, args.backfill_to
     trading_days = sorted({d for by_date in closes.values() for d in by_date if start <= d <= end})
 
@@ -88,6 +94,7 @@ async def run_backfill(pool: PostgresPool, args: argparse.Namespace) -> EodSumma
             known_time=close,
             origin="backfill",
             closes=closes,
+            histories=histories,
         )
         print(f"{day}: issued {summary.issued}, resolved {summary.resolved}", flush=True)
     if summary is None:

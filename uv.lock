@@ -23,6 +23,7 @@ resolution-markers = [
 members = [
     "stocksense",
     "stocksense-auditor",
+    "stocksense-belief",
     "stocksense-clock",
     "stocksense-config",
     "stocksense-data-access",
@@ -2565,6 +2566,7 @@ name = "stocksense-auditor"
 version = "0.1.0"
 source = { editable = "services/auditor" }
 dependencies = [
+    { name = "stocksense-belief" },
     { name = "stocksense-clock" },
     { name = "stocksense-config" },
     { name = "stocksense-data-access" },
@@ -2576,6 +2578,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "stocksense-belief", editable = "packages/belief" },
     { name = "stocksense-clock", editable = "packages/clock" },
     { name = "stocksense-config", editable = "packages/config" },
     { name = "stocksense-data-access", editable = "packages/data_access" },
@@ -2583,6 +2586,21 @@ requires-dist = [
     { name = "stocksense-events", editable = "packages/events" },
     { name = "stocksense-quant", editable = "packages/quant" },
     { name = "stocksense-schemas", editable = "packages/schemas" },
+]
+
+[[package]]
+name = "stocksense-belief"
+version = "0.1.0"
+source = { editable = "packages/belief" }
+dependencies = [
+    { name = "stocksense-domain" },
+    { name = "stocksense-quant" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "stocksense-domain", editable = "packages/domain" },
+    { name = "stocksense-quant", editable = "packages/quant" },
 ]
 
 [[package]]
