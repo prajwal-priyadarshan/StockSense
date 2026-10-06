@@ -1,0 +1,61 @@
+<!doctype html>
+<!--
+  StockSense operations page (PHASE-03 to PHASE-08 dev surfaces): screener, stock beliefs and
+  forecasts, calibration, paper-trading proposals with approval, portfolio and kill switch, alerts
+  and chat. Static, no build step, no framework. It talks to the gateway on port 8004 and renders
+  every value with textContent, so no response is ever treated as markup. Still a dev tool, not a
+  product UI.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StockSense — Operations</title>
+    <style>
+      :root { color-scheme: light dark; }
+      [hidden] { display: none !important; }
+      body { font-family: system-ui, sans-serif; margin: 1.5rem; background: #0b0f14; color: #e5e9f0; }
+      h1 { font-size: 1.2rem; margin: 0 0 0.75rem; }
+      h2 { font-size: 1rem; margin: 1rem 0 0.5rem; }
+      nav { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
+      input, button, select { font: inherit; padding: 0.35rem 0.55rem; }
+      button { cursor: pointer; }
+      button.danger { background: #b91c1c; color: #fff; border: 0; }
+      button.good { background: #15803d; color: #fff; border: 0; }
+      button.active { outline: 2px solid #60a5fa; }
+      table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; font-size: 0.9rem; }
+      th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #2a3240; vertical-align: top; }
+      .muted { color: #9ca3af; }
+      .badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 0.25rem; font-size: 0.8rem; background: #374151; }
+      .badge.noedge { background: #92400e; }
+      .badge.bad { background: #991b1b; }
+      .badge.good { background: #166534; }
+      #error { color: #f87171; min-height: 1.2rem; }
+      #panel { margin-top: 0.5rem; }
+      .bar { display: flex; height: 0.7rem; border-radius: 0.2rem; overflow: hidden; margin: 0.15rem 0 0.4rem; min-width: 14rem; }
+      .bar span { display: block; height: 100%; }
+      .bar .r { background: #22c55e; } .bar .g { background: #a3a3a3; } .bar .d { background: #ef4444; }
+      .chat-log { background: #111827; padding: 0.5rem; border-radius: 0.3rem; min-height: 6rem; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>StockSense — Operations</h1>
+    <form id="login" autocomplete="off">
+      <input id="password" type="password" placeholder="gateway password" />
+      <button type="submit">Sign in</button>
+      <span id="who" class="muted"></span>
+    </form>
+    <nav id="tabs" hidden>
+      <button data-tab="screener" class="active">Screener</button>
+      <button data-tab="stock">Stock</button>
+      <button data-tab="calibration">Calibration</button>
+      <button data-tab="proposals">Proposals</button>
+      <button data-tab="portfolio">Portfolio &amp; kill switch</button>
+      <button data-tab="alerts">Alerts</button>
+      <button data-tab="chat">Chat</button>
+    </nav>
+    <div id="error" role="alert"></div>
+    <div id="panel"></div>
+    <script src="ops.js"></script>
+  </body>
+</html>
