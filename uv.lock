@@ -43,6 +43,7 @@ members = [
     "stocksense-schemas",
     "stocksense-stream-engine",
     "stocksense-tick-ingest",
+    "stocksense-trading",
     "stocksense-workflows",
 ]
 
@@ -3010,6 +3011,11 @@ requires-dist = [
     { name = "stocksense-schemas", editable = "packages/schemas" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
+
+[[package]]
+name = "stocksense-trading"
+version = "0.1.0"
+source = { editable = "packages/trading" }
 
 [[package]]
 name = "stocksense-workflows"
