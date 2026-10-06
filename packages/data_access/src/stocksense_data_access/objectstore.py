@@ -16,6 +16,12 @@ import hashlib
 import boto3
 from botocore.client import BaseClient
 from botocore.config import Config
+from botocore.exceptions import ClientError
+
+# head_bucket reports a missing bucket as 404 (or NoSuchBucket on some servers).
+_MISSING_BUCKET_CODES = frozenset({"404", "NoSuchBucket", "NotFound"})
+# A concurrent creator, or an S3-compatible server that reports ownership on create.
+_ALREADY_OWNED_CODES = frozenset({"BucketAlreadyOwnedByYou", "BucketAlreadyExists"})
 
 
 class ObjectStoreClient:
@@ -39,9 +45,20 @@ class ObjectStoreClient:
         await asyncio.to_thread(self._ensure_bucket_sync)
 
     def _ensure_bucket_sync(self) -> None:
-        existing = {b["Name"] for b in self._client.list_buckets().get("Buckets", [])}
-        if self._bucket not in existing:
+        # Probe the bucket directly rather than listing all buckets: S3-compatible servers
+        # differ in what ListBuckets returns (SeaweedFS lists nothing for an owned bucket),
+        # so listing would try to create a bucket that already exists.
+        try:
+            self._client.head_bucket(Bucket=self._bucket)
+            return
+        except ClientError as exc:
+            if str(exc.response.get("Error", {}).get("Code", "")) not in _MISSING_BUCKET_CODES:
+                raise
+        try:
             self._client.create_bucket(Bucket=self._bucket)
+        except ClientError as exc:
+            if str(exc.response.get("Error", {}).get("Code", "")) not in _ALREADY_OWNED_CODES:
+                raise
 
     async def put_bytes(self, data: bytes) -> str:
         """Store `data`, keyed by its sha256 content hash; returns that hash as the `raw_ref`."""

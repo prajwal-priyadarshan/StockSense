@@ -3,6 +3,7 @@ import hashlib
 import io
 from unittest.mock import MagicMock
 
+from botocore.exceptions import ClientError
 from stocksense_data_access.objectstore import ObjectStoreClient
 
 
@@ -52,10 +53,14 @@ def test_get_bytes_reads_from_bucket_by_ref() -> None:
     asyncio.run(run())
 
 
+def _client_error(code: str) -> ClientError:
+    return ClientError({"Error": {"Code": code, "Message": code}}, "HeadBucket")
+
+
 def test_ensure_bucket_creates_when_missing() -> None:
     async def run() -> None:
         client, mock = _client_with_mock()
-        mock.list_buckets.return_value = {"Buckets": [{"Name": "other-bucket"}]}
+        mock.head_bucket.side_effect = _client_error("404")
 
         await client.ensure_bucket()
 
@@ -67,10 +72,41 @@ def test_ensure_bucket_creates_when_missing() -> None:
 def test_ensure_bucket_skips_creation_when_present() -> None:
     async def run() -> None:
         client, mock = _client_with_mock()
-        mock.list_buckets.return_value = {"Buckets": [{"Name": "test-bucket"}]}
+        # SeaweedFS lists no buckets even when one is owned, so the probe must not depend on it.
+        mock.list_buckets.return_value = {"Buckets": []}
 
         await client.ensure_bucket()
 
+        mock.head_bucket.assert_called_once_with(Bucket="test-bucket")
+        mock.create_bucket.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_ensure_bucket_tolerates_already_owned_on_create() -> None:
+    async def run() -> None:
+        client, mock = _client_with_mock()
+        mock.head_bucket.side_effect = _client_error("404")
+        mock.create_bucket.side_effect = _client_error("BucketAlreadyOwnedByYou")
+
+        await client.ensure_bucket()
+
+        mock.create_bucket.assert_called_once_with(Bucket="test-bucket")
+
+    asyncio.run(run())
+
+
+def test_ensure_bucket_reraises_unexpected_errors() -> None:
+    async def run() -> None:
+        client, mock = _client_with_mock()
+        mock.head_bucket.side_effect = _client_error("AccessDenied")
+
+        try:
+            await client.ensure_bucket()
+        except ClientError as exc:
+            assert exc.response["Error"]["Code"] == "AccessDenied"
+        else:
+            raise AssertionError("expected ClientError")
         mock.create_bucket.assert_not_called()
 
     asyncio.run(run())
