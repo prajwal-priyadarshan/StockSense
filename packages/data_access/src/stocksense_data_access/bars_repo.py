@@ -32,7 +32,8 @@ class BarsRepository:
             f"INSERT INTO {table} "  # noqa: S608 - table is looked up from a fixed allowlist
             "(symbol, bar_start, bar_end, open, high, low, close, volume, vwap, trades, "
             "is_final, known_time) "
-            "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)"
+            "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) "
+            "ON CONFLICT (symbol, bar_start) DO NOTHING"
         )
         async with self._pool.connection() as conn:
             await conn.execute(

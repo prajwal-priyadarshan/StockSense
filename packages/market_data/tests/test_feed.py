@@ -128,3 +128,16 @@ def test_subscribing_beyond_the_connection_limit_is_rejected() -> None:
         feed.stop()
 
     asyncio.run(run())
+
+
+def test_default_socket_close_accepts_websocket_client_arguments() -> None:
+    # websocket-client calls on_close(ws, status, reason); the SDK's own handler rejects that.
+    from stocksense_market_data.angelone.feed import _default_websocket_factory
+
+    socket = _default_websocket_factory(_session())
+    calls: list[Any] = []
+    socket.on_close = calls.append
+
+    socket._on_close("ws", 1000, "bye")
+
+    assert calls == ["ws"]

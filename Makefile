@@ -1,4 +1,4 @@
-.PHONY: setup lint typecheck test up down reset migrate topics record-session
+.PHONY: setup lint typecheck test up down reset migrate topics record-session run stop status
 
 COMPOSE_FILE = infra/compose/docker-compose.infra.yml
 
@@ -11,7 +11,7 @@ lint:
 
 typecheck:
 	uv run mypy packages/*/src services/*/src services/scouts/price/src replay/src
-	uv run mypy --scripts-are-modules infra/scripts/run_migrations infra/scripts/create_topics infra/scripts/wait_for_infra infra/scripts/reset_dev infra/scripts/record_session
+	uv run mypy --scripts-are-modules infra/scripts/run_migrations infra/scripts/create_topics infra/scripts/wait_for_infra infra/scripts/reset_dev infra/scripts/record_session infra/scripts/run_services
 
 test:
 	uv run pytest
@@ -34,3 +34,12 @@ topics:
 
 record-session:
 	uv run infra/scripts/record_session
+
+run: up migrate topics
+	uv run infra/scripts/run_services start
+
+stop:
+	uv run infra/scripts/run_services stop
+
+status:
+	uv run infra/scripts/run_services status

@@ -35,7 +35,13 @@ WebSocketFactory = Callable[[AngelOneSession], Any]
 def _default_websocket_factory(session: AngelOneSession) -> Any:
     from SmartApi.smartWebSocketV2 import SmartWebSocketV2
 
-    socket = SmartWebSocketV2(
+    class _ReconnectSafeSocket(SmartWebSocketV2):
+        # websocket-client calls on_close(ws, status, reason), but the SDK's own _on_close takes
+        # only ws. That TypeError aborts the SDK's close path before its reconnect logic runs.
+        def _on_close(self, wsapp: Any, *args: Any) -> None:  # noqa: ARG002
+            self.on_close(wsapp)
+
+    socket = _ReconnectSafeSocket(
         session.auth_token, session.api_key, session.client_code, session.feed_token
     )
     socket.ROOT_URI = session.ws_root  # the SDK hardcodes the official host as a class constant

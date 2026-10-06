@@ -364,6 +364,33 @@ Tests: 396 passed (up from 390), `make lint`/`make typecheck` both clean.
   capture ticks until login works again.
 - Tests: 440 passed (includes the new `packages/quant` suite, which is Phase 03 work).
 
+### 14.4 Status (2026-10-05, evening): REST path verified, live feed still open
+
+Verified today:
+- Angel One login works through the configured legacy REST host (`ANGEL_API_ROOT`); §14.3's
+  "login fails" note is superseded.
+- Historical backfill ran for the `nifty50` universe (50 symbols): 12,550 daily bars (about one
+  year) and 451,800 one-minute bars (about 30 days) in TimescaleDB.
+- Found and fixed duplicate writes: the bar tables had no unique key, so each backfill run
+  re-inserted every bar. Migration `0012_unique_bar_keys.sql` removed identical duplicates and adds
+  unique `(symbol, bar_start)` indexes; `BarsRepository.write_bar` now uses `ON CONFLICT DO
+  NOTHING`. A second backfill run added zero rows.
+- Services start and stop with `make run` / `make stop` / `make status`
+  (`infra/scripts/run_services`). All four report ready.
+- `make lint`, `make typecheck` and `make test` pass (456 tests).
+
+Still open (none can be closed outside market hours):
+- The WebSocket feed connects and is then closed by the server right after the request, with no
+  error. This happens on both the official and legacy socket hosts, with every header variant,
+  inside and outside the sandbox. Cause unknown; the next check is the first market session
+  (2026-10-06, 09:15 IST).
+- No live ticks, so the dev page, dynamic subscription, latency p95 and feed-status checks are
+  unverified.
+- Minute bars are not yet compared against an independent broker source.
+- Five market sessions must be recorded before Phase 03 can start. The earliest possible date is
+  about 2026-10-12 (sessions on 6, 7, 8 and 9 October, then the next trading day), and only if the
+  feed works.
+
 ## 15. Handoff to Phase 03
 
 Phase 03 needs: backfilled daily/minute history, streaming features, recorded sessions for replay,

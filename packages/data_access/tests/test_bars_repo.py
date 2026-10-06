@@ -108,3 +108,13 @@ def test_read_bars_returns_domain_bars() -> None:
         assert bars[0].high == 101.0
 
     asyncio.run(run())
+
+
+def test_write_bar_is_idempotent_per_symbol_and_bar_start() -> None:
+    connection = _FakeConnection()
+    repo = BarsRepository(_FakePool(connection))  # type: ignore[arg-type]
+
+    asyncio.run(repo.write_bar("1d", _bar()))
+
+    query, _ = connection.executed[0]
+    assert "ON CONFLICT (symbol, bar_start) DO NOTHING" in query
