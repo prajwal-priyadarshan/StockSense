@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from stocksense_data_access.postgres import PostgresPool
@@ -76,3 +77,52 @@ class ConversationsRepository:
                 limit,
             )
         return [dict(row) for row in reversed(rows)]
+
+
+class AnalysisReportsRepository:
+    """Completed deep-analysis reports (`ledger.analysis_reports`). Writes are upserts keyed by the
+    workflow id, so a retried activity cannot create a second report."""
+
+    def __init__(self, pool: PostgresPool) -> None:
+        self._pool = pool
+
+    async def save(
+        self,
+        *,
+        workflow_id: str,
+        symbol: str,
+        horizon: int,
+        snapshot_date: date,
+        stages: list[str],
+        narrative: str | None,
+        answer_source: str,
+        reasons: list[str],
+        facts: list[str],
+    ) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "INSERT INTO ledger.analysis_reports (workflow_id, symbol, horizon, snapshot_date, "
+                "stages, narrative, answer_source, reasons, facts) VALUES ($1, $2, $3, $4, "
+                "$5::jsonb, $6, $7, $8::jsonb, $9::jsonb) ON CONFLICT (workflow_id) DO UPDATE SET "
+                "stages = EXCLUDED.stages, narrative = EXCLUDED.narrative, "
+                "answer_source = EXCLUDED.answer_source, reasons = EXCLUDED.reasons, "
+                "facts = EXCLUDED.facts, completed_known_time = now()",
+                workflow_id,
+                symbol,
+                horizon,
+                snapshot_date,
+                json.dumps(stages),
+                narrative,
+                answer_source,
+                json.dumps(reasons),
+                json.dumps(facts),
+            )
+
+    async def get(self, workflow_id: str) -> dict[str, Any] | None:
+        async with self._pool.connection() as conn:
+            row = await conn.fetchrow(
+                "SELECT workflow_id, symbol, horizon, snapshot_date, stages, narrative, "
+                "answer_source, reasons, facts FROM ledger.analysis_reports WHERE workflow_id = $1",
+                workflow_id,
+            )
+        return dict(row) if row else None

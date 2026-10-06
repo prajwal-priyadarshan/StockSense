@@ -81,6 +81,7 @@ class Settings(BaseSettings):
     # the provider's rate; a free provider leaves them at zero.
     llm_price_input_per_million_usd: float = 0.0
     llm_price_output_per_million_usd: float = 0.0
+    temporal_namespace: str = "default"
 
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None
