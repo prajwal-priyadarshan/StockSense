@@ -22,6 +22,7 @@ resolution-markers = [
 [manifest]
 members = [
     "stocksense",
+    "stocksense-agents",
     "stocksense-auditor",
     "stocksense-belief",
     "stocksense-clock",
@@ -2562,6 +2563,21 @@ dev = [
 ]
 
 [[package]]
+name = "stocksense-agents"
+version = "0.1.0"
+source = { editable = "packages/agents" }
+dependencies = [
+    { name = "stocksense-belief" },
+    { name = "stocksense-llm-client" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "stocksense-belief", editable = "packages/belief" },
+    { name = "stocksense-llm-client", editable = "packages/llm_client" },
+]
+
+[[package]]
 name = "stocksense-auditor"
 version = "0.1.0"
 source = { editable = "services/auditor" }
@@ -2713,6 +2729,16 @@ requires-dist = [
 name = "stocksense-llm-client"
 version = "0.1.0"
 source = { editable = "packages/llm_client" }
+dependencies = [
+    { name = "httpx" },
+    { name = "stocksense-clock" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "stocksense-clock", editable = "packages/clock" },
+]
 
 [[package]]
 name = "stocksense-market-data"
