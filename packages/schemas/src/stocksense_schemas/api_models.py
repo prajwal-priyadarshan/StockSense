@@ -62,6 +62,53 @@ class ForecastModel(BaseModel):
     scenario_probs: dict[str, float]
 
 
+class BeliefModel(BaseModel):
+    """The belief for one horizon: scenario probabilities, why it is or is not actionable, and
+    the evidence that moved it most (PHASE-04 §6.8)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    horizon: int
+    issue_date: date
+    probabilities: dict[str, float]
+    total_weight: float
+    no_edge: bool
+    no_edge_reasons: list[str]
+    top_evidence: list[tuple[str, float]]
+
+
+class EvidenceModel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    evidence_key: str
+    source: str
+    cluster_id: str
+    valid_date: date
+    half_life_sessions: float
+
+
+class ScreenerItem(BaseModel):
+    """One row of a screener list. `score` is the ranking key; `reasons` explains the rank."""
+
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str
+    horizon: int
+    score: float
+    probabilities: dict[str, float]
+    no_edge: bool
+    reasons: list[str]
+
+
+class ScreenerResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    horizon: int
+    rerate: list[ScreenerItem]
+    derate: list[ScreenerItem]
+    no_edge: int
+
+
 class StockPageResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -69,6 +116,7 @@ class StockPageResponse(BaseModel):
     quote: QuoteModel
     bars_1m: list[BarModel]
     forecasts: list[ForecastModel] = []
+    beliefs: list[BeliefModel] = []
 
 
 class CalibrationWindowModel(BaseModel):

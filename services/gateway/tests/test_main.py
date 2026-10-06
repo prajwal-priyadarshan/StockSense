@@ -97,6 +97,18 @@ class _FakeForecastsRepo:
         return list(self._resolved)
 
 
+class _FakeBeliefsRepo:
+    def __init__(self, beliefs: list[dict[str, object]], evidence: list[object]) -> None:
+        self._beliefs = beliefs
+        self._evidence = evidence
+
+    async def latest_beliefs(self, symbol: str | None = None) -> list[dict[str, object]]:
+        return [b for b in self._beliefs if symbol is None or b["symbol"] == symbol]
+
+    async def recent_evidence(self, symbol: str, since: object) -> list[object]:
+        return [e for e in self._evidence if getattr(e, "symbol", None) == symbol]
+
+
 class _FakeAppState:
     def __init__(
         self,
@@ -105,12 +117,15 @@ class _FakeAppState:
         ready: bool = True,
         open_forecasts: list[StoredForecast] | None = None,
         resolved: list[ResolvedRow] | None = None,
+        beliefs: list[dict[str, object]] | None = None,
+        evidence: list[object] | None = None,
     ) -> None:
         self.clock = _FakeClock()
         self.settings = _FakeSettings()
         self.watchlist_repo = _FakeWatchlistRepo()
         self.bars_repo = _FakeBarsRepo()
         self.forecasts_repo = _FakeForecastsRepo(open_forecasts or [], resolved or [])
+        self.beliefs_repo = _FakeBeliefsRepo(beliefs or [], evidence or [])
         self.live_state = _FakeLiveState(has_quote=has_quote)
         self.redis = _FakeRedis()
         self.default_user_id = uuid.uuid4()
@@ -298,3 +313,50 @@ def test_calibration_is_empty_before_any_forecast_resolves() -> None:
     with TestClient(app) as client:
         body = client.get("/v1/calibration", headers=_auth_headers()).json()
     assert body == {"resolved_forecasts": 0, "windows": []}
+
+
+def _belief(
+    symbol: str, horizon: int, rerate: float, derate: float, no_edge: bool = False
+) -> dict[str, object]:
+    return {
+        "symbol": symbol,
+        "horizon": horizon,
+        "issue_date": date(2026, 10, 5),
+        "probabilities": {"rerate": rerate, "range": 1 - rerate - derate, "derate": derate},
+        "total_weight": 1.5,
+        "top_keys": [["technical.breakout_20d:strong", 0.9]],
+        "no_edge": no_edge,
+        "no_edge_reasons": ["no scenario above 45% (leader 40%)"] if no_edge else [],
+    }
+
+
+def test_stock_page_includes_the_belief_with_its_top_evidence() -> None:
+    app = create_app(_FakeAppState(beliefs=[_belief("INFY", 5, 0.6, 0.1)]), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/stocks/INFY", headers=_auth_headers()).json()
+    assert body["beliefs"][0]["horizon"] == 5
+    assert body["beliefs"][0]["probabilities"]["rerate"] == 0.6
+    assert body["beliefs"][0]["top_evidence"] == [["technical.breakout_20d:strong", 0.9]]
+
+
+def test_screener_ranks_by_rerate_minus_derate_and_excludes_no_edge_from_lists() -> None:
+    beliefs = [
+        _belief("AAA", 5, 0.7, 0.1),  # score 0.6
+        _belief("BBB", 5, 0.2, 0.6),  # score -0.4
+        _belief("CCC", 5, 0.8, 0.05, no_edge=True),  # strongest, but no edge
+        _belief("DDD", 1, 0.9, 0.05),  # other horizon, ignored
+    ]
+    app = create_app(_FakeAppState(beliefs=beliefs), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/screener?horizon=5", headers=_auth_headers()).json()
+    assert [item["symbol"] for item in body["rerate"]] == ["AAA"]
+    assert [item["symbol"] for item in body["derate"]] == ["BBB"]
+    assert body["no_edge"] == 1
+    assert any("driven by" in reason for reason in body["rerate"][0]["reasons"])
+
+
+def test_screener_rejects_an_out_of_range_horizon() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/screener?horizon=0", headers=_auth_headers())
+    assert response.status_code == 422

@@ -8,8 +8,16 @@ import math
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Request
+from stocksense_clock import IST
 from stocksense_domain import Symbol
-from stocksense_schemas import BarModel, ForecastModel, QuoteModel, StockPageResponse
+from stocksense_schemas import (
+    BarModel,
+    BeliefModel,
+    EvidenceModel,
+    ForecastModel,
+    QuoteModel,
+    StockPageResponse,
+)
 
 router = APIRouter()
 
@@ -26,6 +34,7 @@ async def get_stock_page(symbol: str, request: Request) -> StockPageResponse:
     now = state.clock.now()
     bars = await state.bars_repo.read_bars("1m", Symbol(normalised), now - timedelta(hours=1), now)
     open_forecasts = await state.forecasts_repo.latest_for_symbol(normalised)
+    beliefs = await state.beliefs_repo.latest_beliefs(normalised)
 
     return StockPageResponse(
         symbol=normalised,
@@ -66,4 +75,33 @@ async def get_stock_page(symbol: str, request: Request) -> StockPageResponse:
             )
             for f in open_forecasts
         ],
+        beliefs=[
+            BeliefModel(
+                horizon=b["horizon"],
+                issue_date=b["issue_date"],
+                probabilities=b["probabilities"],
+                total_weight=b["total_weight"],
+                no_edge=b["no_edge"],
+                no_edge_reasons=b["no_edge_reasons"],
+                top_evidence=[(key, weight) for key, weight in b["top_keys"]],
+            )
+            for b in beliefs
+        ],
     )
+
+
+@router.get("/stocks/{symbol}/evidence", response_model=list[EvidenceModel])
+async def get_stock_evidence(symbol: str, request: Request, days: int = 30) -> list[EvidenceModel]:
+    state = request.app.state.app_state
+    since = (state.clock.now().astimezone(IST).date()) - timedelta(days=days)
+    rows = await state.beliefs_repo.recent_evidence(symbol.upper(), since)
+    return [
+        EvidenceModel(
+            evidence_key=row.evidence_key,
+            source=row.source,
+            cluster_id=row.cluster_id,
+            valid_date=row.valid_date,
+            half_life_sessions=row.half_life_sessions,
+        )
+        for row in rows
+    ]
