@@ -405,3 +405,16 @@ requires it; and multi-member workspace features if tenants actually ask for the
 
 Two things that should **not** be on the backlog without their own ADR, review and extended
 evidence: automatic no-approval execution, and any cross-tenant aggregate shown to users.
+
+## 16. Status update (2026-10-07)
+
+Built, and deliberately not connected to any live order: `LiveGuards` (every refusal reason is named),
+an adapter that tags orders and never places a duplicate after a lost reply (tested against a fake
+client), an update ledger that ignores duplicate and stale broker updates, the pre-session checklist
+(run against the live database; currently NOT READY because yesterday's bar is not loaded), the
+compliance register (`docs/compliance.md`), and five runbooks.
+
+Not done, and not claimed: Gate A items that need a live account (an L1 order end to end, real
+kill-switch cancellation, broker-side reconciliation, the walk-through of the runbooks); and all of
+Gate B, which needs written legal answers (V15, V16, V18), data-source terms (V17), a restore drill
+(V19), and the multi-tenant architecture in `docs/MULTI-TENANCY.md`. The system remains single-user.

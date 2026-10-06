@@ -282,3 +282,20 @@ PHASE-02 §14.3).
 Phase 04 needs: scenario-conditional distribution components, regime probabilities (EOD + live),
 forecast lifecycle, Auditor aggregation hooks (to extend with per-source reliability), and
 `model.output` records to wrap as quant evidence.
+
+## 16. Status update (2026-10-07)
+
+Built and run on the stored daily bars (50 symbols, Sep 2025 to Oct 2026):
+
+- Head-to-head calibration report: `replay/reports/calibration-2026-10-06.md`. The quantile GBM has
+  a higher mean CRPS than EWMA-normal at horizons 1, 5 and 20, and the promotion gate keeps EWMA-normal.
+- Forecast lifecycle: issue, resolve and the Auditor (`services/auditor`, `infra/scripts/run_eod`).
+  Walk-forward backfill over Oct 2025 to Oct 2026 resolved 27,350 forecasts. 80% coverage is 0.78 to
+  0.81 across horizons. No drift.
+- Calendar: the bundled NSE holiday list was incomplete (two entries). It now covers 2025 and 2026.
+  Entries from aggregators are marked "secondary" until checked against NSE's circular.
+- `/v1/calibration` and forecast price bands on `/v1/stocks/{symbol}`.
+
+Not built or not met: the online HMM regime filter in the stream engine (needs live ticks);
+MLflow and Dagster (the production model is a JSON file, `replay/models/production.json`); the
+Grafana calibration dashboard; the 5-session recording prerequisite (calendar-gated).

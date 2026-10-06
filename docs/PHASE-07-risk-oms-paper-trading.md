@@ -242,3 +242,21 @@ your instruments.
 
 Phase 08 needs: the Broker interface and all gates proven in paper mode, reconciliation framework,
 kill switch, and paper-trading evidence that the process behaves correctly.
+
+## 16. Status update (2026-10-07)
+
+Built: the order state machine (approved is required before submission, checked over 3,000 random
+paths), every TRD §12 Risk Warden rule with a passing and a failing test, a simulated broker with
+slippage, latency, partial fills and rejections, positions and P&L, the kill switch (re-authenticated,
+auto-triggered on daily loss), reconciliation that pauses trading, proposal generation, the
+approval workflow on Temporal, the API, and the daily paper report.
+
+Verified against the live database and Temporal: an unanswered proposal expires and never reaches the
+broker; a rejected one never reaches it; an approved one follows a legal path from approved; and the
+kill switch cancels an approved order.
+
+Not met: the 20-session paper period (calendar-gated, and no proposals currently clear the policy).
+The strongest re-rating probability across symbols is 0.14, against the entry threshold of 0.55, so
+the policy proposes nothing on current beliefs. This is recorded in `replay/reports/paper-2026-10-07.md`,
+and the threshold was not lowered to produce activity. Not built: the replay trading simulation and
+the slippage-versus-quotes report.

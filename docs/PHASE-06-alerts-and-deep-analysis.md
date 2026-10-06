@@ -224,3 +224,17 @@ V9.
 Phase 07 needs: Temporal signals and timers (approval waits), the Sentinel/notification channel for
 approval requests, portfolio snapshots for exposure checks, and the Skeptic `proposal_sanity` stub
 to implement fully.
+
+## 16. Status update (2026-10-07)
+
+Built and checked against a real Temporal server (`localhost:7233`):
+
+- Killing the worker in the middle of a deep analysis, then starting a fresh one, completes the run
+  with each stage once and one saved report. A second start for the same snapshot joins the run.
+- The EOD workflow is registered as a daily schedule at 16:00 IST on weekdays (`infra/scripts/temporal_schedule`).
+  A holiday run is a clean no-op.
+- Sentinel rules fire once per crossing, respect cooldowns, and do not re-fire on rerun. On real
+  beliefs, a range rule wrote 50 alerts on its first run and none on the second.
+
+Not built: a WebSocket alert channel (the page polls), portfolio sync from a broker, SSE progress
+for deep analysis, and the fast-refresh hooks for stale beliefs in chat.

@@ -299,3 +299,19 @@ V7, V11; LLM provider terms for data retention and your content.
 Phase 06 needs: Conductor intents, chat turn orchestration to be moved into Temporal workflows,
 Skeptic critique for deep analysis, Narrator stage outputs, and `challenge.raised` / `belief.updated`
 streams for the Sentinel.
+
+## 16. Status update (2026-10-07)
+
+No model key is configured, so no live model call has been made. What is verified:
+
+- The LLM gateway (`packages/llm_client`): budget hard stop before a call, caching, redaction,
+  call recording and replay, tested against a mocked transport.
+- Guardrails (`packages/agents`): verbatim quote validation, numeric post-validation against stored
+  facts, recommendation-language rejection, the Narrator with a deterministic fallback, and the
+  Conductor's clarifying questions.
+- Chat over SSE, grounded in stored results, checked in Chrome and against the database.
+- An offline evaluation set (`replay/evals`, `packages/agents/tests`).
+
+Not built or not met: news and filings scouts, pgvector, the Event Analyst's LLM extraction, the
+LLM Skeptic review, deterministic replay of recorded calls through the belief pipeline, and any
+measured answer quality from a real model.

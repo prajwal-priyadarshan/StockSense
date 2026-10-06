@@ -235,3 +235,19 @@ V6 (flow data endpoints and reliability).
 Phase 05 needs: the evidence schema and LR-table mechanism (LLM evidence types will be added), the
 Belief engine accepting new sources with low prior reliability, challenge handling hooks, and read
 APIs the agents will call as tools.
+
+## 16. Status update (2026-10-07)
+
+Built: `packages/belief` (evidence producers, likelihood-ratio tables, the update rule, no-edge,
+reliability, tempering, publisher), belief persistence in `ledger.belief_versions`, the Skeptic
+challenges applied to each belief, `belief_v1` forecasts in the ledger, the screener, and the
+evidence endpoint.
+
+Measured on identical forecasts (Oct 2025 to Oct 2026 backfill, 16,850 beliefs): belief Brier is
+better at 1 session (0.4030 vs 0.4086) and worse at 20 sessions (0.4505 vs 0.4429). Tempering
+fits land near zero, which means the evidence has little out-of-sample value on this data. About 22%
+of beliefs are no-edge, mostly from thin-sample downweighting.
+
+Not built: the flow scout (its NSE sources are unverified, V6); the Redis hot copy of beliefs; live
+use of the rate-limited publisher (the class exists and is tested); a belief panel on the old dev
+page (the operations page shows beliefs).

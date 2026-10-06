@@ -395,3 +395,13 @@ Still open (none can be closed outside market hours):
 
 Phase 03 needs: backfilled daily/minute history, streaming features, recorded sessions for replay,
 the time-of-day volume/volatility profiles, and the stream engine extension points for models.
+
+## 16. Status update (2026-10-07)
+
+- Fixed: the 09:10 recorder failed on 2026-10-06. SeaweedFS lists no buckets even when one is owned,
+  so `ensure_bucket` tried to create it. It now probes with `head_bucket` (commit 54467be).
+- Still open, unchanged: no live tick session has been recorded, so the live feed, tick-to-push
+  p95, dynamic subscription and broker-bar comparison remain unverified. The 2026-10-06 session
+  check could not run after market hours.
+- The dev page was not exercised against a live feed. The operations page (`web/dev-dashboard/ops.html`)
+  was checked in Chrome against the database.
