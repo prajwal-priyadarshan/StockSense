@@ -24,6 +24,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any
 
+from stocksense_agents.skeptic import Challenge, run_skeptic
+from stocksense_belief.challenges import apply_downweights, is_blocked, widen_factor
 from stocksense_belief.engine import WeightedEvidence, compute_belief
 from stocksense_belief.evidence import MIN_HISTORY, EvidenceEvent, events_on_session
 from stocksense_belief.lr import LabelledSession, LRTable, fit_lr_table
@@ -180,6 +182,49 @@ def _items_for(
     return items
 
 
+def _skeptic_checks(
+    as_of: date,
+    history: SymbolHistory,
+    idx: int,
+    items: Sequence[WeightedEvidence],
+    lr: LRTable,
+    horizon: int,
+) -> list[Challenge]:
+    """Run the Skeptic's deterministic checks on the evidence feeding one belief. Weights here
+    are reliability times decay, before the cluster discount, so each check sees how much each
+    story and key contributes."""
+    key_weights: dict[str, float] = {}
+    cluster_weights: dict[str, float] = {}
+    cluster_keys: dict[str, set[str]] = {}
+    evidence_dates: dict[str, date] = {}
+    for item in items:
+        weight = item.reliability * 0.5 ** (item.age_sessions / item.half_life_sessions)
+        key_weights[item.key] = key_weights.get(item.key, 0.0) + weight
+        cluster_weights[item.cluster_id] = cluster_weights.get(item.cluster_id, 0.0) + weight
+        cluster_keys.setdefault(item.cluster_id, set()).add(item.key)
+        day = history.dates[idx - item.age_sessions]
+        evidence_dates[item.key] = max(evidence_dates.get(item.key, day), day)
+    return run_skeptic(
+        as_of=as_of,
+        last_bar=history.dates[idx],
+        evidence_dates=evidence_dates,
+        key_weights=key_weights,
+        cluster_weights=cluster_weights,
+        cluster_keys={c: tuple(sorted(keys)) for c, keys in cluster_keys.items()},
+        observations={key: lr.observations(key, horizon) for key in key_weights},
+        total_weight=sum(key_weights.values()),
+    )
+
+
+def _challenge_dict(challenge: Challenge) -> dict[str, Any]:
+    return {
+        "check": challenge.check,
+        "action": challenge.action,
+        "target_keys": list(challenge.target_keys),
+        "factor": challenge.factor,
+    }
+
+
 def _evidence_rows(
     symbol: str, history: SymbolHistory, idx: int, known_time: datetime
 ) -> list[EvidenceRow]:
@@ -296,20 +341,26 @@ async def run_beliefs_for_day(
                 # No production forecast, or no matured outcome yet to form a base rate from.
                 summary.skipped += 1
                 continue
+            items = _items_for(history, idx, horizon, reliability)
+            challenges = _skeptic_checks(as_of, history, idx, items, lr, horizon)
             result = compute_belief(
-                _items_for(history, idx, horizon, reliability),
+                apply_downweights(items, challenges),
                 lr,
                 horizon,
                 tau=tempering[horizon],
             )
+            width80 = (issued.quantiles[0.9] - issued.quantiles[0.1]) * widen_factor(challenges)
             reasons = no_edge_reasons(
                 result.probabilities,
                 horizon=horizon,
-                width80=issued.quantiles[0.9] - issued.quantiles[0.1],
+                width80=width80,
                 total_weight=result.total_weight,
                 calibration_failing=calibration_failing.get(horizon, False),
                 data_stale=data_stale,
             )
+            if is_blocked(challenges):
+                blocked_by = sorted({c.check for c in challenges if c.action == "block"})
+                reasons.append(f"skeptic blocked the belief: {', '.join(blocked_by)}")
             await beliefs_repo.insert_belief(
                 BeliefRow(
                     belief_id=_digest(f"{symbol}|{as_of.isoformat()}|{horizon}|belief"),
@@ -331,6 +382,7 @@ async def run_beliefs_for_day(
                     no_edge=bool(reasons),
                     no_edge_reasons=reasons,
                     known_time=known_time,
+                    challenges=[_challenge_dict(c) for c in challenges],
                 )
             )
             belief_forecast = replace(

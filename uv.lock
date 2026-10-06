@@ -2582,6 +2582,7 @@ name = "stocksense-auditor"
 version = "0.1.0"
 source = { editable = "services/auditor" }
 dependencies = [
+    { name = "stocksense-agents" },
     { name = "stocksense-belief" },
     { name = "stocksense-clock" },
     { name = "stocksense-config" },
@@ -2594,6 +2595,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "stocksense-agents", editable = "packages/agents" },
     { name = "stocksense-belief", editable = "packages/belief" },
     { name = "stocksense-clock", editable = "packages/clock" },
     { name = "stocksense-config", editable = "packages/config" },

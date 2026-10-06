@@ -350,6 +350,7 @@ def _belief(
         "top_keys": [["technical.breakout_20d:strong", 0.9]],
         "no_edge": no_edge,
         "no_edge_reasons": ["no scenario above 45% (leader 40%)"] if no_edge else [],
+        "challenges": [{"check": "thin_sample", "action": "downweight"}],
     }
 
 
@@ -360,6 +361,7 @@ def test_stock_page_includes_the_belief_with_its_top_evidence() -> None:
     assert body["beliefs"][0]["horizon"] == 5
     assert body["beliefs"][0]["probabilities"]["rerate"] == 0.6
     assert body["beliefs"][0]["top_evidence"] == [["technical.breakout_20d:strong", 0.9]]
+    assert body["beliefs"][0]["challenges"] == ["thin_sample (downweight)"]
 
 
 def test_screener_ranks_by_rerate_minus_derate_and_excludes_no_edge_from_lists() -> None:

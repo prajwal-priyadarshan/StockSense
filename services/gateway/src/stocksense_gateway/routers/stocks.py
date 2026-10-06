@@ -84,6 +84,7 @@ async def get_stock_page(symbol: str, request: Request) -> StockPageResponse:
                 no_edge=b["no_edge"],
                 no_edge_reasons=b["no_edge_reasons"],
                 top_evidence=[(key, weight) for key, weight in b["top_keys"]],
+                challenges=[f"{c['check']} ({c['action']})" for c in b["challenges"]],
             )
             for b in beliefs
         ],

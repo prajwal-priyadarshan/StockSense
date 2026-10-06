@@ -75,6 +75,7 @@ class BeliefModel(BaseModel):
     no_edge: bool
     no_edge_reasons: list[str]
     top_evidence: list[tuple[str, float]]
+    challenges: list[str] = []  # Skeptic checks that fired, as "check (action)"
 
 
 class EvidenceModel(BaseModel):

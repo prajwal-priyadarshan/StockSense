@@ -58,6 +58,7 @@ class BeliefRow:
     no_edge: bool
     no_edge_reasons: list[str]
     known_time: datetime
+    challenges: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -143,9 +144,10 @@ class BeliefRepository:
         query = (
             "INSERT INTO ledger.belief_versions (belief_id, forecast_id, symbol, horizon, "
             "issue_date, tau, lr_table_version, prior, raw, raw_by_source, probabilities, "
-            "total_weight, top_keys, no_edge, no_edge_reasons, known_time) VALUES ($1, $2, $3, $4, "
-            "$5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13::jsonb, $14, "
-            "$15::jsonb, $16) ON CONFLICT (belief_id) DO NOTHING RETURNING belief_id"
+            "total_weight, top_keys, no_edge, no_edge_reasons, known_time, challenges) VALUES "
+            "($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, $12, "
+            "$13::jsonb, $14, $15::jsonb, $16, $17::jsonb) ON CONFLICT (belief_id) DO NOTHING "
+            "RETURNING belief_id"
         )
         async with self._pool.connection() as conn:
             found = await conn.fetchrow(
@@ -166,6 +168,7 @@ class BeliefRepository:
                 row.no_edge,
                 json.dumps(row.no_edge_reasons),
                 row.known_time,
+                json.dumps(row.challenges),
             )
         return found is not None
 
@@ -235,7 +238,7 @@ class BeliefRepository:
         where = "WHERE symbol = $1" if symbol else ""
         query = (
             "SELECT DISTINCT ON (symbol, horizon) symbol, horizon, issue_date, tau, prior, "
-            "probabilities, total_weight, top_keys, no_edge, no_edge_reasons "
+            "probabilities, total_weight, top_keys, no_edge, no_edge_reasons, challenges "
             f"FROM ledger.belief_versions {where} "
             "ORDER BY symbol, horizon, issue_date DESC"
         )
@@ -251,6 +254,7 @@ class BeliefRepository:
                 "top_keys": _json(row["top_keys"]),
                 "no_edge": bool(row["no_edge"]),
                 "no_edge_reasons": _json(row["no_edge_reasons"]),
+                "challenges": _json(row["challenges"]),
             }
             for row in rows
         ]
