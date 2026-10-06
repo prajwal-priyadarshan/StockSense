@@ -126,6 +126,70 @@ class _FakeConversationsRepo:
         self.sessions[session_id].append(message)
 
 
+class _FakeTradingRepo:
+    def __init__(self) -> None:
+        self.proposals: dict[str, dict[str, object]] = {
+            "awaiting": {
+                "proposal_id": "awaiting",
+                "symbol": "INFY",
+                "side": "buy",
+                "horizon": 5,
+                "quantity": 10,
+                "limit_price": 1500.0,
+                "notional": 15000.0,
+                "state": "awaiting_approval",
+                "policy_version": "policy-v1",
+                "rationale": {"policy": "policy-v1"},
+                "risk_results": [],
+                "expires_at": datetime(2026, 10, 7, 10, 0, tzinfo=UTC),
+                "decided_by": None,
+            },
+            "done": {
+                "proposal_id": "done",
+                "symbol": "TCS",
+                "side": "buy",
+                "horizon": 5,
+                "quantity": 1,
+                "limit_price": 3000.0,
+                "notional": 3000.0,
+                "state": "expired",
+                "policy_version": "policy-v1",
+                "rationale": {},
+                "risk_results": [],
+                "expires_at": datetime(2026, 10, 7, 10, 0, tzinfo=UTC),
+                "decided_by": None,
+            },
+        }
+
+    async def get_proposal(self, proposal_id: str) -> dict[str, object] | None:
+        return self.proposals.get(proposal_id)
+
+    async def list_proposals(
+        self, state: str | None = None, limit: int = 50
+    ) -> list[dict[str, object]]:
+        return [p for p in self.proposals.values() if state is None or p["state"] == state]
+
+    async def list_orders(self, limit: int = 50) -> list[dict[str, object]]:
+        return []
+
+    async def get_order(self, client_order_id: str) -> dict[str, object] | None:
+        return None
+
+    async def transitions_of(self, client_order_id: str) -> list[dict[str, object]]:
+        return []
+
+    async def positions(self) -> list[dict[str, object]]:
+        return [{"symbol": "INFY", "quantity": 10, "average_cost": 1000.0, "realised_pnl": 50.0}]
+
+    async def market_snapshot(self, symbol: str) -> object:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(last_close=1100.0)
+
+    async def killswitch(self) -> dict[str, object]:
+        return {"active": False, "reason": "", "changed_by": "", "changed_known_time": None}
+
+
 class _FakeAlertsRepo:
     def __init__(self) -> None:
         self.rules: list[object] = []
@@ -167,6 +231,10 @@ class _FakeAppState:
         self.llm = None
         self.known = {"INFY", "TCS"}
         self.alerts_repo = _FakeAlertsRepo()
+        self.trading_repo = _FakeTradingRepo()
+        self.operator = "operator"
+        self.signals: list[tuple[str, str, str]] = []
+        self.killswitch_on = False
         self.analysis_repo = _FakeAnalysisRepo(completed=[])
         self.started: list[tuple[str, int]] = []
         self.analysis_statuses: dict[str, str] = {}
@@ -183,6 +251,16 @@ class _FakeAppState:
 
     async def known_symbols(self) -> set[str]:
         return set(self.known)
+
+    async def signal_proposal(self, proposal_id: str, decision: str, by: str) -> None:
+        self.signals.append((proposal_id, decision, by))
+
+    def reauthenticate(self, password: str) -> bool:
+        return password == "test-password"
+
+    async def set_killswitch(self, *, active: bool, reason: str, by: str) -> list[str]:
+        self.killswitch_on = active
+        return ["so-cancelled"] if active else []
 
     async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str:
         self.started.append((symbol, horizon))
@@ -594,3 +672,57 @@ def test_an_unknown_analysis_is_not_found_and_a_running_one_reports_its_status()
         missing = client.get("/v1/analysis/nope", headers=_auth_headers())
     assert running.json() == {"workflow_id": "deep-TCS-h1-x", "status": "running"}
     assert missing.status_code == 404
+
+
+def test_approving_a_proposal_that_is_awaiting_sends_the_signal() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers())
+    assert response.status_code == 202
+    assert state.signals == [("awaiting", "approve", "operator")]
+
+
+def test_a_proposal_that_is_not_awaiting_cannot_be_approved() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post("/v1/proposals/done/approve", headers=_auth_headers())
+    assert response.status_code == 409
+    assert state.signals == []
+
+
+def test_the_kill_switch_needs_the_password_again() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        wrong = client.post(
+            "/v1/killswitch",
+            json={"active": True, "reason": "test stop", "password": "nope"},
+            headers=_auth_headers(),
+        )
+        assert wrong.status_code == 403
+        assert not state.killswitch_on  # a failed re-authentication changes nothing
+        right = client.post(
+            "/v1/killswitch",
+            json={"active": True, "reason": "test stop", "password": "test-password"},
+            headers=_auth_headers(),
+        )
+    assert right.status_code == 200 and right.json()["cancelled_orders"] == ["so-cancelled"]
+    assert state.killswitch_on
+
+
+def test_the_portfolio_values_positions_at_the_latest_close() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/portfolio", headers=_auth_headers()).json()
+    assert body["realised_pnl"] == 50.0
+    assert body["unrealised_pnl"] == 1000.0  # 10 shares, 100 above the 1000 average cost
+    assert body["positions"][0]["mark"] == 1100.0
+
+
+def test_an_unknown_proposal_is_not_found() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/proposals/nope", headers=_auth_headers())
+    assert response.status_code == 404
