@@ -1,5 +1,5 @@
 # Local development infrastructure (PHASE-01 §6.1). `make up` starts the default profile only
-# (Postgres/TimescaleDB+pgvector, Redis, Redpanda+console, MinIO); add `--profile observability`
+# (Postgres/TimescaleDB+pgvector, Redis, Redpanda+console, SeaweedFS as the S3 store); add `--profile observability`
 # and/or `--profile workflows` to also bring up the OTel/Prometheus/Grafana stack and Temporal.
 #
 # Image tags below are rolling (`latest` / major-version only) - this is a dev-only compose file,
@@ -15,7 +15,7 @@ volumes:
   postgres_data:
   redis_data:
   redpanda_data:
-  minio_data:
+  seaweedfs_data:
   grafana_data:
 
 services:
@@ -100,26 +100,19 @@ services:
         condition: service_healthy
     networks: [stocksense]
 
-  minio:
-    image: minio/minio:latest
-    profiles: ["objectstore"]  # upstream image no longer pullable; swap for an S3-compatible store
-    container_name: stocksense-minio
+  # S3-compatible object store (raw payloads, recorded sessions). MinIO's upstream image is no
+  # longer pullable anonymously, so SeaweedFS's S3 gateway stands in. Port 8333 avoids 9000, which
+  # other local containers commonly hold.
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: stocksense-seaweedfs
     restart: unless-stopped
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-stocksense}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-stocksense-dev-secret}
+    command: server -s3 -s3.port=8333 -dir=/data
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "8333:8333"
     volumes:
-      - minio_data:/data
+      - seaweedfs_data:/data
     networks: [stocksense]
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
 
   temporal:
     image: temporalio/auto-setup:latest

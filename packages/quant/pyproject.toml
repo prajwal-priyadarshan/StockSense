@@ -8,6 +8,7 @@ dependencies = [
     "stocksense_clock",
     "arch==8.0.0",
     "hmmlearn==0.3.3",
+    "scikit-learn==1.9.1",
 ]
 
 [tool.uv.sources]

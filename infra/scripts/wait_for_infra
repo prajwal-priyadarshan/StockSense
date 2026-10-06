@@ -14,18 +14,17 @@ import socket
 import sys
 import time
 
-# `docker compose up -d` (no `--profile`) only starts these three - matches the default profile in
-# `infra/compose/docker-compose.infra.yml`. `minio` and `temporal` are gated behind the
-# `objectstore`/`workflows` profiles respectively, so waiting on them unconditionally makes
-# `make up` fail even when everything requested actually came up healthy.
+# `docker compose up -d` (no `--profile`) starts these four - matches the default profile in
+# `infra/compose/docker-compose.infra.yml`. `temporal` is gated behind the `workflows` profile, so
+# waiting on it unconditionally would make `make up` fail even when everything requested came up.
 DEFAULT_TARGETS: dict[str, tuple[str, int]] = {
     "postgres": ("localhost", 5432),
     "redis": ("localhost", 6379),
     "redpanda": ("localhost", 9092),
+    "seaweedfs": ("localhost", 8333),
 }
 
 PROFILE_TARGETS: dict[str, dict[str, tuple[str, int]]] = {
-    "objectstore": {"minio": ("localhost", 9000)},
     "workflows": {"temporal": ("localhost", 7233)},
 }
 

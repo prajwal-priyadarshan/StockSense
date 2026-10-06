@@ -44,6 +44,8 @@ module = [
     "logzero",
     "hmmlearn",
     "hmmlearn.*",
+    "sklearn",
+    "sklearn.*",
     "arch",
     "arch.*",
     "scipy",
