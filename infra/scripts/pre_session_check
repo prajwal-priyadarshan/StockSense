@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Run the pre-session checklist (PHASE-08 §9). Prints each check and exits 1 unless the day is
+ready, so a scheduler or a person cannot start a session on a silent failure.
+
+Usage: infra/scripts/pre_session_check
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from pathlib import Path
+
+from stocksense_auditor.checklist import (
+    CheckResult,
+    PostgresChecklistStore,
+    ReadyReport,
+    run_checklist,
+)
+from stocksense_clock import LiveClock
+from stocksense_config import Settings
+from stocksense_data_access import PostgresPool
+from stocksense_trading.live import LiveGuards
+
+MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
+
+
+async def main() -> int:
+    settings = Settings()
+    pool = PostgresPool(settings.postgres_dsn)
+    await pool.open()
+    try:
+        now = LiveClock().now()
+        report = await run_checklist(
+            PostgresChecklistStore(pool), now=now, migrations_dir=MIGRATIONS
+        )
+        # Live guards come after the checklist, so the checklist's own verdict feeds them.
+        guards = LiveGuards(
+            live_enabled=False,  # live trading stays off until Gate A; this reports why
+            algo_id_registered=False,
+            static_ip_whitelisted=False,
+            checklist_ready=report.ready,
+            kill_switch_active=False,
+            max_order_value=0.0,
+            configured_order_value=0.0,
+        )
+        report = ReadyReport(
+            report.ready,
+            report.checks,
+            tuple(CheckResult("live guard", False, f) for f in guards.failures()),
+        )
+    finally:
+        await pool.close()
+
+    print(f"pre-session check at {datetime.now(UTC).isoformat()}")
+    for check in report.checks:
+        print(f"  [{'ok' if check.ok else 'FAIL'}] {check.name}: {check.detail}")
+    for check in report.live_checks:
+        print(f"  [live] {check.detail}")
+    print("READY for paper trading" if report.ready else "NOT READY")
+    return 0 if report.ready else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))
