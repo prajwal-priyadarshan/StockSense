@@ -1,4 +1,4 @@
-.PHONY: setup lint typecheck test up down reset migrate topics record-session run stop status
+.PHONY: setup lint typecheck test up down reset migrate topics record-session calibrate run stop status
 
 COMPOSE_FILE = infra/compose/docker-compose.infra.yml
 
@@ -34,6 +34,9 @@ topics:
 
 record-session:
 	uv run infra/scripts/record_session
+
+calibrate:
+	uv run infra/scripts/run_calibration
 
 run: up migrate topics
 	uv run infra/scripts/run_services start

@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Walk-forward calibration report over every symbol with daily bars (PHASE-03 §6.10).
+
+Loads daily closes from `market.bars_1d`, evaluates the baselines and the gradient-boosted
+quantile model on identical issue dates for horizons 1, 5 and 20 sessions, and writes a Markdown
+report to `replay/reports/`. Nothing in the report is hand-edited: rerunning on the same data
+regenerates it byte for byte.
+
+Usage: infra/scripts/run_calibration [--min-history N] [--out PATH]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from datetime import UTC, datetime
+from pathlib import Path
+
+from stocksense_config import Settings
+from stocksense_data_access import BarsRepository, PostgresPool
+from stocksense_domain import Symbol
+from stocksense_quant.evaluation import evaluate_horizon, render_calibration_markdown
+
+REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "replay" / "reports"
+HORIZONS = (1, 5, 20)
+MIN_BARS_PER_SYMBOL = 150  # below this a symbol contributes too few issue dates to score
+
+
+async def load_daily_closes(pool: PostgresPool) -> tuple[dict[str, list[float]], str, str]:
+    repo = BarsRepository(pool)
+    async with pool.connection() as conn:
+        rows = await conn.fetch("SELECT DISTINCT symbol FROM market.bars_1d ORDER BY symbol")
+    start = datetime(2000, 1, 1, tzinfo=UTC)
+    end = datetime.now(UTC)
+    series: dict[str, list[float]] = {}
+    first, last = "", ""
+    for row in rows:
+        symbol = str(row["symbol"])
+        bars = await repo.read_bars("1d", Symbol(symbol), start, end)
+        if len(bars) < MIN_BARS_PER_SYMBOL:
+            continue
+        series[symbol] = [float(bar.close) for bar in bars]
+        bar_dates = (bars[0].bar_start.date().isoformat(), bars[-1].bar_start.date().isoformat())
+        first = bar_dates[0] if not first else min(first, bar_dates[0])
+        last = max(last, bar_dates[1])
+    return series, first, last
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--min-history", type=int, default=100)
+    parser.add_argument("--out", type=Path, default=None)
+    args = parser.parse_args()
+
+    settings = Settings()
+    pool = PostgresPool(settings.postgres_dsn)
+    await pool.open()
+    try:
+        series, first, last = await load_daily_closes(pool)
+    finally:
+        await pool.close()
+
+    if not series:
+        print("no symbol has enough daily bars to evaluate")
+        return 1
+
+    reports = [
+        evaluate_horizon(series, horizon, min_history=args.min_history) for horizon in HORIZONS
+    ]
+    markdown = render_calibration_markdown(
+        reports,
+        title="StockSense calibration report (daily, walk-forward)",
+        symbols=len(series),
+        first_bar=first,
+        last_bar=last,
+        min_history=args.min_history,
+    )
+
+    out = args.out or REPORTS_DIR / f"calibration-{datetime.now(UTC).date().isoformat()}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(markdown, encoding="utf-8")
+    print(f"wrote {out} ({len(series)} symbols, {first} to {last})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))
