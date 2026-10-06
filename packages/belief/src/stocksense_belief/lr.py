@@ -36,6 +36,7 @@ class LRTable:
     version: str
     fitted_through: date
     base_rates: Mapping[int, Mapping[Scenario, float]]
+    base_n: Mapping[int, int] = field(default_factory=dict)
     lr: Mapping[tuple[str, int], Mapping[Scenario, float]] = field(default_factory=dict)
     n_obs: Mapping[tuple[str, int], int] = field(default_factory=dict)
 
@@ -87,6 +88,7 @@ def fit_lr_table(
         version=version,
         fitted_through=fitted_through,
         base_rates=base_rates,
+        base_n={h: sum(counts.values()) for h, counts in base_counts.items()},
         lr=lr,
         n_obs=n_obs,
     )

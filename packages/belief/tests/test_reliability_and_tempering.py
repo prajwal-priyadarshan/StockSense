@@ -62,7 +62,7 @@ def test_tempering_defaults_when_there_is_too_little_history() -> None:
 
 
 def test_tempering_grid_spans_a_sensible_range_and_contains_the_default() -> None:
-    assert min(TAU_GRID) == pytest.approx(0.1)
+    assert min(TAU_GRID) == pytest.approx(0.0)
     assert max(TAU_GRID) == pytest.approx(2.0)
     assert DEFAULT_TAU in TAU_GRID
 

@@ -12,7 +12,9 @@ from collections.abc import Sequence
 from stocksense_belief.engine import probabilities_from
 from stocksense_belief.reliability import ResolvedBelief
 
-TAU_GRID: tuple[float, ...] = tuple(round(0.1 + 0.05 * i, 2) for i in range(39))  # 0.10 .. 2.00
+# 0.00 .. 2.00. Zero is a real answer: it means the evidence has no out-of-sample value, so the
+# belief collapses to the base rate. Keeping the grid away from zero would hide that.
+TAU_GRID: tuple[float, ...] = tuple(round(0.05 * i, 2) for i in range(41))
 DEFAULT_TAU = 1.0
 MIN_RECORDS = 500  # below this the fit is noise, so the default stays in force
 

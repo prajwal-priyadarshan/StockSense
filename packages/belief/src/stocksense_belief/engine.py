@@ -70,8 +70,8 @@ def compute_belief(
     *,
     tau: float = 1.0,
 ) -> BeliefResult:
-    if tau <= 0:
-        raise ValueError("tau must be positive")
+    if tau < 0:
+        raise ValueError("tau must be non-negative")
     prior = dict(lr.base_rates[horizon])
     cluster_sizes = Counter(item.cluster_id for item in items)
     ordered = sorted(items, key=lambda i: (i.age_sessions, i.key, i.cluster_id, i.source))

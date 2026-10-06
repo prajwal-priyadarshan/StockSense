@@ -106,9 +106,13 @@ def test_result_is_bit_identical_regardless_of_input_order() -> None:
     assert forward == reverse
 
 
-def test_non_positive_tau_is_rejected() -> None:
+def test_negative_tau_is_rejected_and_zero_tau_gives_the_base_rate() -> None:
+    table = _table()
     with pytest.raises(ValueError, match="tau"):
-        compute_belief([], _table(), 5, tau=0.0)
+        compute_belief([], table, 5, tau=-0.1)
+    belief = compute_belief([_item(), _item(cluster="c2")], table, 5, tau=0.0)
+    for s in Scenario:
+        assert belief.probabilities[s] == pytest.approx(table.base_rates[5][s])
 
 
 def test_softmax_is_shift_invariant() -> None:
