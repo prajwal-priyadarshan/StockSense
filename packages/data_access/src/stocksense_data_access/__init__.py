@@ -1,6 +1,7 @@
 """StockSense data-access package: Postgres, bitemporal repositories, Redis, and object store."""
 
 from stocksense_data_access.bars_repo import BarsRepository
+from stocksense_data_access.belief_repo import BeliefRepository
 from stocksense_data_access.bitemporal import BitemporalRepository, as_of_clause
 from stocksense_data_access.forecasts_repo import ForecastsRepository, NewForecast, StoredForecast
 from stocksense_data_access.instruments_repo import InstrumentsRepository
@@ -15,6 +16,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "BarsRepository",
+    "BeliefRepository",
     "ForecastsRepository",
     "NewForecast",
     "StoredForecast",
