@@ -1,0 +1,39 @@
+"""No-edge conditions (ARCHITECTURE §6.5). A belief that trips any of these is shown as "no
+edge" with its reasons, so the product says so instead of presenting a weak call as a view."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from stocksense_domain import Scenario
+
+MAX_PROBABILITY_FLOOR = 0.45  # no scenario above this means no clear view
+WIDTH80_LIMIT = {1: 0.06, 5: 0.12, 20: 0.25}  # log-return width of the 80% interval, by horizon
+MIN_TOTAL_WEIGHT = 0.5  # effective evidence weight below this is too little to act on
+
+
+def no_edge_reasons(
+    probabilities: Mapping[Scenario, float],
+    *,
+    horizon: int,
+    width80: float,
+    total_weight: float,
+    calibration_failing: bool,
+    data_stale: bool,
+) -> list[str]:
+    reasons: list[str] = []
+    if data_stale:
+        reasons.append("market data is stale")
+    if calibration_failing:
+        reasons.append("the production model is failing calibration for this horizon")
+    if total_weight < MIN_TOTAL_WEIGHT:
+        reasons.append(
+            f"insufficient reliable evidence (weight {total_weight:.2f} < {MIN_TOTAL_WEIGHT})"
+        )
+    leading = max(probabilities.values())
+    if leading < MAX_PROBABILITY_FLOOR:
+        reasons.append(f"no scenario above {MAX_PROBABILITY_FLOOR:.0%} (leader {leading:.0%})")
+    limit = WIDTH80_LIMIT.get(horizon)
+    if limit is not None and width80 > limit:
+        reasons.append(f"80% range {width80:.3f} wider than {limit:.3f} for horizon {horizon}")
+    return reasons
