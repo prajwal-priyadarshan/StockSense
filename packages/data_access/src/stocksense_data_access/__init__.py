@@ -15,6 +15,7 @@ from stocksense_data_access.live_state import LiveStateStore
 from stocksense_data_access.objectstore import ObjectStoreClient
 from stocksense_data_access.postgres import PostgresPool
 from stocksense_data_access.redis import RedisClient
+from stocksense_data_access.trading_repo import MarketSnapshot, TradingRepository
 from stocksense_data_access.universes_repo import UniversesRepository
 from stocksense_data_access.watchlist_repo import WatchlistRepository
 
@@ -34,7 +35,9 @@ __all__ = [
     "InstrumentsRepository",
     "LiveStateStore",
     "ObjectStoreClient",
+    "MarketSnapshot",
     "PostgresPool",
+    "TradingRepository",
     "RedisClient",
     "UniversesRepository",
     "WatchlistRepository",
