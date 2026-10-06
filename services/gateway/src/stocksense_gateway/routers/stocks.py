@@ -1,14 +1,15 @@
-"""GET /v1/stocks/{symbol} - quote + bars only in Phase 02's scope (TRD §7.1; evidence, beliefs
-and track record are added by later phases).
+"""GET /v1/stocks/{symbol} - quote, bars and open forecasts (TRD §7.1; evidence and beliefs are
+added by later phases).
 """
 
 from __future__ import annotations
 
+import math
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Request
 from stocksense_domain import Symbol
-from stocksense_schemas import BarModel, QuoteModel, StockPageResponse
+from stocksense_schemas import BarModel, ForecastModel, QuoteModel, StockPageResponse
 
 router = APIRouter()
 
@@ -24,6 +25,7 @@ async def get_stock_page(symbol: str, request: Request) -> StockPageResponse:
 
     now = state.clock.now()
     bars = await state.bars_repo.read_bars("1m", Symbol(normalised), now - timedelta(hours=1), now)
+    open_forecasts = await state.forecasts_repo.latest_for_symbol(normalised)
 
     return StockPageResponse(
         symbol=normalised,
@@ -47,5 +49,21 @@ async def get_stock_page(symbol: str, request: Request) -> StockPageResponse:
                 is_final=bar.is_final,
             )
             for bar in bars
+        ],
+        forecasts=[
+            ForecastModel(
+                forecast_id=f.forecast_id,
+                model=f.model,
+                horizon=f.horizon,
+                issue_date=f.issue_date,
+                maturity_date=f.maturity_date,
+                issue_close=f.issue_close,
+                price_quantiles={
+                    level: round(f.issue_close * math.exp(log_return), 2)
+                    for level, log_return in f.quantiles.items()
+                },
+                scenario_probs=f.scenario_probs,
+            )
+            for f in open_forecasts
         ],
     )

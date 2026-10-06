@@ -19,6 +19,7 @@ from stocksense_clock import Clock, LiveClock
 from stocksense_config import Settings
 from stocksense_data_access import (
     BarsRepository,
+    ForecastsRepository,
     LiveStateStore,
     PostgresPool,
     RedisClient,
@@ -34,7 +35,7 @@ from stocksense_observability import (
 
 from stocksense_gateway.auth import require_auth
 from stocksense_gateway.routers import auth as auth_router
-from stocksense_gateway.routers import dashboard, stocks, system, watchlist
+from stocksense_gateway.routers import calibration, dashboard, stocks, system, watchlist
 
 SERVICE_NAME = "gateway"
 DEFAULT_USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -47,6 +48,7 @@ class AppState:
         self.redis = RedisClient(self.settings.redis_url)
         self.postgres = PostgresPool(self.settings.postgres_dsn)
         self.bars_repo = BarsRepository(self.postgres)
+        self.forecasts_repo = ForecastsRepository(self.postgres)
         self.watchlist_repo = WatchlistRepository(self.postgres)
         self.live_state = LiveStateStore(self.redis)
         self.default_user_id = DEFAULT_USER_ID
@@ -68,6 +70,7 @@ class AppStateProtocol(Protocol):
     settings: Settings
     watchlist_repo: WatchlistRepository
     bars_repo: BarsRepository
+    forecasts_repo: ForecastsRepository
     live_state: LiveStateStore
     clock: Clock
     redis: RedisClient
@@ -106,6 +109,7 @@ def create_app(app_state: AppStateProtocol, *, jwt_secret: str = "dev-secret") -
     auth_dependency = Depends(require_auth(jwt_secret))
     app.include_router(dashboard.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(stocks.router, prefix="/v1", dependencies=[auth_dependency])
+    app.include_router(calibration.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(watchlist.router, prefix="/v1", dependencies=[auth_dependency])
     app.include_router(system.router, prefix="/v1", dependencies=[auth_dependency])
 

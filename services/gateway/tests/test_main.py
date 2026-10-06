@@ -1,7 +1,8 @@
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
+from stocksense_data_access.forecasts_repo import ResolvedRow, StoredForecast
 from stocksense_domain import Bar, MarketSessionState, Symbol
 from stocksense_gateway.auth import create_token
 from stocksense_gateway.main import create_app
@@ -84,12 +85,32 @@ class _FakeSecret:
         return self._value
 
 
+class _FakeForecastsRepo:
+    def __init__(self, open_rows: list[StoredForecast], resolved: list[ResolvedRow]) -> None:
+        self._open = open_rows
+        self._resolved = resolved
+
+    async def latest_for_symbol(self, symbol: str, limit: int = 20) -> list[StoredForecast]:
+        return [row for row in self._open if row.symbol == symbol][:limit]
+
+    async def resolved_rows(self) -> list[ResolvedRow]:
+        return list(self._resolved)
+
+
 class _FakeAppState:
-    def __init__(self, *, has_quote: bool = True, ready: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        has_quote: bool = True,
+        ready: bool = True,
+        open_forecasts: list[StoredForecast] | None = None,
+        resolved: list[ResolvedRow] | None = None,
+    ) -> None:
         self.clock = _FakeClock()
         self.settings = _FakeSettings()
         self.watchlist_repo = _FakeWatchlistRepo()
         self.bars_repo = _FakeBarsRepo()
+        self.forecasts_repo = _FakeForecastsRepo(open_forecasts or [], resolved or [])
         self.live_state = _FakeLiveState(has_quote=has_quote)
         self.redis = _FakeRedis()
         self.default_user_id = uuid.uuid4()
@@ -208,3 +229,72 @@ def test_system_status() -> None:
         body = response.json()
         assert body["feed_status"] == "connected"
         assert body["market_session"] == "normal"
+
+
+def _stored_forecast(**overrides: object) -> StoredForecast:
+    values: dict[str, object] = {
+        "forecast_id": "f1",
+        "symbol": "INFY",
+        "model": "ewma_normal",
+        "horizon": 1,
+        "issue_date": date(2026, 10, 5),
+        "maturity_date": date(2026, 10, 6),
+        "issue_close": 100.0,
+        "quantiles": {"0.1": -0.1, "0.5": 0.0, "0.9": 0.1},
+        "baseline_quantiles": {"0.1": -0.1, "0.5": 0.0, "0.9": 0.1},
+        "scenario_probs": {"rerate": 0.2, "range": 0.6, "derate": 0.2},
+        "sigma_h": 0.06,
+    }
+    values.update(overrides)
+    return StoredForecast(**values)  # type: ignore[arg-type]
+
+
+def test_stock_page_converts_forecast_log_returns_into_price_bands() -> None:
+    forecast = _stored_forecast()
+    app = create_app(_FakeAppState(open_forecasts=[forecast]), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/stocks/INFY", headers=_auth_headers())
+    body = response.json()
+    assert len(body["forecasts"]) == 1
+    bands = body["forecasts"][0]["price_quantiles"]
+    assert bands["0.5"] == 100.0
+    assert bands["0.9"] == 110.52  # 100 * exp(0.1), rounded to paise
+    assert bands["0.1"] == 90.48
+    assert body["forecasts"][0]["scenario_probs"]["range"] == 0.6
+
+
+def test_calibration_reports_rolling_and_all_history_windows() -> None:
+    resolved = [
+        ResolvedRow(
+            forecast_id=f"f{i}",
+            symbol="INFY",
+            model="ewma_normal",
+            horizon=1,
+            origin="live",
+            maturity_date=date(2026, 1, 1) + timedelta(days=i),
+            covered_50=True,
+            covered_80=i % 5 != 0,  # 80% coverage
+            covered_90=True,
+            crps=0.01,
+            brier=0.4,
+            width_80=0.03,
+        )
+        for i in range(10)
+    ]
+    app = create_app(_FakeAppState(resolved=resolved), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/calibration", headers=_auth_headers())
+    body = response.json()
+    assert response.status_code == 200
+    assert body["resolved_forecasts"] == 10
+    all_history = [w for w in body["windows"] if w["window"] >= 10**9]
+    assert len(all_history) == 1
+    assert all_history[0]["n"] == 10
+    assert all_history[0]["coverage_80"] == 0.8
+
+
+def test_calibration_is_empty_before_any_forecast_resolves() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/calibration", headers=_auth_headers()).json()
+    assert body == {"resolved_forecasts": 0, "windows": []}
