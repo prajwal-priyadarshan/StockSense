@@ -1,273 +1,282 @@
 # Phase 02 — Real-Time Data
 
 | Field | Value |
-|---------------|------------------------------------------------------------------------------|
-| Depends on    | Phase 01 (both parts) |
-| Unlocks       | Phase 03 |
-| Release       | R0 — Plumbing |
-| Status        | **Current.** Code-complete for the single-tenant path; the live tick feed is unverified; Part B (tenant-aware feed and the frontend shell) is not started |
-| Demo at end   | During market hours, a browser page shows live NSE prices for the watchlist union, minute bars accumulate in TimescaleDB, and two tenants with different watchlists each see only their own symbols from one shared feed |
+|---|---|
+| Depends on | Phase 01 |
+| Unlocks | Phase 03 |
+| Release | R0 — Plumbing |
+| Demo at end | During market hours, a minimal web page shows live prices and live indicators for your watchlist, updating in under a second; minute bars accumulate in TimescaleDB; historical daily and minute bars are backfilled; every session is being recorded for replay |
 
 ---
 
 ## 1. Goal
 
-Get real market data flowing end to end: broker authentication and token lifecycle, the instrument
-master, historical backfill, live tick ingestion, bar and feature building, a push path to the
-browser, the first REST endpoints, and a minimal frontend shell. New in v2: the subscription set is
-the **union of all tenants' needs**, and the push path is tenant-aware.
+Get live and historical market data flowing reliably through the system and into the browser:
+tick ingestion, bar building, streaming features, the push gateway, and a dashboard snapshot API.
 
 ## 2. Why this phase exists
 
-Everything downstream consumes bars and features. Until data actually flows, no model, belief or
-alert can be validated against reality, and the latency budget that the whole three-speeds design
-rests on is unmeasured.
-
-This phase is also where the shared-core economics are first realised: one subscription per symbol
-serves every tenant watching it. Getting that right here means per-tenant cost never includes feed
-cost.
+Everything above depends on clean, timely, point-in-time market data. This phase also starts
+recording live sessions, which become the replay datasets for all later model and belief work.
 
 ## 3. Prerequisites
 
-- [x] Phase 01 Part A acceptance criteria met.
-- [ ] Phase 01 Part B acceptance criteria met *(tenancy foundation — required before §6B)*.
-- [x] V2, V3, V4, V14 answered (feed limits, token lifecycle, feed granularity, session times).
-- [x] ADR-0009 (universe tier) accepted.
-- [x] ADR-0012 (market-data provider abstraction) accepted.
-- [x] Broker application created; credentials stored as secrets.
-- [ ] ADR-0017 (frontend stack) accepted *(required before §6B.4)*.
+- [ ] Phase 01 acceptance criteria met.
+- [ ] V2, V3, V4, V14 answered (feed limits, token lifecycle, feed granularity, session times).
+- [ ] ADR 0009 (universe tier) accepted.
+- [ ] Kite Connect app created; API key/secret stored as secrets.
 
 ## 4. Scope
 
-### Part A — the data path (code-complete, feed unverified)
+**In scope**
+- Instrument master sync.
+- Price Scout: historical daily and minute bars backfill, corporate actions.
+- Tick ingestor with dynamic subscriptions, reconnects, gap detection and backfill.
+- Stream engine: 1 s and 1 min bars, streaming features, anomalies (no regime model yet).
+- TimescaleDB writers, continuous aggregates.
+- Redis hot state for quotes/indicators.
+- Push gateway (WebSocket) with conflation.
+- API gateway v0: `/v1/dashboard`, `/v1/stocks/{symbol}` (quote + bars only), `/v1/watchlist`,
+  `/v1/system/status`.
+- Minimal test web page.
+- Live session recorder running every market day.
 
-Broker authentication and token health; instrument master sync; historical daily and minute
-backfill; tick ingestion with normalisation, gap detection and reconnection; the stream engine
-(bars, the five streaming features, signal detection); TimescaleDB hypertables and continuous
-aggregates; the push gateway with conflation; API gateway v0 with authentication and the first
-endpoints; a development dashboard; the session recorder.
-
-### Part B — tenant-aware feed and frontend shell (not started)
-
-Watchlists driving the subscription union; dynamic subscribe and unsubscribe as tenants add and
-drop symbols; per-tenant push subscriptions and connection caps; symbol-count quota enforcement;
-broker-disconnect propagation to subscriptions; the `web/app` frontend shell with login,
-registration and a prices-only dashboard.
-
-**Out of scope:** models, beliefs, evidence, agents, alerts, trading.
+**Out of scope**
+- Regime models, forecasts, evidence, beliefs, agents.
 
 ## 5. Architecture slice
 
-[`ARCHITECTURE.md`](ARCHITECTURE.md) §4.5 (real-time path), §4.2 (edge layer), §5.1 and §5.2
-(flows), §9 (tenancy), and [`TRD.md`](TRD.md) §5.6–§5.8.
+Tick ingestor (§4.5), Stream engine (§4.5, without regime), Push gateway (§4.2), API gateway (§4.2,
+partial), Price Scout (§4.6), Redis and TimescaleDB (§4.8), flows 5.1 and 5.2 (partial).
 
-## 6. Step-by-step instructions — Part A
+## 6. Step-by-step instructions
 
-### 6.1 Broker authentication and token lifecycle
-
-1. Provider-neutral credential handling in `packages/market_data` behind the ADR-0012 interface.
-2. A scheduled token health check before market open; on failure, publish
-   `status:feed = auth_required` and alert, rather than failing silently at 09:15.
-3. Store tokens encrypted. In v2, a tenant's own credentials use the per-tenant envelope path from
-   Phase 01; the platform's data-feed credential, if the provider model is one application
-   credential for market data, is a platform secret.
+### 6.1 Broker auth and token lifecycle
+1. Implement a login helper that completes the broker's login flow and stores the access token
+   encrypted (token lifetime per V3).
+2. Scheduled token health check before market open; if invalid, raise a `status:feed=auth_required`
+   and notify (in-app later; log/alert now).
+3. Never log tokens or secrets.
 
 ### 6.2 Instrument master
+1. Daily job downloads the instrument list, stores `market.instruments` bitemporally
+   (instrument token, trading symbol, exchange, segment, lot size, tick size, ISIN if available).
+2. Map watchlist symbols → instrument tokens.
+3. Universe definitions (`watchlist`, `nifty50`, `nifty500`) stored as versioned lists.
 
-Daily sync of tradable instruments into `market.instruments`: token, symbol, exchange, lot size,
-tick size, expiry where applicable. Resolve symbol changes and delistings rather than leaving
-orphans, because a stale instrument token silently stops a subscription.
-
-### 6.3 Price Scout — historical backfill
-
-Daily bars for the universe, then minute bars within the provider's lookback window. Respect
-per-request lookback caps (V4) by windowing requests. Idempotent: a second run inserts zero rows,
-which migration `0012` and `ON CONFLICT DO NOTHING` now guarantee.
+### 6.3 Price Scout (historical)
+1. Backfill daily bars for the universe for a configurable lookback (limits per V1/V2).
+2. Backfill minute bars for as much history as allowed (for intraday seasonality in Phase 03).
+3. Corporate actions (splits, bonuses, dividends) → `market.corp_actions`; adjustment factors
+   applied in a view, raw bars kept unadjusted.
+4. Publish `market.bars.1d` for backfilled data with correct `valid_time` and `known_time`
+   (for historical backfill, `known_time` = end of that bar's session so replays stay honest).
 
 ### 6.4 Tick ingestor
+1. Connection manager: one or more broker WebSocket connections within limits (V2).
+2. Subscription manager: desired set = universe tier ∪ watchlist ∪ currently viewed symbols
+   (from `view.subscriptions` events emitted by the push gateway). Diff and apply.
+3. Normalise ticks → `market.ticks` (TRD §6.2), keyed by symbol.
+4. Gap detection: if no tick for an actively traded instrument for > threshold during session,
+   emit `market.gap.detected`; after reconnect, backfill minute bars for the gap via REST.
+5. Feed status in Redis `status:feed` (`connected`, `degraded`, `down`, `auth_required`).
+6. Optional raw tick archive: batch ticks to Parquet in the object store every N minutes.
 
-1. Maintain the broker WebSocket connection with heartbeat monitoring.
-2. Normalise ticks into `market.ticks` with both exchange and receive timestamps.
-3. Detect gaps; on reconnect, backfill the missing minutes from the REST historical API.
-4. Publish feed status to Redis `status:feed` as `connected`, `degraded`, `down` or `auth_required`.
-5. Respect the instrument-per-connection limit (V2); open additional connections as the union grows.
-
-### 6.5 Stream engine
-
-Build 1 s and 1 min bars closed by event time via the `Clock`, with a grace window for late ticks.
-Compute the five streaming features (log return, realized volatility, VWAP deviation, volume
-z-score against a time-of-day profile, gap versus previous close). Emit signals on threshold
-crossings. Restore per-symbol windows from TimescaleDB on start.
+### 6.5 Stream engine (part 1)
+1. Per-symbol state machine: current 1 s bar, current 1 min bar, rolling windows.
+2. Bar closing by event time via Clock; grace window for late ticks; `is_final` flag.
+3. Streaming features per 1 min bar: log return, rolling realized volatility (several windows),
+   VWAP and deviation, volume z-score vs time-of-day profile (profile computed from backfilled
+   minute bars), range expansion, gap vs previous close.
+4. Anomaly signals → `market.signals` (e.g. volume z-score > threshold, range expansion > threshold).
+5. Redis `live:{symbol}` updated on each tick (throttled) with quote + latest indicators; publish on
+   pub/sub channel.
+6. On restart, restore rolling windows from TimescaleDB.
 
 ### 6.6 TimescaleDB
-
-Hypertables for `bars_1s` (short retention), `bars_1m` and `bars_1d`; continuous aggregates for
-5 m, 15 m and 1 h; compression after a configured interval; unique `(symbol, bar_start)` keys.
+1. Writers for `bars_1m`, `bars_1d`, `bars_1s` (short retention), `features_1m`.
+2. Continuous aggregates: 5 m, 15 m, 1 h.
+3. Compression and retention policies per ADR.
 
 ### 6.7 Push gateway
-
-WebSocket sessions, subscription tracking, conflation to the latest state per symbol per interval,
-backpressure by dropping intermediate states, heartbeats, and resume with `last_seq`.
+1. WebSocket endpoint; session registry; subscribe/unsubscribe protocol (TRD §7.3).
+2. Per-connection latest-state buffer per channel; flush every `PUSH_CONFLATION_MS`.
+3. Monotonic `seq` per connection; `resync_required` when buffer overflow or gap.
+4. Emit `view.subscriptions` so the tick ingestor subscribes to symbols users are viewing.
+5. Heartbeat/ping; idle timeout.
 
 ### 6.8 API gateway v0
+1. JWT auth for single user (credentials in secrets).
+2. Endpoints listed in scope; `/v1/dashboard` reads Redis hot state + Postgres watchlist and
+   returns a `seq` baseline.
+3. `/v1/system/status`: feed status, market session, source health.
 
-Authentication, `/v1/dashboard`, `/v1/stocks/{symbol}`, `/v1/watchlist`, `/v1/system/status`.
-
-### 6.9 Development dashboard
-
-A dependency-free page showing live prices and connection status. It is kept permanently as a feed
-debugging tool, separate from the product frontend.
+### 6.9 Minimal web page
+A single static page (in `web/`) that logs in, loads `/v1/dashboard`, opens the WebSocket, and
+renders a table of watchlist symbols with LTP, change, volume z-score and realized vol, plus a
+connection/market status indicator. Purely functional.
 
 ### 6.10 Session recorder
-
-A scheduled job recording each market session to a replay dataset. Phase 03 cannot start without
-at least five recorded sessions.
+Schedule the Phase 01 recorder to capture `market.ticks`, `market.bars.*`, `market.signals` every
+session into dated datasets with manifests. These are your replay datasets from now on.
 
 ### 6.11 Observability
-
-Tick-to-push latency histogram, consumer lag, feed status timeline, conflation drops, bars built per
-minute.
-
-## 6B. Step-by-step instructions — Part B (tenant-aware feed and frontend)
-
-### 6B.1 Watchlists drive the subscription union
-
-1. `app.watchlists` and `app.watchlist_items` are class T with RLS (created in Phase 01).
-2. A write publishes `watchlist.changed` carrying `tenant_id` and the symbol delta.
-3. The tick ingestor maintains an in-memory **reference count per symbol**: the number of active
-   tenants watching it, plus a flag for membership of the universe tier. It subscribes when a
-   symbol's count goes from zero to one and unsubscribes when it returns to zero.
-4. The reference count is rebuilt from the database on start, not accumulated from events alone,
-   because an event replay after a restart would otherwise double-count.
-5. The universe tier is a floor: tier symbols stay subscribed regardless of tenant interest, so the
-   shared analytical core keeps working with no tenants online.
-
-This is the step that makes feed cost independent of tenant count, and it is worth stating as an
-invariant to test: **the number of broker subscriptions equals the number of distinct symbols
-wanted, never the number of (tenant, symbol) pairs.**
-
-### 6B.2 Dynamic subscription for viewed symbols
-
-When a tenant opens a symbol outside their watchlist and the universe tier, the gateway publishes a
-short-lived view subscription. The ingestor subscribes, and the subscription expires on a timer
-unless renewed by continued viewing. This keeps the "look at anything" experience without
-permanently growing the union.
-
-### 6B.3 Tenant-aware push
-
-1. On WebSocket connect, verify the token and register the connection under its tenant; enforce the
-   per-tenant connection cap and reject beyond it with a typed close code.
-2. A client may subscribe to shared channels (`live:{symbol}`, later `belief:*`, `screener:*`) only
-   for symbols the tenant is entitled to see, and to the implicit `alerts` and `orders` channels,
-   which resolve from the token and never from a client-supplied tenant ID.
-3. Fan-out reads each shared Redis channel once per push process and distributes in memory to every
-   subscribed connection. Subscribing to Redis once per tenant would multiply Redis traffic by the
-   tenant count for no benefit.
-4. Enforce the symbol-count quota on watchlist writes, with the typed quota error.
-
-### 6B.4 Frontend shell (ADR-0017)
-
-Create `web/app` per [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) §7 and
-[`UI-SPEC.md`](UI-SPEC.md) §14: Vite, router, API client with token refresh, types generated from
-the OpenAPI schema, `tokens.css`, `AppShell` with the top bar (workspace, market status, feed
-status), Login, Register, and a Dashboard showing symbol, last, change and age — with `—`
-placeholders where beliefs will later appear, and every state from
-[`UI-SPEC.md`](UI-SPEC.md) §8 handled from the start.
-
-### 6B.5 Broker disconnect propagation
-
-Disconnecting a broker must, within one minute: stop that tenant's contribution to the subscription
-union, drop symbols whose reference count falls to zero, and stop portfolio sync when it exists
-(Phase 06). PRD AC0.5 requires this and it is easy to forget, because the credential deletion path
-and the subscription path are in different services.
+1. `tick_to_screen_seconds`: stamp `recv_ts` at ingestor, carry through, measure at push
+   gateway flush (server-side proxy for screen latency).
+2. Dashboard "Real-time latency": tick rate, lag, tick-to-push latency p50/p95/p99, WS connections,
+   conflation drops, feed status timeline.
 
 ## 7. File structure added in this phase
 
-See [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) §3 and §7. Part A added `services/tick_ingest`,
-`services/stream_engine`, `services/push`, `services/gateway`, `services/scouts/price`,
-`packages/market_data`, migrations 0005–0012, `web/dev-dashboard` and the Grafana latency
-dashboard. Part B adds `web/app`, subscription-reference-count modules in `tick_ingest`, the
-tenant registry in `push`, and migration `0028_view_subscriptions.sql`.
+```
+services/
+├── tick_ingest/
+│   ├── main.py
+│   ├── broker_auth.py
+│   ├── connection_manager.py
+│   ├── subscription_manager.py
+│   ├── normaliser.py
+│   ├── gap_detector.py
+│   ├── archive.py
+│   └── Dockerfile
+├── stream_engine/
+│   ├── main.py
+│   ├── bar_builder.py
+│   ├── features/
+│   │   ├── returns.py
+│   │   ├── realized_vol.py
+│   │   ├── vwap.py
+│   │   ├── volume_profile.py
+│   │   └── range.py
+│   ├── signals.py
+│   ├── state_store.py
+│   ├── writers.py
+│   └── Dockerfile
+├── scouts/
+│   └── price/
+│       ├── main.py
+│       ├── instruments.py
+│       ├── backfill_daily.py
+│       ├── backfill_minute.py
+│       ├── corp_actions.py
+│       └── Dockerfile
+├── push/
+│   ├── main.py
+│   ├── sessions.py
+│   ├── protocol.py
+│   ├── conflation.py
+│   └── Dockerfile
+└── gateway/
+    ├── main.py
+    ├── auth.py
+    ├── routers/
+    │   ├── dashboard.py
+    │   ├── stocks.py
+    │   ├── watchlist.py
+    │   └── system.py
+    └── Dockerfile
+packages/
+├── schemas/src/stocksense_schemas/   market_events.py, view_events.py, api_models.py
+├── domain/src/stocksense_domain/     instruments.py, bars.py, universe.py
+└── data_access/src/stocksense_data/  bars_repo.py, instruments_repo.py, live_state.py
+infra/
+├── migrations/
+│   ├── 0006_instruments_and_universe.sql
+│   ├── 0007_bars_features_hypertables.sql
+│   ├── 0008_continuous_aggregates.sql
+│   └── 0009_corp_actions.sql
+└── grafana/dashboards/realtime-latency.json
+web/
+└── dev-dashboard/index.html (+ small JS)
+replay/manifests/sessions/            (auto-generated per market day)
+tests/
+├── unit/        bar builder, features, conflation, subscription diffing
+├── property/    bars: high ≥ max(open, close), low ≤ min(open, close), volume non-negative
+├── integration/ recorded ticks → bars in DB; WS end-to-end
+└── fault/       broker disconnect simulation, Redis restart
+```
 
 ## 8. Deliverables
 
-1. Verified broker authentication with a pre-open token health check.
-2. Instrument master sync and idempotent historical backfill.
-3. Live tick ingestion with gap detection and reconnection.
-4. Stream engine producing bars, features and signals.
-5. TimescaleDB hypertables and continuous aggregates.
-6. Push and API gateways with authentication.
-7. The development dashboard and the product frontend shell.
-8. The session recorder, with at least five sessions recorded.
-9. Tenant-aware subscriptions with a proven union invariant.
+1. Live ticks → bars → features → Redis → browser pipeline.
+2. Historical daily and minute bars backfilled.
+3. Push gateway with conflation and resync.
+4. API gateway v0 and dev dashboard page.
+5. Daily session recordings with manifests.
+6. Real-time latency dashboard.
 
 ## 9. Acceptance criteria
 
-Status as of 2026-10-06. The feed has never delivered a live tick, so most criteria remain open.
+Code-complete and verified by unit/component tests only. Real Angel One credentials are present in
+this environment (TOTP login and historical candles verified live, per
+`docs/research/angel-one.md`), and Docker infra (`make up` / `make migrate` / `make topics`) is
+confirmed working as of 2026-10-02 — but nothing here has been exercised against a *live tick
+feed* yet, since that update fell on an NSE holiday. See §14 for the full honest breakdown.
 
-### Part A
-
-- [x] Bar invariants hold under property tests — `packages/domain/tests/test_bars.py`, Hypothesis.
-- [x] Historical backfill is idempotent — a second run over the Nifty 50 universe added zero rows after migration `0012`.
-- [x] Infrastructure, migrations and topics apply cleanly, and all four services start and report ready.
-- [x] Broker REST authentication and historical candles work against a real account.
-- [ ] During market hours, the development page updates live for the whole universe tier — **not achieved.** The WebSocket connects and the server closes it immediately; the first live-session attempt (2026-10-06, 09:16 IST) failed with "max retry attempts reached".
-- [ ] p95 tick-to-push latency within the NFR-1 target **[TARGET]** — instrumented since 2026-10-02, **never measured** for want of ticks.
-- [ ] Killing the broker connection shows `degraded` or `down` within seconds — the connection manager's logic is unit-tested against mocks only.
-- [ ] Minute bars in TimescaleDB match the broker's historical minute bars for a sampled day — **not done.**
-- [ ] Opening a symbol outside the universe triggers a dynamic subscription — **not done.**
-- [ ] Replaying a recorded session regenerates identical bars and features — blocked on having a recording.
-- [ ] At least five market sessions recorded — **zero recorded.** The recorder is scheduled, but its most recent run failed when the object-store bucket check returned 404 (2026-10-06, uninvestigated).
-
-### Part B
-
-- [ ] Two tenants with overlapping watchlists produce exactly one broker subscription per distinct symbol (the union invariant).
-- [ ] Removing a symbol from the last interested tenant's watchlist unsubscribes it within the configured interval.
-- [ ] Restarting the ingestor rebuilds the reference count from the database and produces the same subscription set.
-- [ ] A tenant cannot subscribe over WebSocket to a symbol they are not entitled to, nor to another tenant's `alerts` or `orders` channel.
-- [ ] Exceeding the symbol quota returns the typed quota error naming the limit.
-- [ ] Disconnecting a broker stops that tenant's feed contribution within one minute and is audited.
-- [ ] The frontend shell renders the dashboard, handles every state in [`UI-SPEC.md`](UI-SPEC.md) §8, and is usable at 375 px width.
-- [ ] One Redis subscription per shared channel per push process, regardless of tenant count (asserted by a test).
+- [ ] During market hours, the dev page updates live for the whole v1 universe tier — **not run**.
+      `web/dev-dashboard` (login → `/v1/dashboard` → WebSocket subscribe) is written and every
+      endpoint it calls — including the push gateway's relay loop (`services/push/relay.py`),
+      wired into `main.py` since 2026-10-02 — is unit-tested, but the page has never been opened
+      in a browser against a real feed. As of this update (2026-10-02, itself an NSE holiday —
+      Gandhi Jayanti), the gap is calendar time against market hours, not missing wiring.
+- [ ] p95 tick-to-push latency within NFR-1 target — **instrumented since 2026-10-02, still not
+      measured against a real target**. `stocksense_tick_to_push_latency_seconds`
+      (`services/push/relay.py`) observes `recv_ts` (stamped at the tick ingestor, carried through
+      `stream_engine.handlers` into the `live:` Redis hash) against flush time, unit-tested in
+      `services/push/tests/test_relay.py`, and the Grafana panel
+      (`infra/grafana/dashboards/realtime-latency.json`) renders p50/p95/p99 via
+      `histogram_quantile`. Left unchecked: the histogram now exists and is wired end-to-end, but
+      no live session has produced a real p95 number to compare against NFR-1 yet.
+- [ ] Killing the broker connection shows `degraded/down` status within seconds — `ConnectionManager`'s
+      `on_close`/`on_reconnect`/`on_noreconnect` callbacks are implemented and unit-tested
+      (`services/tick_ingest/tests/test_connection_manager.py`) but never exercised against a real
+      broker connection (Angel One WebSocket or Kite).
+- [ ] Minute bars in TimescaleDB match broker historical minute bars for a sampled day — **not
+      run**; no live Postgres or broker account comparison has been done against this build.
+- [x] Bar invariants hold (property tests) — `packages/domain/tests/test_bars.py`, Hypothesis.
+- [ ] Opening the page for a symbol outside the universe triggers dynamic subscription — **the
+      wiring gap is closed, live verification isn't**. `services/tick_ingest/subscription_sync.py`'s
+      `SubscriptionSync` (added 2026-10-02) loads `UniversesRepository`/`WatchlistRepository`,
+      folds in `view.subscriptions` events, diffs against what's subscribed, resolves symbols to
+      instrument tokens via `InstrumentsRepository`, and calls `feed.subscribe()/unsubscribe()` on
+      a periodic refresh (`SUBSCRIPTION_REFRESH_SECONDS`) in `main.py` — all unit-tested
+      (`services/tick_ingest/tests/test_view_subscriptions.py`). Left unchecked because none of
+      this has run against a real feed actually subscribing/unsubscribing live yet.
+- [ ] Replaying a recorded session regenerates identical bars and features — the Phase 01 replay
+      harness's determinism guarantee (`tests/replay/`) still holds and is unaffected by Phase 02;
+      no Phase-02 session has been recorded yet to replay (the recorder is now scheduled, §14, but
+      hasn't run against a live trading day yet).
+- [ ] At least 5 market sessions recorded — **zero recorded so far**. The recorder itself is now
+      built and schedulable (`infra/scripts/record_session`, §14) — what's missing is calendar
+      time: every session since this was wired has fallen outside market hours or on a holiday.
 
 ## 10. Tests
 
-Part A: unit tests for normalisation, the bar builder, gap detection, feature maths and the
-windowing of backfill requests; property tests for bar invariants; integration tests for
-tick-to-Redis-to-WebSocket; a replay determinism test once a recording exists.
-
-Part B: a union-invariant test with three tenants and overlapping watchlists; a reference-count
-rebuild test across a restart; a WebSocket authorisation test attempting cross-tenant channel
-subscription; a quota test; a disconnect-propagation test; a load test with many connections across
-many tenants measuring fan-out cost.
+- Unit: bar builder edge cases (session open/close, late ticks, no-trade minutes), features vs
+  reference computations on fixed data, conflation behaviour.
+- Property: bar invariants; feature windows never use future ticks.
+- Integration: recorded ticks through ingest→stream→DB; WebSocket subscribe/resync.
+- Fault: disconnect/reconnect, Redis flush → hot state rebuilt from DB.
+- Load: synthetic tick generator at 2–5× expected rate for your tier.
 
 ## 11. Metrics to record
 
-Tick-to-push p95 and p99; ticks per second at peak; bars built per minute; consumer lag; feed uptime
-during market hours; reconnection count and duration; distinct symbols subscribed versus
-(tenant, symbol) pairs — the ratio is the shared-core efficiency measure.
+Tick rate by tier, p95/p99 tick-to-push latency, stream-engine lag at peak (open/close),
+backfill durations, discrepancy rate vs broker bars.
 
 ## 12. Risks and pitfalls
 
 | Pitfall | Avoidance |
-|--------------------------------------------------|---------------------------------------------------------------------------|
-| Token expiry mid-session | Pre-open health check; `auth_required` status; alert |
-| Silent feed death | Heartbeat monitoring and a staleness flag, not just connection state |
-| Subscribing per (tenant, symbol) | Reference counting with the union invariant under test |
-| Reference count drifting after a restart | Rebuild from the database, never from event replay alone |
-| Instrument-per-connection limit hit as tenants grow | Multiple connections; monitor headroom against V2 |
-| Late ticks corrupting closed bars | Grace window, then amend; never silently discard |
-| Unbounded WebSocket queues for slow clients | Conflation and dropping intermediate states |
-| Redis fan-out multiplied by tenant count | One subscription per shared channel per process |
-| Dynamic view subscriptions never expiring | Timer-based expiry with renewal on continued viewing |
-| Treating "it works outside market hours" as working | Nothing is verified until it has run during a live session |
+|---|---|
+| Timezone bugs around session boundaries | Store UTC; derive sessions from Clock + calendar; tests at 09:15/15:30 IST |
+| Corporate actions distorting features | Keep raw bars; compute features on adjusted series |
+| Look-ahead in backfill | Backfilled data gets historical `known_time`, not ingestion time |
+| UI flooding | Conflation + per-channel latest-state buffers |
+| Token expiry mid-session | Pre-open token check; clear `auth_required` status |
 
 ## 13. Items to verify in this phase
 
-V2 (instrument and connection limits, re-checked as the union grows), V3 (token lifecycle), V4
-(lookback caps), V14 (session times and holidays). Also, unresolved and currently blocking: the
-cause of the broker WebSocket closing immediately after connect, and the session recorder's
-object-store 404.
+V2, V3, V4 (in practice, against live behaviour), V14.
 
 ## 14. Outcome log
 
@@ -386,22 +395,3 @@ Still open (none can be closed outside market hours):
 
 Phase 03 needs: backfilled daily/minute history, streaming features, recorded sessions for replay,
 the time-of-day volume/volatility profiles, and the stream engine extension points for models.
-
-### 14.5 Status (2026-10-06): feed repaired, object store swapped, minute bars checked
-
-- **Feed:** `.env` endpoints fixed to `*.angelone.in`; the SDK close-handler crash fixed in
-  `feed.py` (regression test added); `status:feed` written every 5 s by the ingestor
-  (`feed_status.py`); the gateway reports `down` when the hash is more than 15 s stale (verified
-  live by hard-killing the ingestor). Live ticks confirmed at 14:13 IST (151 ticks in 25 s).
-- **Object store:** MinIO's upstream image is not pullable anonymously, and the `minio` service
-  was behind a disabled profile. Replaced by SeaweedFS (S3 API on host port 8333), now started by
-  `make up`. Round-trip through `ObjectStoreClient` verified. `S3_ENDPOINT_URL` moved to 8333.
-- **Minute bars vs Angel One candles, 2026-10-05, five symbols:** 1,800 of 1,805 returned bars
-  match exactly on OHLC and volume. Two discrepancies remain, both in the closing window:
-  (1) the broker returns no candles for 15:15-15:28 (except 15:11-15:14), while the DB has
-  15:20-15:28 and lacks 15:15-15:19; (2) the 15:29 candle has the same price but volume 633k in the
-  DB and 0 from the broker. Not resolved: only a second independent source could say which is
-  right. The acceptance item stays open.
-- Still open and gated on live sessions: the dev page in a browser, dynamic subscription, p95
-  latency, degraded/down on a real disconnect, and five recorded sessions (earliest about
-  2026-10-12).

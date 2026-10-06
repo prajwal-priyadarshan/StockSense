@@ -1,182 +1,220 @@
-# Phase 00 — Research and Bootstrap
+# Phase 00 — Research, Decisions and Repository Bootstrap
 
 | Field | Value |
-|---------------|------------------------------------------------------------------------------|
-| Depends on    | — |
-| Unlocks       | Phase 01 |
-| Release       | R0 — Plumbing |
-| Status        | **Done** (2026-09-22). Re-opened for four v2 research items, see §3.2 |
-| Demo at end   | Verified external constraints, accepted ADRs, and an empty monorepo that builds, lints, type-checks and tests green in CI |
+|---|---|
+| Depends on | Nothing |
+| Unlocks | Phase 01 |
+| Release | R0 — Plumbing |
+| Demo at end | Verified constraints document, accepted ADRs, a monorepo that installs, lints, type-checks and runs an empty test suite in CI |
 
 ---
 
 ## 1. Goal
 
-Replace assumptions with verified facts, record every significant decision as an ADR, and stand up
-a monorepo that builds. Nothing analytical is built here. The output is knowledge plus a skeleton.
+Remove the biggest unknowns **before** writing system code, and create the repository skeleton
+every later phase builds on.
 
 ## 2. Why this phase exists
 
-Every later phase depends on facts about things outside the codebase: broker limits, token
-lifecycles, data-source terms, library maintenance status, licences. Discovering one of those late
-can invalidate weeks of work — a feed that caps instruments per connection changes the ingestion
-design, and a library that is unmaintained changes the modelling design. The cost of checking is
-hours; the cost of not checking is a rewrite.
-
-The same logic now applies to the v2 multi-tenant scope, where the unverified facts are legal
-rather than technical, and the cost of being wrong is higher.
+StockSense depends on external systems you don't control: the broker API, exchange data, news
+sources, regulations, and a dozen open-source tools. If one of them doesn't behave the way the
+architecture assumes (for example, a feed connection limit, a licence restriction, or a data
+source that blocks automated access), you want to know now — not after building three phases on
+top of it.
 
 ## 3. Prerequisites
 
-### 3.1 Original
-
-- [x] A broker account or documented access path for market data.
-- [x] Python 3.11+ and Docker available locally.
-- [x] A GitHub repository with Actions enabled.
-
-### 3.2 Re-opened for v2 (multi-tenant)
-
-PRD v2 turns multi-tenancy from a non-goal into a core requirement. That introduces questions
-Phase 00 never asked, and they are **blocking for launch, not for building**:
-
-- [ ] **V15** — whether distributing beliefs, forecasts, screeners or trade proposals to third
-      parties in India requires SEBI registration, and what disclosure, qualification,
-      record-keeping and audit obligations follow. **Must be answered by a qualified Indian
-      securities lawyer.** Nothing in this repository constitutes legal advice, and this question
-      must not be answered by reading documentation or asking a language model.
-- [ ] **V16** — data-protection obligations for Indian users: consent, retention, breach
-      notification, grievance officer.
-- [ ] **V17** — whether each data source's terms permit use in a product served to third parties.
-      This re-opens **V5** (exchange terms) and **V7** (news terms), both of which were closed on
-      the basis of personal use only.
-- [ ] **V18** — whether the broker's API terms permit a third-party application to connect many
-      users' accounts, and what registration that requires.
-- [ ] **V20** — LLM provider terms on retention of, and training on, submitted content when that
-      content belongs to third-party users.
-- [ ] **V10 re-check** — Redpanda's BSL and TimescaleDB's TSL both permit self-hosting but restrict
-      resale as a hosted service. Serving StockSense to other users is not obviously resale of
-      *infrastructure*, but it is close enough to the line to warrant a reading before launch.
-
-Build order is unaffected: Phases 01–07 can proceed in full while these are open, because they are
-buildable for a single tenant and testable with synthetic tenants. Only Phase 08's launch gate
-depends on them.
+- [ ] Read `README.md`, `PRD.md`, `ARCHITECTURE.md`, `TRD.md` end to end.
+- [ ] Zerodha account (existing) and access to the Kite Connect developer console.
+- [ ] GitHub repository created (private).
+- [ ] Local machine with Docker, Git, Python 3.11+.
 
 ## 4. Scope
 
-**In scope:** verification of external constraints; ADRs for every foundational decision; monorepo
-skeleton with packaging, lint, type checking, test harness and CI; conventions document.
+**In scope**
+- Verification register items V1, V5, V10 fully; V2–V4, V14 at least researched.
+- ADRs 0001–0010 (TRD §17) drafted; 0001, 0002, 0003, 0005, 0007, 0009 accepted.
+- Monorepo skeleton, tooling, CI, pre-commit, docs folder.
+- A written decision on v1 universe tier and horizons.
 
-**Out of scope:** any service logic, any model, any UI.
+**Out of scope**
+- Any service code, database schema, or event implementation.
 
 ## 5. Architecture slice
 
-None. This phase produces documents, decisions and a build system.
+None of the runtime architecture is built. This phase produces the constraints and conventions
+the architecture operates under.
 
 ## 6. Step-by-step instructions
 
 ### 6.1 Verify external constraints
+1. **Broker (V1–V4).** From Kite Connect's official documentation, record:
+   - What the subscription costs and includes (REST, historical data, WebSocket streaming).
+   - WebSocket instrument limits per connection and connections per API key.
+   - Subscription modes and which fields each mode provides.
+   - Access token lifetime and re-login flow.
+   - Historical data granularity and lookback limits for minute bars.
+   - Order API rate limits.
+   Write findings in `docs/research/broker.md` with links and dates checked.
+2. **Exchange data (V5, V14).** Check NSE/BSE terms of use for automated access, trading session
+   timings (pre-open, normal, closing), and a reliable holiday calendar source. Write
+   `docs/research/exchange-data.md`.
+3. **Unofficial libraries (V6).** Install nselib and jugaad-data in a scratch environment; test
+   which endpoints work today (bulk/block deals, FII/DII, F&O ban list, index constituents). Note
+   failures. Write `docs/research/nse-libraries.md`.
+4. **News sources (V7).** Shortlist 2–3 news/filings sources with acceptable terms and a way to
+   access them programmatically. Write `docs/research/news-sources.md`.
+5. **Regulation (V8, initial pass).** Read the current SEBI retail algo framework and Zerodha's
+   notices. Record what applies to a personal-use system. Write `docs/research/regulation.md`.
+   This is revisited in Phase 07/08.
+6. **Tool licences and versions (V10).** For each tool in TRD §2, record current stable version,
+   licence, maintenance activity. Write `docs/research/tooling.md`.
 
-For each item in [`TRD.md`](TRD.md) §19, find the primary source, record the finding with a date
-and a link in `docs/research/<topic>.md`, and mark the register entry Done with a pointer. A
-finding without a date is worthless six months later, because the underlying fact changes.
+### 6.2 Make decisions (ADRs)
+Create `docs/adr/` and write ADRs using the TRD §17 template:
+1. **0001 Monorepo and packaging** — uv workspaces vs Poetry; directory layout (ARCHITECTURE §14).
+2. **0002 Pinned stack versions** — from `tooling.md`.
+3. **0003 Kafka client library** — confluent-kafka vs aiokafka (consider async support,
+   performance, maintenance).
+4. **0004 Stream processing approach** — async consumers first, migration criteria to a stream
+   framework (e.g. sustained lag, throughput per partition).
+5. **0005 Agent framework** — PydanticAI vs plain tool-calling inside Temporal activities.
+6. **0006 LLM gateway** — LiteLLM vs custom thin gateway; providers and model classes.
+7. **0007 Horizons and scenarios** — confirm intraday/1d/5d/20d and `rerate/range/derate`
+   thresholds (k·σ).
+8. **0008 Correlation discount form** — `1/n` vs `1/√n` (can be revisited after Phase 04 data).
+9. **0009 Universe tier for v1** — T1 watchlist, T2 Nifty 50, or T3 Nifty 500, based on V2.
+10. **0010 Data sources** — which news, filings and flow sources are in v1.
 
-Rules that proved their value here: prefer the vendor's own documentation over a blog post; test
-the library rather than trusting its README; record what you could *not* confirm as explicitly as
-what you could.
+### 6.3 Bootstrap the repository
+1. Create the directory tree in §7 (empty packages with `__init__.py` and `pyproject` entries).
+2. Configure tooling:
+   - Formatter + linter (e.g. ruff), type checker (mypy or pyright, strict mode).
+   - pytest with coverage; hypothesis installed.
+   - pre-commit hooks: format, lint, type-check changed files, secret scanning.
+3. CI (GitHub Actions): install workspace → lint → type-check → tests → (later) schema checks.
+4. Add `.env.example`, `.gitignore`, `CODEOWNERS` (optional), `CONTRIBUTING.md` (your own rules).
+5. Copy this documentation set into `docs/`.
+6. Add `Makefile` or `justfile` targets: `setup`, `lint`, `typecheck`, `test`, `up`, `down`.
 
-### 6.2 Write the ADRs
-
-| ADR | Subject | Status |
-|------|--------------------------------------------------|---------------|
-| 0001 | Monorepo and packaging | accepted |
-| 0002 | Pinned stack versions | accepted |
-| 0003 | Kafka client library | accepted |
-| 0004 | Stream processing approach | accepted |
-| 0005 | Agent framework | accepted |
-| 0006 | LLM gateway | **proposed** — provider and model for v1 not finalised |
-| 0007 | Horizons and scenarios | accepted |
-| 0008 | Correlation discount form | **proposed** — revisit after Phase 04 data |
-| 0009 | Universe tier | accepted |
-| 0010 | Data sources for news, filings and flows | accepted |
-| 0011 | Database migration tool | accepted |
-| 0012 | Market-data provider abstraction | accepted |
-
-New ADRs required by v2, written in the phase that needs them rather than all here:
-
-| ADR | Subject | Written in |
-|------|------------------------------------------|------------|
-| 0013 | Tenancy model: shared schema with RLS | Phase 01 |
-| 0014 | Authentication and session design | Phase 01 |
-| 0015 | Per-tenant secret encryption and key management | Phase 01 |
-| 0016 | Quota model and enforcement points | Phase 01 |
-| 0017 | Frontend stack for the minimal UI | Phase 02 |
-| 0018 | Quantile model library choice | Phase 03 |
-| 0019 | Deep-analysis cache sharing across tenants | Phase 06 |
-| 0020 | Production deployment target | Phase 08 |
-
-### 6.3 Bootstrap the monorepo
-
-1. uv workspace at the root with `packages/*`, `services/*` and `replay` as members.
-2. Ruff (line length 100, rules `E`, `F`, `I`, `UP`, `B`, `SIM`) and mypy in strict mode.
-3. pytest with `--import-mode=importlib`; Hypothesis available.
-4. A `Makefile` exposing `setup`, `lint`, `typecheck`, `test`, `up`, `down`, `migrate`, `topics`,
-   `run`, `stop`, `status`, `reset`.
-5. `.env.example` listing every setting with a comment and no secret.
-6. pre-commit hooks: ruff, ruff-format, mypy, and a secret scanner.
-7. CI running lint, type check and tests on every push.
-
-### 6.4 Write the conventions
-
-`docs/conventions.md`: naming for services, topics, tables and packages; UTC storage with IST
-display; UUIDv7 identifiers; structured logging fields; fail-closed error handling; commit message
-format; branch strategy. These are small decisions whose cost is only in inconsistency, so they are
-settled once, here.
+### 6.4 Write the project conventions
+In `docs/conventions.md` define: naming (services, topics, tables), time handling (UTC storage,
+IST display), ID format (UUIDv7), logging fields, error handling, commit message format, branch
+strategy.
 
 ## 7. File structure after this phase
 
-See [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) §1 for the full target. After Phase 00 the
-repository has the root files, `docs/` with the documentation set and `adr/`, empty `packages/*`
-with `py.typed` markers, `services/sample`, and `infra/` with a Compose file.
+```
+stocksense/
+├── README.md
+├── CONTRIBUTING.md
+├── Makefile                      # or justfile
+├── pyproject.toml                # workspace root
+├── .env.example
+├── .gitignore
+├── .pre-commit-config.yaml
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── docs/
+│   ├── README.md                 # this guide's index
+│   ├── PRD.md
+│   ├── ARCHITECTURE.md
+│   ├── TRD.md
+│   ├── conventions.md
+│   ├── phases/                   # PHASE-00 … PHASE-08
+│   ├── research/
+│   │   ├── broker.md
+│   │   ├── exchange-data.md
+│   │   ├── nse-libraries.md
+│   │   ├── news-sources.md
+│   │   ├── regulation.md
+│   │   └── tooling.md
+│   └── adr/
+│       ├── 0001-monorepo-and-packaging.md
+│       ├── 0002-pinned-stack-versions.md
+│       ├── 0003-kafka-client-library.md
+│       ├── 0004-stream-processing-approach.md
+│       ├── 0005-agent-framework.md
+│       ├── 0006-llm-gateway.md
+│       ├── 0007-horizons-and-scenarios.md
+│       ├── 0008-correlation-discount.md
+│       ├── 0009-universe-tier.md
+│       └── 0010-data-sources.md
+├── packages/
+│   ├── schemas/          (pyproject.toml, src/stocksense_schemas/__init__.py)
+│   ├── domain/
+│   ├── clock/
+│   ├── events/
+│   ├── data_access/
+│   ├── llm_client/
+│   ├── config/
+│   └── observability/
+├── services/             (empty; created per phase)
+├── workflows/
+├── pipelines/
+├── replay/
+├── web/
+├── infra/
+│   ├── compose/
+│   ├── migrations/
+│   ├── grafana/
+│   └── scripts/
+└── tests/
+    ├── unit/
+    ├── integration/
+    ├── replay/
+    ├── property/
+    ├── fault/
+    └── load/
+```
 
 ## 8. Deliverables
 
-1. `docs/research/*.md` with dated, sourced findings.
-2. Twelve ADRs, each accepted or explicitly proposed with a reason.
-3. A monorepo that passes `make lint && make typecheck && make test`.
+1. Six research documents with sources and dates checked.
+2. Ten ADRs (six accepted, four may remain proposed).
+3. Bootstrapped monorepo passing CI.
 4. `docs/conventions.md`.
-5. A green CI pipeline.
+5. Updated Verification Register in `TRD.md` §18 with findings.
 
 ## 9. Acceptance criteria
 
-- [x] Every Phase-00-due item in the verification register is Done or explicitly deferred with a reason.
-- [x] Every required ADR exists and is accepted, or is proposed with the open question stated.
-- [x] `make lint && make typecheck && make test` passes locally and in CI.
-- [x] `.env.example` covers every setting and contains no secret.
-- [x] No credential is committed; the secret scanner runs in pre-commit.
-- [ ] **v2:** V15–V18 and V20 are opened in the register with named owners. *(Open — they exist in the register; no owner is assigned.)*
+- [x] Every item V1, V5, V10 has a documented answer with a source link.
+- [x] V2, V3, V4, V14 researched; open questions listed if not fully answered.
+- [x] ADR 0009 states the v1 universe tier and why (based on broker limits and cost).
+- [x] ADR 0007 states horizons, scenario definitions and thresholds.
+- [x] `make setup && make lint && make typecheck && make test` succeed on a clean clone.
+- [ ] CI is green on the main branch (not independently verified — no `gh` CLI/API auth available
+      in this pass; the same checks pass locally, so CI should be green once pushed, but this
+      wasn't confirmed against the actual GitHub Actions run).
+- [ ] No secrets anywhere in the repository history — **fails**: a real `GROQ_API_KEY` and
+      `NEWS_API_KEY` are committed in the retired `archive/legacy-app` history (commit `badb41f`,
+      already on `origin/main`). Owner has chosen to rotate the keys at the provider rather than
+      rewrite git history; history was deliberately left untouched. Both keys should be treated as
+      compromised regardless of the repo being private.
 
 ## 10. Tests
 
-A trivial test in `services/sample` proving the harness works, and a lint test asserting no module
-calls `datetime.now()` directly.
+- A trivial test per package proving imports and packaging work.
+- CI job proving the workspace installs from scratch.
 
 ## 11. Metrics to record
 
-CI run time, number of verification items closed, number closed as "uncertain".
+None (no runtime yet). Record in the outcome log: chosen tier, horizons, and any constraint that
+forces an architecture change.
 
 ## 12. Risks and pitfalls
 
-| Pitfall | Avoidance |
-|--------------------------------------------|-------------------------------------------------------------|
-| Accepting a blog post as a primary source | Cite the vendor's documentation, with the date read |
-| Deciding by default rather than by ADR | Any choice a later phase could reasonably question gets an ADR |
-| Pinning nothing, or pinning everything twice | Pin in the lockfile; record only the rationale in ADR-0002 |
-| Treating legal questions as technical ones | V15–V18 go to a lawyer; a plausible-sounding answer from any other source is worse than no answer |
-| Bootstrapping for too long | The skeleton exists to be filled; it is not the product |
+| Risk | Mitigation |
+|---|---|
+| Spending weeks on research | Time-box each research item; mark unknowns and move on |
+| Broker limits smaller than expected | Choose T1/T2 tier; design keeps T3 possible later |
+| Unofficial NSE libraries fail | Plan multiple sources; adapters degrade gracefully |
+| Over-engineering tooling | Only the tooling listed here; add more when a phase needs it |
 
 ## 13. Items to verify in this phase
 
-V1, V5, V10, V14 (closed). V15–V18 and V20 opened for v2 and tracked to Phase 08's launch gate.
+V1, V2, V3, V4, V5, V6 (initial), V7 (initial), V8 (initial), V10, V14.
 
 ## 14. Outcome log (fill in when done)
 
