@@ -72,6 +72,15 @@ class Settings(BaseSettings):
 
     llm_gateway_provider: str | None = None
     llm_daily_budget_usd: float | None = None
+    # OpenAI-compatible endpoint. Leave unset to run without a model: answers then use the
+    # deterministic template, which is always correct, just plainer.
+    llm_base_url: str | None = None
+    llm_api_key: SecretStr | None = None
+    llm_model: str | None = None
+    # Price per million tokens. The budget hard stop can only work with a price, so set these to
+    # the provider's rate; a free provider leaves them at zero.
+    llm_price_input_per_million_usd: float = 0.0
+    llm_price_output_per_million_usd: float = 0.0
 
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None
