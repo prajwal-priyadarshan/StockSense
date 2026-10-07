@@ -66,14 +66,72 @@ def test_handle_tick_finalizes_and_publishes_bar_once_bucket_closes() -> None:
         clock.advance_to(START + timedelta(minutes=1, seconds=3))
         await handler.handle_tick(_tick_envelope(101.0, 5, START + timedelta(minutes=1, seconds=3)))
 
-        bar_writer.write.assert_awaited_once()
-        interval, bar = bar_writer.write.await_args.args
-        assert interval == "1m"
-        assert bar.close == 100.0
+        # Both the 1s bucket from the first tick and the 1m bucket are now due, so each builder
+        # writes and publishes its own closed bar (1s first, then 1m, per handle_tick's order).
+        bars_by_interval = dict(c.args for c in bar_writer.write.await_args_list)
+        assert set(bars_by_interval) == {"1s", "1m"}
+        assert bars_by_interval["1m"].close == 100.0
 
-        producer.publish.assert_awaited_once()
-        topic = producer.publish.await_args.args[0]
-        assert topic == "market.bars.1m"
+        topics = [c.args[0] for c in producer.publish.await_args_list]
+        assert topics == ["market.bars.1s", "market.bars.1m"]
+
+    asyncio.run(run())
+
+
+def test_volume_z_score_signal_fires_and_publishes_to_market_signals() -> None:
+    async def run() -> None:
+        # 09:15 IST (session open) is 03:45 UTC, so the first bar is minute-of-session 0.
+        session_open = datetime(2026, 9, 23, 3, 45, tzinfo=UTC)
+        clock = ReplayClock(session_open, holidays=frozenset())
+
+        # A tight historical profile for minute 0 (volumes 10 and 20) so a bar with real volume
+        # produces a z-score far past the threshold.
+        def _history_bar(day: int, volume: int) -> Bar:
+            start = datetime(2026, 9, day, 3, 45, tzinfo=UTC)
+            return Bar(
+                symbol=Symbol("INFY"),
+                bar_start=start,
+                bar_end=start + timedelta(minutes=1),
+                open=100.0,
+                high=100.0,
+                low=100.0,
+                close=100.0,
+                volume=volume,
+            )
+
+        producer = AsyncMock()
+        bar_writer = AsyncMock()
+        features_writer = AsyncMock()
+        live_state = AsyncMock()
+        bars_repo = AsyncMock()
+
+        async def read_bars(interval, symbol, start, end):
+            return [_history_bar(21, 10), _history_bar(22, 20)] if interval == "1m" else []
+
+        bars_repo.read_bars.side_effect = read_bars
+        handler = StreamEngineHandler(
+            clock, producer, bar_writer, features_writer, live_state, bars_repo
+        )
+
+        # First tick sets the cumulative-volume baseline; the second, still in the same minute,
+        # carries the real traded volume; the third rolls into the next minute and closes the bar.
+        await handler.handle_tick(_tick_envelope(100.0, 1000, session_open))
+        clock.advance_to(session_open + timedelta(seconds=30))
+        await handler.handle_tick(
+            _tick_envelope(100.0, 500_000, session_open + timedelta(seconds=30))
+        )
+        clock.advance_to(session_open + timedelta(minutes=1, seconds=3))
+        await handler.handle_tick(
+            _tick_envelope(100.0, 500_000, session_open + timedelta(minutes=1, seconds=3))
+        )
+
+        signal_calls = [
+            c for c in producer.publish.await_args_list if c.args[0] == "market.signals"
+        ]
+        assert len(signal_calls) == 1
+        payload = signal_calls[0].args[1]
+        assert payload.signal_type == "volume_z_score"
+        assert payload.window == "1m"
 
     asyncio.run(run())
 
