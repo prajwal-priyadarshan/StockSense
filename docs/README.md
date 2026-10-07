@@ -26,7 +26,7 @@ forecast so the system learns how much to trust each source of evidence.
 1. Read `PRD.md` first — it defines *what* is being built and why, and what "done" means for users.
 2. Read `ARCHITECTURE.md` — the system design, components, data flows and principles.
 3. Read `TRD.md` — the technical contract: service specs, schemas, APIs, algorithms, NFRs.
-4. Build phase by phase using `phases/PHASE-XX-*.md`. Do **not** skip phases; each phase's
+4. Build phase by phase using `PHASE-XX-*.md`. Do **not** skip phases; each phase's
    outcomes are the next phase's prerequisites.
 5. Record every significant decision as an ADR in `docs/adr/` (template in TRD §17).
 6. Anything tagged **[VERIFY]** is a fact the author was not certain about (library behaviour,
@@ -41,15 +41,15 @@ forecast so the system learns how much to trust each source of evidence.
 | `PRD.md` | Product requirements: vision, users, features, acceptance criteria, metrics |
 | `ARCHITECTURE.md` | System architecture: principles, components, flows, data, scaling, safety |
 | `TRD.md` | Technical requirements: stack, service specs, schemas, APIs, algorithms, NFRs, testing |
-| `phases/PHASE-00-research-and-bootstrap.md` | Verify external constraints, make ADRs, bootstrap repo |
-| `phases/PHASE-01-foundation.md` | Infra, event schemas, clock, replay harness |
-| `phases/PHASE-02-realtime-data.md` | Tick ingestion, stream engine, live prices to the browser |
-| `phases/PHASE-03-uncertainty-core.md` | Quant models, forecasts, Auditor, calibration on replay |
-| `phases/PHASE-04-belief-layer.md` | Evidence ledger, Belief engine, live screener |
-| `phases/PHASE-05-agents-and-chat.md` | LLM gateway, Conductor, Analysts, Skeptic, Narrator, chat |
-| `phases/PHASE-06-alerts-and-deep-analysis.md` | Sentinel, notifications, durable deep-analysis workflows |
-| `phases/PHASE-07-risk-oms-paper-trading.md` | Risk Warden, OMS, SimBroker, approvals, paper trading |
-| `phases/PHASE-08-live-trading.md` | Kite broker adapter, reconciliation, compliance, go-live |
+| `PHASE-00-research-and-bootstrap.md` | Verify external constraints, make ADRs, bootstrap repo |
+| `PHASE-01-foundation.md` | Infra, event schemas, clock, replay harness |
+| `PHASE-02-realtime-data.md` | Tick ingestion, stream engine, live prices to the browser |
+| `PHASE-03-uncertainty-core.md` | Quant models, forecasts, Auditor, calibration on replay |
+| `PHASE-04-belief-layer.md` | Evidence ledger, Belief engine, live screener |
+| `PHASE-05-agents-and-chat.md` | LLM gateway, Conductor, Analysts, Skeptic, Narrator, chat |
+| `PHASE-06-alerts-and-deep-analysis.md` | Sentinel, notifications, durable deep-analysis workflows |
+| `PHASE-07-risk-oms-paper-trading.md` | Risk Warden, OMS, SimBroker, approvals, paper trading |
+| `PHASE-08-live-trading-and-launch.md` | Kite broker adapter, reconciliation, compliance, multi-tenant launch |
 
 ## 4. Phase overview
 
@@ -63,7 +63,7 @@ forecast so the system learns how much to trust each source of evidence.
 | 05 | Agents and chat | Ask questions in chat; answers cite evidence; Skeptic challenges shown | 04 |
 | 06 | Alerts and deep analysis | Belief-shift alerts in-app; on-demand deep analysis streams in | 05 |
 | 07 | Risk, OMS, paper trading | Proposed trades → risk checks → approve in-app → simulated fills | 06 |
-| 08 | Live trading | Approved orders placed via Kite with reconciliation and kill switch | 07 |
+| 08 | Live trading and launch | Approved orders placed via Kite with reconciliation and kill switch | 07 |
 
 ## 5. Global conventions
 
