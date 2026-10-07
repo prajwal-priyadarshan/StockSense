@@ -58,6 +58,20 @@ class SymbolState:
         self.previous_close: float | None = None
         self.previous_session_close: float | None = None
         self.volume_profile: VolumeProfile | None = None
+        self.last_cumulative_volume: int | None = None
+
+    def traded_since_last_tick(self, cumulative_volume: int) -> int:
+        """Shares traded since the previous tick. Broker ticks carry the session's cumulative
+        volume, so a bar needs the difference. A drop means a new session has started, and the
+        volume so far is the difference. The first tick after startup has no baseline and counts
+        as zero, so a restart can undercount one tick but never double-count."""
+        previous = self.last_cumulative_volume
+        self.last_cumulative_volume = cumulative_volume
+        if previous is None:
+            return 0
+        if cumulative_volume >= previous:
+            return cumulative_volume - previous
+        return cumulative_volume
 
 
 class StreamEngineHandler:
@@ -113,7 +127,9 @@ class StreamEngineHandler:
         state = await self._state_for(symbol, envelope.known_time)
         tick = envelope.payload
 
-        state.bar_1m.on_tick(envelope.known_time, tick.ltp, tick.volume)
+        state.bar_1m.on_tick(
+            envelope.known_time, tick.ltp, state.traded_since_last_tick(tick.volume)
+        )
         ticks_processed_total.labels(symbol=symbol.value).inc()
 
         for bar in state.bar_1m.close_due(self._clock.now()):

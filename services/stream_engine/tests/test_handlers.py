@@ -236,3 +236,48 @@ def test_gap_vs_prev_close_uses_prior_days_close_on_first_bar_of_session() -> No
         )
 
     asyncio.run(run())
+
+
+def test_bar_volume_is_the_shares_traded_between_ticks_not_the_cumulative_total() -> None:
+    async def run() -> None:
+        clock = ReplayClock(START, holidays=frozenset())
+        handler, _producer, bar_writer, _features_writer, _live_state, _bars_repo = _make_handler(
+            clock
+        )
+        # Broker volume is cumulative for the session: 1000 -> 1500 -> 1800 is 800 traded.
+        for offset, cumulative in [(0, 1000), (10, 1500), (20, 1800)]:
+            at = START + timedelta(seconds=offset)
+            clock.advance_to(at)
+            await handler.handle_tick(_tick_envelope(100.0, cumulative, at))
+        clock.advance_to(START + timedelta(minutes=1, seconds=3))
+        await handler.handle_tick(
+            _tick_envelope(101.0, 1800, START + timedelta(minutes=1, seconds=3))
+        )
+
+        _interval, bar = bar_writer.write.await_args.args
+        assert bar.volume == 800
+
+    asyncio.run(run())
+
+
+def test_bar_volume_after_a_new_session_counts_the_volume_traded_so_far() -> None:
+    async def run() -> None:
+        clock = ReplayClock(START, holidays=frozenset())
+        handler, _producer, bar_writer, _features_writer, _live_state, _bars_repo = _make_handler(
+            clock
+        )
+        # The cumulative count falls back to zero at the start of a new session, so the 200
+        # shares traded since then are the volume for that tick.
+        for offset, cumulative in [(0, 5000), (10, 5100), (20, 200)]:
+            at = START + timedelta(seconds=offset)
+            clock.advance_to(at)
+            await handler.handle_tick(_tick_envelope(100.0, cumulative, at))
+        clock.advance_to(START + timedelta(minutes=1, seconds=3))
+        await handler.handle_tick(
+            _tick_envelope(101.0, 200, START + timedelta(minutes=1, seconds=3))
+        )
+
+        _interval, bar = bar_writer.write.await_args.args
+        assert bar.volume == 100 + 200
+
+    asyncio.run(run())
