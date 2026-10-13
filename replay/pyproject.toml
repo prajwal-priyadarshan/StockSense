@@ -9,6 +9,7 @@ dependencies = [
     "mlflow-skinny>=2.14,<3",
     "stocksense_clock",
     "stocksense_data_access",
+    "stocksense_domain",
     "stocksense_events",
     "stocksense_quant",
     "stocksense_schemas",
@@ -18,6 +19,7 @@ dependencies = [
 [tool.uv.sources]
 stocksense_clock = { workspace = true }
 stocksense_data_access = { workspace = true }
+stocksense_domain = { workspace = true }
 stocksense_events = { workspace = true }
 stocksense_quant = { workspace = true }
 stocksense_schemas = { workspace = true }
