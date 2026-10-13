@@ -9,7 +9,6 @@ and the facts it was built from. Both the user's message and the answer are stor
 
 from __future__ import annotations
 
-import json
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
@@ -28,6 +27,7 @@ from stocksense_agents.narrator import Fact, narrate
 from stocksense_data_access import MessageRow
 
 from stocksense_gateway.routers.calibration import calibration_windows
+from stocksense_gateway.sse import sse_event
 
 router = APIRouter()
 TOKEN_WORDS = 6  # words per streamed token event
@@ -150,19 +150,15 @@ async def _facts(state: Any, routed: Route) -> list[Fact]:
 async def _events(
     routed: Route, answer: str, facts: list[Fact], source: str, reasons: tuple[str, ...]
 ) -> AsyncIterator[bytes]:
-    yield _sse(
+    yield sse_event(
         "route", {"intent": routed.intent, "symbol": routed.symbol, "horizon": routed.horizon}
     )
     words = answer.split(" ")
     for start in range(0, len(words), TOKEN_WORDS):
         chunk = " ".join(words[start : start + TOKEN_WORDS])
         suffix = " " if start + TOKEN_WORDS < len(words) else ""
-        yield _sse("token", {"text": chunk + suffix})
-    yield _sse(
+        yield sse_event("token", {"text": chunk + suffix})
+    yield sse_event(
         "done",
         {"source": source, "reasons": list(reasons), "facts": [f.text for f in facts]},
     )
-
-
-def _sse(event: str, payload: dict[str, Any]) -> bytes:
-    return f"event: {event}\ndata: {json.dumps(payload)}\n\n".encode()

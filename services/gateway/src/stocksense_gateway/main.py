@@ -126,6 +126,18 @@ class AppState:
             raise
         return description.status.name.lower() if description.status else None
 
+    async def analysis_progress(self, workflow_id: str) -> list[str] | None:
+        """The stages `DeepAnalysisWorkflow` has reached so far (PHASE-06 §16 2026-10-13: SSE
+        progress), via its `progress` query. None when no run has that id."""
+        try:
+            handle = (await self._temporal_client()).get_workflow_handle(workflow_id)
+            stages = await handle.query("progress")
+        except RPCError as exc:
+            if exc.status == RPCStatusCode.NOT_FOUND:
+                return None
+            raise
+        return list(stages)
+
     async def signal_proposal(self, proposal_id: str, decision: str, by: str) -> None:
         """Send an approve or reject signal to the proposal's approval workflow."""
         handle = (await self._temporal_client()).get_workflow_handle(f"trade-{proposal_id}")
@@ -181,6 +193,7 @@ class AppStateProtocol(Protocol):
     async def set_killswitch(self, *, active: bool, reason: str, by: str) -> list[str]: ...
     async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str: ...
     async def analysis_status(self, workflow_id: str) -> str | None: ...
+    async def analysis_progress(self, workflow_id: str) -> list[str] | None: ...
 
 
 def _build_llm(settings: Settings, clock: Clock) -> LLMGateway | None:

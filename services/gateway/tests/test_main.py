@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
@@ -247,6 +248,7 @@ class _FakeAppState:
         self.analysis_repo = _FakeAnalysisRepo(completed=[])
         self.started: list[tuple[str, int]] = []
         self.analysis_statuses: dict[str, str] = {}
+        self.analysis_progress_by_id: dict[str, list[str]] = {}
         self.live_state = _FakeLiveState(has_quote=has_quote)
         self.belief_hot_copy = _FakeBeliefHotCopy(dashboard_beliefs)
         self.redis = _FakeRedis()
@@ -278,6 +280,9 @@ class _FakeAppState:
 
     async def analysis_status(self, workflow_id: str) -> str | None:
         return self.analysis_statuses.get(workflow_id)
+
+    async def analysis_progress(self, workflow_id: str) -> list[str] | None:
+        return self.analysis_progress_by_id.get(workflow_id)
 
     async def readiness_checks(self) -> dict[str, HealthCheck]:
         async def ok() -> None:
@@ -722,6 +727,57 @@ def test_a_completed_analysis_returns_its_stored_report() -> None:
     with TestClient(app) as client:
         body = client.get("/v1/analysis/deep-INFY-h5-2026-10-06", headers=_auth_headers()).json()
     assert body["status"] == "completed" and body["stages"][-1] == "done"
+
+
+def _parse_sse(raw: str) -> list[tuple[str, dict[str, object]]]:
+    events = []
+    for block in raw.strip().split("\n\n"):
+        lines = block.split("\n")
+        name = lines[0].removeprefix("event: ")
+        data = json.loads(lines[1].removeprefix("data: "))
+        events.append((name, data))
+    return events
+
+
+def test_analysis_stream_emits_a_stage_event_per_new_stage_then_done(monkeypatch) -> None:
+    import stocksense_gateway.routers.analysis as analysis_module
+
+    monkeypatch.setattr(analysis_module, "PROGRESS_POLL_SECONDS", 0)
+    state = _FakeAppState()
+    workflow_id = "deep-INFY-h5-2026-10-06"
+    progress_calls = [["gathering"], ["gathering", "narrating", "saving", "done"]]
+    report = {
+        "workflow_id": workflow_id,
+        "narrative": "done narrative",
+        "answer_source": "template",
+        "stages": ["gathering", "narrating", "saving", "done"],
+    }
+
+    async def fake_progress(wf_id: str) -> list[str] | None:
+        return progress_calls.pop(0) if progress_calls else None
+
+    async def fake_get(wf_id: str) -> dict[str, object] | None:
+        return report if not progress_calls else None
+
+    state.analysis_progress = fake_progress  # type: ignore[method-assign]
+    state.analysis_repo.get = fake_get  # type: ignore[method-assign]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get(f"/v1/analysis/{workflow_id}/stream", headers=_auth_headers())
+    events = _parse_sse(response.text)
+    stage_events = [e for e in events if e[0] == "stage"]
+    assert [e[1]["stage"] for e in stage_events] == ["gathering", "narrating", "saving", "done"]
+    assert events[-1][0] == "done"
+    assert events[-1][1]["narrative"] == "done narrative"
+
+
+def test_analysis_stream_emits_an_error_event_for_an_unknown_workflow() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/analysis/nope/stream", headers=_auth_headers())
+    events = _parse_sse(response.text)
+    assert events == [("error", {"detail": "unknown analysis"})]
 
 
 def test_an_unknown_analysis_is_not_found_and_a_running_one_reports_its_status() -> None:
