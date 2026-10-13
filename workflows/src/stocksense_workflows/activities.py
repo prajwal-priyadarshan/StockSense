@@ -22,6 +22,7 @@ from stocksense_config import Settings
 from stocksense_data_access import (
     AnalysisReportsRepository,
     BarsRepository,
+    BeliefHotCopy,
     BeliefRepository,
     PostgresPool,
     RedisClient,
@@ -76,19 +77,20 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
         histories = await load_histories(
             BarsRepository(pool), symbols, until=clock.now() + timedelta(days=1)
         )
-        summary = await run_eod(
-            as_of,
-            pool=pool,
-            holidays=holidays,
-            production=load_production(PRODUCTION_PATH),
-            producer=None,
-            report_dir=REPORTS_DIR,
-            known_time=clock.now(),
-            origin="live",
-            histories=histories,
-        )
         redis = RedisClient(settings.redis_url)
         try:
+            summary = await run_eod(
+                as_of,
+                pool=pool,
+                holidays=holidays,
+                production=load_production(PRODUCTION_PATH),
+                producer=None,
+                report_dir=REPORTS_DIR,
+                known_time=clock.now(),
+                origin="live",
+                histories=histories,
+                belief_hot_copy=BeliefHotCopy(redis),
+            )
             sentinel = await run_sentinel(pool, clock.now(), redis)
         finally:
             await redis.close()

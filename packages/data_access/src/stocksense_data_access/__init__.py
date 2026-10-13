@@ -2,6 +2,7 @@
 
 from stocksense_data_access.alerts_repo import AlertsRepository
 from stocksense_data_access.bars_repo import BarsRepository
+from stocksense_data_access.belief_hot_copy import BeliefHotCopy
 from stocksense_data_access.belief_repo import BeliefRepository
 from stocksense_data_access.bitemporal import BitemporalRepository, as_of_clause
 from stocksense_data_access.conversations_repo import (
@@ -25,6 +26,7 @@ __all__ = [
     "BarsRepository",
     "AlertsRepository",
     "AnalysisReportsRepository",
+    "BeliefHotCopy",
     "BeliefRepository",
     "ConversationsRepository",
     "MessageRow",

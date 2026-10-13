@@ -34,6 +34,7 @@ from stocksense_belief.reliability import ResolvedBelief, reliability_weights
 from stocksense_belief.tempering import fit_tempering
 from stocksense_clock import IST
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
+from stocksense_data_access.belief_hot_copy import BeliefHotCopy
 from stocksense_data_access.belief_repo import (
     BeliefRepository,
     BeliefRow,
@@ -298,9 +299,14 @@ async def run_beliefs_for_day(
     pool: PostgresPool,
     known_time: datetime,
     origin: str,
+    hot_copy: BeliefHotCopy | None = None,
 ) -> BeliefDaySummary:
     """Compute and persist every symbol's belief for `as_of`. Idempotent: rerunning a day writes
-    the same ids and skips what already exists."""
+    the same ids and skips what already exists.
+
+    PHASE-04 §16 (2026-10-13): when `hot_copy` is given, every belief is also written to its
+    Redis hot copy (`belief:{symbol}:{horizon}`), even on a rerun that skips the Postgres insert —
+    the ledger stays idempotent, but the cache should always reflect the latest computed belief."""
     beliefs_repo = BeliefRepository(pool)
     forecasts_repo = ForecastsRepository(pool)
 
@@ -361,6 +367,9 @@ async def run_beliefs_for_day(
             if is_blocked(challenges):
                 blocked_by = sorted({c.check for c in challenges if c.action == "block"})
                 reasons.append(f"skeptic blocked the belief: {', '.join(blocked_by)}")
+            probabilities = {s.value: result.probabilities[s] for s in Scenario}
+            top_keys = [[key, weight] for key, weight in result.top_keys()]
+            challenge_dicts = [_challenge_dict(c) for c in challenges]
             await beliefs_repo.insert_belief(
                 BeliefRow(
                     belief_id=_digest(f"{symbol}|{as_of.isoformat()}|{horizon}|belief"),
@@ -376,15 +385,31 @@ async def run_beliefs_for_day(
                         src: {s.value: parts[s] for s in Scenario}
                         for src, parts in result.raw_by_source.items()
                     },
-                    probabilities={s.value: result.probabilities[s] for s in Scenario},
+                    probabilities=probabilities,
                     total_weight=result.total_weight,
-                    top_keys=[[key, weight] for key, weight in result.top_keys()],
+                    top_keys=top_keys,
                     no_edge=bool(reasons),
                     no_edge_reasons=reasons,
                     known_time=known_time,
-                    challenges=[_challenge_dict(c) for c in challenges],
+                    challenges=challenge_dicts,
                 )
             )
+            if hot_copy is not None:
+                await hot_copy.set_belief(
+                    symbol,
+                    horizon,
+                    {
+                        "symbol": symbol,
+                        "horizon": horizon,
+                        "issue_date": as_of,
+                        "probabilities": probabilities,
+                        "total_weight": result.total_weight,
+                        "top_keys": top_keys,
+                        "no_edge": bool(reasons),
+                        "no_edge_reasons": reasons,
+                        "challenges": challenge_dicts,
+                    },
+                )
             belief_forecast = replace(
                 issued,
                 forecast_id=forecast_id_for(symbol, as_of, horizon, BELIEF_MODEL),
