@@ -5,6 +5,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { StockPage } from "./pages/StockPage";
 import { CalibrationPage } from "./pages/CalibrationPage";
+import { AlertsPage } from "./pages/AlertsPage";
 
 export function App() {
   return (
@@ -20,6 +21,7 @@ export function App() {
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/stocks/:symbol" element={<StockPage />} />
                 <Route path="/calibration" element={<CalibrationPage />} />
+                <Route path="/alerts" element={<AlertsPage />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
             </AppShell>
