@@ -1,0 +1,94 @@
+{
+  "uid": "stocksense-calibration",
+  "title": "Calibration",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "timezone": "browser",
+  "time": { "from": "now-7d", "to": "now" },
+  "refresh": "",
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "About this dashboard",
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
+      "options": {
+        "mode": "markdown",
+        "content": "All-history coverage and error of each forecasting model against resolved forecasts (PHASE-03 §6.11, `docs/PHASE-03-uncertainty-core.md`). These gauges are set by the gateway's `GET /v1/calibration` handler (`services/gateway/src/stocksense_gateway/routers/calibration.py`) each time it is called, so they only move when that endpoint is hit (the dev-dashboard operations page's Calibration tab, or a scheduled scrape/poll of it) and are **not continuously computed** — add a periodic caller (e.g. the EOD cron) if you want these to update without a request. Nominal coverage targets are 50%, 80% and 90%; a model tracking its target closely is well-calibrated."
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "80% CI coverage (target 0.80)",
+      "description": "stocksense_calibration_coverage_80_ratio by model and horizon.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [
+        {
+          "expr": "stocksense_calibration_coverage_80_ratio",
+          "legendFormat": "{{model}} h{{horizon}}"
+        }
+      ],
+      "thresholds": {
+        "steps": [{ "value": 0.8, "color": "green" }]
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "50% and 90% CI coverage",
+      "description": "stocksense_calibration_coverage_50_ratio (target 0.50) and stocksense_calibration_coverage_90_ratio (target 0.90).",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [
+        { "expr": "stocksense_calibration_coverage_50_ratio", "legendFormat": "50% {{model}} h{{horizon}}" },
+        { "expr": "stocksense_calibration_coverage_90_ratio", "legendFormat": "90% {{model}} h{{horizon}}" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Mean CRPS (lower is better)",
+      "description": "stocksense_calibration_mean_crps by model and horizon - the quantile forecast's continuous ranked probability score, all-history.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "stocksense_calibration_mean_crps", "legendFormat": "{{model}} h{{horizon}}" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Mean Brier score (lower is better)",
+      "description": "stocksense_calibration_mean_brier by model and horizon - the 3-way scenario forecast's Brier score, all-history.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "stocksense_calibration_mean_brier", "legendFormat": "{{model}} h{{horizon}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Resolved forecasts behind the report",
+      "description": "stocksense_calibration_resolved_forecasts",
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "stocksense_calibration_resolved_forecasts" }]
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {}
+      }
+    ]
+  }
+}

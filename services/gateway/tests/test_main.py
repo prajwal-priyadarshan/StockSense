@@ -447,6 +447,34 @@ def test_calibration_is_empty_before_any_forecast_resolves() -> None:
     assert body == {"resolved_forecasts": 0, "windows": []}
 
 
+def test_calibration_publishes_all_history_gauges_for_grafana() -> None:
+    """PHASE-03 §16 (2026-10-13): the Grafana calibration dashboard reads these gauges, not the
+    JSON response, so a request must leave them set to the all-history numbers."""
+    from stocksense_gateway.routers.calibration import coverage_80_ratio, mean_crps
+
+    resolved = [
+        ResolvedRow(
+            forecast_id="f0",
+            symbol="INFY",
+            model="ewma_normal",
+            horizon=1,
+            origin="live",
+            maturity_date=date(2026, 1, 1),
+            covered_50=True,
+            covered_80=True,
+            covered_90=True,
+            crps=0.02,
+            brier=0.4,
+            width_80=0.03,
+        )
+    ]
+    app = create_app(_FakeAppState(resolved=resolved), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        client.get("/v1/calibration", headers=_auth_headers())
+    assert coverage_80_ratio.labels(model="ewma_normal", horizon="1")._value.get() == 1.0
+    assert mean_crps.labels(model="ewma_normal", horizon="1")._value.get() == 0.02
+
+
 def _belief(
     symbol: str, horizon: int, rerate: float, derate: float, no_edge: bool = False
 ) -> dict[str, object]:
