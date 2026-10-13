@@ -14,7 +14,9 @@ const NAV_ITEMS = [
 ];
 
 function FeedDot({ status }: { status: string | undefined }) {
-  const color = status === "connected" ? "var(--up)" : status === "down" ? "var(--down)" : "var(--warn)";
+  // UI-SPEC §8 "Disconnected": the dot turns --warn, not --down - --down means "price down", a
+  // different meaning, and reusing it here would make colour carry two meanings at once (§11).
+  const color = status === "connected" ? "var(--up)" : "var(--warn)";
   const label = status ?? "unknown";
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--s-1)" }}>
