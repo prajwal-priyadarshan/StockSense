@@ -1,0 +1,130 @@
+/* Global rules that consume tokens.css. Kept separate from tokens.css so that file stays an exact
+   copy of docs/UI-SPEC.md §4. Nothing here hard-codes a colour, size or spacing value (§15). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: var(--lh-normal);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* Rule from §4: every number uses the mono font with tabular numerals so columns align and
+   digits do not jitter as they update. */
+.numeric {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* §11 accessibility: a visible 2px focus ring in --accent on every interactive element. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* §12: no horizontal page scroll at any width, but a wide table may scroll within its own
+   container (the design-guidance note folded into this build). */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+
+th,
+td {
+  text-align: left;
+  padding: var(--s-2) var(--s-3);
+  border-bottom: var(--border-w) solid var(--border);
+  white-space: nowrap;
+}
+
+th {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: var(--fs-sm);
+}
+
+td.numeric,
+th.numeric {
+  text-align: right;
+}
+
+tbody tr:hover {
+  background: var(--bg-subtle);
+  cursor: pointer;
+}
+
+/* §1.5 / §11: the 150ms fade on value change, gated behind prefers-reduced-motion. */
+.fade-on-change {
+  transition: opacity var(--transition);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-on-change {
+    transition: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.warn {
+  color: var(--warn);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.faint {
+  color: var(--text-faint);
+}
