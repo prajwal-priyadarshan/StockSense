@@ -17,7 +17,7 @@ from typing import Protocol
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from stocksense_clock import Clock, LiveClock
+from stocksense_clock import IST, Clock, LiveClock
 from stocksense_config import Settings
 from stocksense_data_access import (
     AlertsRepository,
@@ -41,7 +41,7 @@ from stocksense_observability import (
     render_latest,
     run_checks,
 )
-from stocksense_workflows.client import start_deep_analysis
+from stocksense_workflows.client import start_deep_analysis, start_eod_refresh
 from stocksense_workflows.trading import TradeProposalWorkflow
 from stocksense_workflows.trading_activities import cancel_open_orders
 from temporalio.client import Client
@@ -126,6 +126,15 @@ class AppState:
             raise
         return description.status.name.lower() if description.status else None
 
+    async def refresh_stale_belief(self) -> str:
+        """Chat's fast-refresh hook (PHASE-06 §16 2026-10-13): start, or join, today's
+        `EodWorkflow` and return its workflow id without waiting for it to finish. Safe to call
+        on every stale-belief question - idempotent, and never blocks the chat response on a
+        full day's recompute."""
+        as_of = self.clock.now().astimezone(IST).date()
+        handle = await start_eod_refresh(await self._temporal_client(), as_of)
+        return str(handle.id)
+
     async def analysis_progress(self, workflow_id: str) -> list[str] | None:
         """The stages `DeepAnalysisWorkflow` has reached so far (PHASE-06 §16 2026-10-13: SSE
         progress), via its `progress` query. None when no run has that id."""
@@ -194,6 +203,7 @@ class AppStateProtocol(Protocol):
     async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str: ...
     async def analysis_status(self, workflow_id: str) -> str | None: ...
     async def analysis_progress(self, workflow_id: str) -> list[str] | None: ...
+    async def refresh_stale_belief(self) -> str: ...
 
 
 def _build_llm(settings: Settings, clock: Clock) -> LLMGateway | None:

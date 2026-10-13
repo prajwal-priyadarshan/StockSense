@@ -249,6 +249,7 @@ class _FakeAppState:
         self.started: list[tuple[str, int]] = []
         self.analysis_statuses: dict[str, str] = {}
         self.analysis_progress_by_id: dict[str, list[str]] = {}
+        self.refresh_calls = 0
         self.live_state = _FakeLiveState(has_quote=has_quote)
         self.belief_hot_copy = _FakeBeliefHotCopy(dashboard_beliefs)
         self.redis = _FakeRedis()
@@ -283,6 +284,10 @@ class _FakeAppState:
 
     async def analysis_progress(self, workflow_id: str) -> list[str] | None:
         return self.analysis_progress_by_id.get(workflow_id)
+
+    async def refresh_stale_belief(self) -> str:
+        self.refresh_calls += 1
+        return "eod-2026-10-13"
 
     async def readiness_checks(self) -> dict[str, HealthCheck]:
         async def ok() -> None:
@@ -514,12 +519,20 @@ def test_calibration_publishes_all_history_gauges_for_grafana() -> None:
 
 
 def _belief(
-    symbol: str, horizon: int, rerate: float, derate: float, no_edge: bool = False
+    symbol: str,
+    horizon: int,
+    rerate: float,
+    derate: float,
+    no_edge: bool = False,
+    issue_date: date | None = None,
 ) -> dict[str, object]:
     return {
         "symbol": symbol,
         "horizon": horizon,
-        "issue_date": date(2026, 10, 5),
+        # Fresh by default (today, per the fake clock's real wall-clock "now") so no existing
+        # test accidentally trips the chat staleness/fast-refresh hook below. Pass issue_date
+        # explicitly to test that hook.
+        "issue_date": issue_date or datetime.now(UTC).date(),
         "probabilities": {"rerate": rerate, "range": 1 - rerate - derate, "derate": derate},
         "total_weight": 1.5,
         "top_keys": [["technical.breakout_20d:strong", 0.9]],
@@ -596,6 +609,35 @@ def test_a_belief_question_streams_route_tokens_and_done() -> None:
     assert events[-1][1]["reasons"] == ["no model configured"]
     streamed = "".join(str(data["text"]) for name, data in events if name == "token")
     assert "re-rating probability 61%" in streamed
+
+
+def test_a_stale_belief_states_its_age_and_triggers_a_refresh() -> None:
+    old = _belief("INFY", 5, 0.61, 0.12, issue_date=date(2026, 9, 1))
+    fake = _FakeAppState(beliefs=[old])
+    app = create_app(fake, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        response = client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": "what is the belief for INFY over 5 sessions"},
+            headers=_auth_headers(),
+        )
+    done = _sse_events(response.text)[-1][1]
+    assert fake.refresh_calls == 1
+    assert any("days old" in r and "eod-2026-10-13" in r for r in done["reasons"])
+
+
+def test_a_fresh_belief_does_not_trigger_a_refresh() -> None:
+    fake = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.12)])
+    app = create_app(fake, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": "what is the belief for INFY over 5 sessions"},
+            headers=_auth_headers(),
+        )
+    assert fake.refresh_calls == 0
 
 
 def test_streamed_tokens_reassemble_into_the_stored_answer() -> None:
