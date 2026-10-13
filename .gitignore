@@ -29,6 +29,9 @@ logs/
 .coverage
 htmlcov/
 
+# Local MLflow tracking store (infra/scripts/run_calibration; PHASE-03 §16 2026-10-13)
+replay/mlruns/
+
 # OS/Editor
 .DS_Store
 .vscode/

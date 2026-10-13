@@ -6,9 +6,11 @@ requires-python = ">=3.11"
 dependencies = [
     "aiokafka>=0.11",
     "pyyaml>=6.0",
+    "mlflow-skinny>=2.14,<3",
     "stocksense_clock",
     "stocksense_data_access",
     "stocksense_events",
+    "stocksense_quant",
     "stocksense_schemas",
 ]
 
@@ -16,6 +18,7 @@ dependencies = [
 stocksense_clock = { workspace = true }
 stocksense_data_access = { workspace = true }
 stocksense_events = { workspace = true }
+stocksense_quant = { workspace = true }
 stocksense_schemas = { workspace = true }
 
 [build-system]
