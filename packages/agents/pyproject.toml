@@ -6,11 +6,13 @@ requires-python = ">=3.11"
 dependencies = [
     "stocksense_belief",
     "stocksense_llm_client",
+    "stocksense_trading",
 ]
 
 [tool.uv.sources]
 stocksense_belief = { workspace = true }
 stocksense_llm_client = { workspace = true }
+stocksense_trading = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

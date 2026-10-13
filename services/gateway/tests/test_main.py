@@ -834,7 +834,9 @@ def test_an_unknown_analysis_is_not_found_and_a_running_one_reports_its_status()
 
 
 def test_approving_a_proposal_that_is_awaiting_sends_the_signal() -> None:
-    state = _FakeAppState()
+    # A fresh, supporting belief is required: proposal_sanity (PHASE-07 §15) re-checks the
+    # current belief at approval time, not just whatever justified the proposal originally.
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
         response = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers())
@@ -843,12 +845,43 @@ def test_approving_a_proposal_that_is_awaiting_sends_the_signal() -> None:
 
 
 def test_a_proposal_that_is_not_awaiting_cannot_be_approved() -> None:
-    state = _FakeAppState()
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
         response = client.post("/v1/proposals/done/approve", headers=_auth_headers())
     assert response.status_code == 409
     assert state.signals == []
+
+
+def test_proposal_sanity_blocks_approval_when_no_current_belief_supports_it() -> None:
+    """PHASE-07 §15 handoff: the Skeptic's proposal_sanity check, implemented fully. No belief at
+    all for the proposal's (symbol, horizon) any more is one of the things it blocks on."""
+    state = _FakeAppState()  # no beliefs configured
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers())
+    assert response.status_code == 409
+    assert "proposal_sanity_no_current_belief" in response.json()["detail"]
+    assert state.signals == []  # the workflow is never signalled
+
+
+def test_proposal_sanity_still_shows_on_a_listed_proposal_without_blocking_the_list() -> None:
+    state = _FakeAppState()  # no beliefs configured -> the "awaiting" proposal is unsupported
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/proposals", headers=_auth_headers()).json()
+    awaiting = next(p for p in body if p["proposal_id"] == "awaiting")
+    checks = [c["check"] for c in awaiting["proposal_sanity"]]
+    assert "proposal_sanity_no_current_belief" in checks
+
+
+def test_rejecting_a_proposal_is_never_blocked_by_proposal_sanity() -> None:
+    state = _FakeAppState()  # no beliefs configured
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post("/v1/proposals/awaiting/reject", headers=_auth_headers())
+    assert response.status_code == 202
+    assert state.signals == [("awaiting", "reject", "operator")]
 
 
 def test_the_kill_switch_needs_the_password_again() -> None:

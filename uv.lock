@@ -2719,12 +2719,14 @@ source = { editable = "packages/agents" }
 dependencies = [
     { name = "stocksense-belief" },
     { name = "stocksense-llm-client" },
+    { name = "stocksense-trading" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "stocksense-belief", editable = "packages/belief" },
     { name = "stocksense-llm-client", editable = "packages/llm_client" },
+    { name = "stocksense-trading", editable = "packages/trading" },
 ]
 
 [[package]]
@@ -2875,6 +2877,7 @@ dependencies = [
     { name = "stocksense-observability" },
     { name = "stocksense-quant" },
     { name = "stocksense-schemas" },
+    { name = "stocksense-trading" },
     { name = "stocksense-workflows" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -2893,6 +2896,7 @@ requires-dist = [
     { name = "stocksense-observability", editable = "packages/observability" },
     { name = "stocksense-quant", editable = "packages/quant" },
     { name = "stocksense-schemas", editable = "packages/schemas" },
+    { name = "stocksense-trading", editable = "packages/trading" },
     { name = "stocksense-workflows", editable = "workflows" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
