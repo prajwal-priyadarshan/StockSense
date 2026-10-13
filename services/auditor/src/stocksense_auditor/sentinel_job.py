@@ -1,14 +1,23 @@
 """Run the Sentinel over the latest beliefs (PHASE-06 §6.3). Metrics are `belief.<scenario>.<h>`
 for each symbol. Each rule keeps its state per symbol, so an alert fires on a crossing, and the
-alert records the belief that caused it."""
+alert records the belief that caused it.
+
+PHASE-06 §16 (2026-10-13): a written alert is also published on the `alerts` Redis channel, for
+the push gateway's `AlertRelay` to fan out over WebSocket. Publishing is best-effort — a Redis
+hiccup must never stop an alert from being durably recorded in `ledger.alerts`.
+"""
 
 from __future__ import annotations
 
+import json
+import logging
 from datetime import datetime, timedelta
 from typing import Any
 
-from stocksense_alerts.sentinel import Rule, SubjectState, evaluate_all
-from stocksense_data_access import AlertsRepository, BeliefRepository, PostgresPool
+from stocksense_alerts.sentinel import Alert, Rule, SubjectState, evaluate_all
+from stocksense_data_access import AlertsRepository, BeliefRepository, PostgresPool, RedisClient
+
+logger = logging.getLogger(__name__)
 
 
 def belief_observations(
@@ -25,7 +34,25 @@ def belief_observations(
     return observations, causes
 
 
-async def run_sentinel(pool: PostgresPool, now: datetime) -> dict[str, int]:
+async def _publish_alert(redis: RedisClient, alert: Alert, severity: str) -> None:
+    payload = {
+        "alert_id": alert.alert_id,
+        "rule_id": alert.rule_id,
+        "subject": alert.subject,
+        "severity": severity,
+        "value": alert.value,
+        "fired_at": alert.fired_at.isoformat(),
+        "causes": list(alert.causes),
+    }
+    try:
+        await redis.publish("alerts", json.dumps(payload))
+    except Exception:  # noqa: BLE001 - a push failure must never fail the alert write
+        logger.warning("sentinel_alert_publish_failed", extra={"alert_id": alert.alert_id})
+
+
+async def run_sentinel(
+    pool: PostgresPool, now: datetime, redis: RedisClient | None = None
+) -> dict[str, int]:
     alerts_repo = AlertsRepository(pool)
     rules = [
         Rule.parse(
@@ -51,14 +78,17 @@ async def run_sentinel(pool: PostgresPool, now: datetime) -> dict[str, int]:
     severity_by_rule = {r.rule_id: r.severity for r in rules}
     written = 0
     for alert in alerts:
+        severity = severity_by_rule[alert.rule_id]
         if await alerts_repo.insert_alert(
             alert_id=alert.alert_id,
             rule_id=alert.rule_id,
             subject=alert.subject,
-            severity=severity_by_rule[alert.rule_id],
+            severity=severity,
             value=alert.value,
             fired_at=alert.fired_at,
             causes=list(alert.causes),
         ):
             written += 1
+            if redis is not None:
+                await _publish_alert(redis, alert, severity)
     return {"rules": len(rules), "alerts": written}

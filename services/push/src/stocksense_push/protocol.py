@@ -67,3 +67,19 @@ class ResyncRequiredMessage(BaseModel):
     type: Literal["resync_required"] = "resync_required"
     seq: int
     ts: str
+
+
+class AlertMessage(BaseModel):
+    # Relayed from the `alerts` Redis channel (PHASE-06 §16 2026-10-13: a WebSocket channel
+    # replacing the dev dashboard's fetch-on-tab-open pattern). Mirrors `ledger.alerts`.
+    model_config = ConfigDict(frozen=True)
+    type: Literal["alert"] = "alert"
+    seq: int
+    ts: str
+    alert_id: str
+    rule_id: str
+    subject: str
+    severity: str
+    value: float
+    fired_at: str
+    causes: list[str] = []

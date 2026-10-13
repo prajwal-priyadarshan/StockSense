@@ -24,6 +24,7 @@ from stocksense_data_access import (
     BarsRepository,
     BeliefRepository,
     PostgresPool,
+    RedisClient,
     TradingRepository,
 )
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
@@ -86,7 +87,11 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
             origin="live",
             histories=histories,
         )
-        sentinel = await run_sentinel(pool, clock.now())
+        redis = RedisClient(settings.redis_url)
+        try:
+            sentinel = await run_sentinel(pool, clock.now(), redis)
+        finally:
+            await redis.close()
         reconciliation = await reconcile_positions(TradingRepository(pool), clock.now())
     finally:
         await pool.close()

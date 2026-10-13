@@ -26,7 +26,7 @@ from stocksense_observability import (
 from stocksense_schemas import ViewSubscriptionsPayload
 
 from stocksense_push.handlers import PushConnectionHandler
-from stocksense_push.relay import QuoteRelay
+from stocksense_push.relay import AlertRelay, QuoteRelay
 from stocksense_push.sessions import SessionRegistry
 
 SERVICE_NAME = "push-gateway"
@@ -58,14 +58,17 @@ class AppState:
         self.relay = QuoteRelay(
             self.redis, self.registry, self.clock, self.settings.push_conflation_ms
         )
+        self.alert_relay = AlertRelay(self.redis, self.registry, self.clock)
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
         configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
         await self.producer.start()
         await self.relay.start()
+        await self.alert_relay.start()
 
     async def stop(self) -> None:
+        await self.alert_relay.stop()
         await self.relay.stop()
         await self.producer.stop()
         await self.redis.close()
