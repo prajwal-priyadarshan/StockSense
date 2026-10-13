@@ -35,6 +35,7 @@ members = [
     "stocksense-gateway",
     "stocksense-llm-client",
     "stocksense-market-data",
+    "stocksense-news-scout",
     "stocksense-observability",
     "stocksense-price-scout",
     "stocksense-push",
@@ -2932,6 +2933,25 @@ requires-dist = [
     { name = "stocksense-config", editable = "packages/config" },
     { name = "stocksense-observability", editable = "packages/observability" },
     { name = "websocket-client", specifier = ">=1.8" },
+]
+
+[[package]]
+name = "stocksense-news-scout"
+version = "0.1.0"
+source = { editable = "services/scouts/news" }
+dependencies = [
+    { name = "httpx" },
+    { name = "stocksense-clock" },
+    { name = "stocksense-data-access" },
+    { name = "stocksense-documents" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-data-access", editable = "packages/data_access" },
+    { name = "stocksense-documents", editable = "packages/documents" },
 ]
 
 [[package]]
