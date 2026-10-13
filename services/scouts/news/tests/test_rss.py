@@ -43,7 +43,7 @@ def test_parse_rss_handles_a_missing_source_element() -> None:
 
 
 def test_parse_rss_returns_empty_list_for_a_feed_with_no_items() -> None:
-    empty = "<rss version=\"2.0\"><channel><title>Empty</title></channel></rss>"
+    empty = '<rss version="2.0"><channel><title>Empty</title></channel></rss>'
     assert parse_rss(empty) == []
 
 

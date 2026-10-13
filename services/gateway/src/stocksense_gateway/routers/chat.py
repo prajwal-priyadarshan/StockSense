@@ -116,9 +116,7 @@ async def _stale_belief_reasons(state: Any, routed: Route) -> tuple[str, ...]:
     if age_days <= STALE_CALENDAR_DAYS:
         return ()
     workflow_id = await state.refresh_stale_belief()
-    return (
-        f"this belief is {age_days} days old; a refresh has been triggered ({workflow_id})",
-    )
+    return (f"this belief is {age_days} days old; a refresh has been triggered ({workflow_id})",)
 
 
 async def _facts(state: Any, routed: Route) -> list[Fact]:
