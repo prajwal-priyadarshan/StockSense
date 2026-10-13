@@ -14,17 +14,64 @@
     <title>StockSense — Dev Dashboard</title>
     <link rel="stylesheet" href="tokens.css" />
     <style>
-      body { margin: 2rem; }
-      h1 { font-size: 1.25rem; }
-      #login { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-      input, button { padding: 0.4rem 0.6rem; }
-      table { margin-top: 1rem; }
-      .status { display: inline-block; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-sm); font-size: 0.85rem; }
-      .status.ok { background: var(--color-ok); }
-      .status.bad { background: var(--color-bad); }
-      .status.unknown { background: var(--color-unknown); }
-      #error { margin-top: 0.5rem; }
-      .belief-bar { display: flex; height: 0.65rem; width: 7rem; border-radius: var(--radius-sm); overflow: hidden; }
+      body { margin: 0; padding: 2rem; max-width: 72rem; margin-inline: auto; }
+      h1 {
+        font-size: 1.4rem;
+        margin: 0 0 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+      h1::before {
+        content: "";
+        display: inline-block;
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 50%;
+        background: var(--color-accent);
+        box-shadow: 0 0 10px var(--color-accent);
+      }
+      #login {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        margin-bottom: 1.25rem;
+        padding: var(--space-md);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-card);
+        flex-wrap: wrap;
+      }
+      input, button { padding: 0.45rem 0.75rem; }
+      #login-btn {
+        background: var(--color-accent);
+        color: #0a0e16;
+        border-color: var(--color-accent);
+        font-weight: 600;
+      }
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: var(--space-xs) var(--space-sm);
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 500;
+        margin-left: auto;
+      }
+      .status::before {
+        content: "";
+        width: 0.4rem;
+        height: 0.4rem;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .status.ok { background: rgba(22, 163, 74, 0.16); color: #4ade80; }
+      .status.bad { background: rgba(220, 38, 38, 0.16); color: #f87171; }
+      .status.unknown { background: rgba(75, 85, 99, 0.25); color: var(--color-muted); }
+      #error { margin-bottom: 1rem; }
+      .belief-bar { display: flex; height: 0.6rem; width: 7rem; border-radius: 999px; overflow: hidden; background: var(--color-border-soft); }
       .belief-bar span { display: block; height: 100%; }
       .belief-bar .r { background: var(--color-rerate); } .belief-bar .g { background: var(--color-range); } .belief-bar .d { background: var(--color-derate); }
       .belief-bar.no-edge { opacity: 0.4; }
