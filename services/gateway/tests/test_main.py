@@ -63,6 +63,14 @@ class _FakeLiveState:
         return {"ltp": "1500.5", "volume": "1000"}
 
 
+class _FakeBeliefHotCopy:
+    def __init__(self, cached: dict[tuple[str, int], dict[str, object]] | None = None) -> None:
+        self._cached = cached or {}
+
+    async def get_belief(self, symbol: str, horizon: int) -> dict[str, object] | None:
+        return self._cached.get((symbol, horizon))
+
+
 class _FakeRedis:
     async def hgetall(self, key: str) -> dict[str, str]:
         return {"status": "connected", "updated_at": datetime.now(UTC).isoformat()}
@@ -220,6 +228,7 @@ class _FakeAppState:
         resolved: list[ResolvedRow] | None = None,
         beliefs: list[dict[str, object]] | None = None,
         evidence: list[object] | None = None,
+        dashboard_beliefs: dict[tuple[str, int], dict[str, object]] | None = None,
     ) -> None:
         self.clock = _FakeClock()
         self.settings = _FakeSettings()
@@ -239,6 +248,7 @@ class _FakeAppState:
         self.started: list[tuple[str, int]] = []
         self.analysis_statuses: dict[str, str] = {}
         self.live_state = _FakeLiveState(has_quote=has_quote)
+        self.belief_hot_copy = _FakeBeliefHotCopy(dashboard_beliefs)
         self.redis = _FakeRedis()
         self.default_user_id = uuid.uuid4()
         self._ready = ready
@@ -316,6 +326,29 @@ def test_dashboard_returns_quotes_for_watchlist_symbols() -> None:
         body = response.json()
         assert body["quotes"][0]["symbol"] == "INFY"
         assert body["market_status"] == "normal"
+
+
+def test_dashboard_quote_carries_a_belief_panel_from_the_hot_copy() -> None:
+    """PHASE-04 §16 (2026-10-13): the dashboard belief panel reads the Redis hot copy, not the
+    ledger, so it is present on every quote the watchlist already fetched."""
+    cached = {
+        ("INFY", 5): {
+            "probabilities": {"rerate": 0.6, "range": 0.3, "derate": 0.1},
+            "no_edge": False,
+        }
+    }
+    app = create_app(_FakeAppState(dashboard_beliefs=cached), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/dashboard", headers=_auth_headers()).json()
+    belief = body["quotes"][0]["belief"]
+    assert belief == {"horizon": 5, "rerate": 0.6, "range": 0.3, "derate": 0.1, "no_edge": False}
+
+
+def test_dashboard_quote_belief_is_none_without_a_cached_belief() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/dashboard", headers=_auth_headers()).json()
+    assert body["quotes"][0]["belief"] is None
 
 
 def test_stock_page_returns_quote_and_bars() -> None:

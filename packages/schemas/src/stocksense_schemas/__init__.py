@@ -3,6 +3,7 @@
 from stocksense_schemas.api_models import (
     BarModel,
     BeliefModel,
+    BeliefSummaryModel,
     CalibrationResponse,
     CalibrationWindowModel,
     DashboardResponse,
@@ -39,6 +40,7 @@ __all__ = [
     "Bar1sPayload",
     "BarModel",
     "BeliefModel",
+    "BeliefSummaryModel",
     "CalibrationResponse",
     "CalibrationWindowModel",
     "ForecastModel",

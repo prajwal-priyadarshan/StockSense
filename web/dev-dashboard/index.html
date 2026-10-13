@@ -24,6 +24,11 @@
       .status.bad { background: #dc2626; }
       .status.unknown { background: #6b7280; }
       #error { color: #f87171; margin-top: 0.5rem; }
+      .belief-bar { display: flex; height: 0.65rem; width: 7rem; border-radius: 0.2rem; overflow: hidden; }
+      .belief-bar span { display: block; height: 100%; }
+      .belief-bar .r { background: #22c55e; } .belief-bar .g { background: #a3a3a3; } .belief-bar .d { background: #ef4444; }
+      .belief-bar.no-edge { opacity: 0.4; }
+      .belief-empty { color: #6b7280; }
     </style>
   </head>
   <body>
@@ -46,6 +51,7 @@
           <th>Vol</th>
           <th>Realized vol</th>
           <th>Vol z-score</th>
+          <th>Belief (5d)</th>
         </tr>
       </thead>
       <tbody></tbody>

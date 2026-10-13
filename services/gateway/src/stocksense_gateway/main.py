@@ -23,6 +23,7 @@ from stocksense_data_access import (
     AlertsRepository,
     AnalysisReportsRepository,
     BarsRepository,
+    BeliefHotCopy,
     BeliefRepository,
     ConversationsRepository,
     ForecastsRepository,
@@ -85,6 +86,7 @@ class AppState:
         self.llm = _build_llm(self.settings, self.clock)
         self.watchlist_repo = WatchlistRepository(self.postgres)
         self.live_state = LiveStateStore(self.redis)
+        self.belief_hot_copy = BeliefHotCopy(self.redis)
         self.default_user_id = DEFAULT_USER_ID
 
     async def start(self) -> None:
@@ -165,6 +167,7 @@ class AppStateProtocol(Protocol):
     analysis_repo: AnalysisReportsRepository
     llm: LLMGateway | None
     live_state: LiveStateStore
+    belief_hot_copy: BeliefHotCopy
     clock: Clock
     redis: RedisClient
     default_user_id: uuid.UUID
