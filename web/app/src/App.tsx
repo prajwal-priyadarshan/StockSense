@@ -8,6 +8,7 @@ import { CalibrationPage } from "./pages/CalibrationPage";
 import { AlertsPage } from "./pages/AlertsPage";
 import { ChatPage } from "./pages/ChatPage";
 import { TradingPage } from "./pages/TradingPage";
+import { SettingsPage } from "./pages/SettingsPage";
 
 export function App() {
   return (
@@ -26,6 +27,7 @@ export function App() {
                 <Route path="/alerts" element={<AlertsPage />} />
                 <Route path="/chat" element={<ChatPage />} />
                 <Route path="/trading" element={<TradingPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
             </AppShell>
