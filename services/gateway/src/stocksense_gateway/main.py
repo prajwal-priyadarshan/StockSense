@@ -17,12 +17,13 @@ from typing import Protocol
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from stocksense_clock import Clock, LiveClock
+from stocksense_clock import IST, Clock, LiveClock
 from stocksense_config import Settings
 from stocksense_data_access import (
     AlertsRepository,
     AnalysisReportsRepository,
     BarsRepository,
+    BeliefHotCopy,
     BeliefRepository,
     ConversationsRepository,
     ForecastsRepository,
@@ -40,7 +41,7 @@ from stocksense_observability import (
     render_latest,
     run_checks,
 )
-from stocksense_workflows.client import start_deep_analysis
+from stocksense_workflows.client import start_deep_analysis, start_eod_refresh
 from stocksense_workflows.trading import TradeProposalWorkflow
 from stocksense_workflows.trading_activities import cancel_open_orders
 from temporalio.client import Client
@@ -85,6 +86,7 @@ class AppState:
         self.llm = _build_llm(self.settings, self.clock)
         self.watchlist_repo = WatchlistRepository(self.postgres)
         self.live_state = LiveStateStore(self.redis)
+        self.belief_hot_copy = BeliefHotCopy(self.redis)
         self.default_user_id = DEFAULT_USER_ID
 
     async def start(self) -> None:
@@ -123,6 +125,27 @@ class AppState:
                 return None
             raise
         return description.status.name.lower() if description.status else None
+
+    async def refresh_stale_belief(self) -> str:
+        """Chat's fast-refresh hook (PHASE-06 §16 2026-10-13): start, or join, today's
+        `EodWorkflow` and return its workflow id without waiting for it to finish. Safe to call
+        on every stale-belief question - idempotent, and never blocks the chat response on a
+        full day's recompute."""
+        as_of = self.clock.now().astimezone(IST).date()
+        handle = await start_eod_refresh(await self._temporal_client(), as_of)
+        return str(handle.id)
+
+    async def analysis_progress(self, workflow_id: str) -> list[str] | None:
+        """The stages `DeepAnalysisWorkflow` has reached so far (PHASE-06 §16 2026-10-13: SSE
+        progress), via its `progress` query. None when no run has that id."""
+        try:
+            handle = (await self._temporal_client()).get_workflow_handle(workflow_id)
+            stages = await handle.query("progress")
+        except RPCError as exc:
+            if exc.status == RPCStatusCode.NOT_FOUND:
+                return None
+            raise
+        return list(stages)
 
     async def signal_proposal(self, proposal_id: str, decision: str, by: str) -> None:
         """Send an approve or reject signal to the proposal's approval workflow."""
@@ -165,6 +188,7 @@ class AppStateProtocol(Protocol):
     analysis_repo: AnalysisReportsRepository
     llm: LLMGateway | None
     live_state: LiveStateStore
+    belief_hot_copy: BeliefHotCopy
     clock: Clock
     redis: RedisClient
     default_user_id: uuid.UUID
@@ -178,6 +202,8 @@ class AppStateProtocol(Protocol):
     async def set_killswitch(self, *, active: bool, reason: str, by: str) -> list[str]: ...
     async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str: ...
     async def analysis_status(self, workflow_id: str) -> str | None: ...
+    async def analysis_progress(self, workflow_id: str) -> list[str] | None: ...
+    async def refresh_stale_belief(self) -> str: ...
 
 
 def _build_llm(settings: Settings, clock: Clock) -> LLMGateway | None:

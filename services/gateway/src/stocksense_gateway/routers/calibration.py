@@ -1,6 +1,12 @@
 """GET /v1/calibration - rolling and all-history calibration of every model against its resolved
 forecasts (PHASE-03 §6.11). Computed from the ledger on each request; cache it once the ledger
-is large enough for that to matter."""
+is large enough for that to matter.
+
+PHASE-03 §16 (2026-10-13): each computation also sets Prometheus gauges (by model, horizon and
+window) for the Grafana calibration dashboard (infra/grafana/dashboards/calibration.json). Only
+the all-history window is published as a gauge, since Grafana would otherwise show several
+overlapping series per (model, horizon) with no way to tell which window a line belongs to.
+"""
 
 from __future__ import annotations
 
@@ -8,11 +14,22 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 from stocksense_data_access.forecasts_repo import ResolvedRow
+from stocksense_observability import gauge
 from stocksense_quant.auditor import ALL_HISTORY, ResolvedRecord, rolling_summaries
 from stocksense_schemas import CalibrationResponse, CalibrationWindowModel
 
 router = APIRouter()
 WINDOWS: tuple[int, ...] = (20, 60, 250, ALL_HISTORY)
+
+_LABELS = ["model", "horizon"]
+coverage_50_ratio = gauge("calibration_coverage_50_ratio", "50% CI coverage, all-history", _LABELS)
+coverage_80_ratio = gauge("calibration_coverage_80_ratio", "80% CI coverage, all-history", _LABELS)
+coverage_90_ratio = gauge("calibration_coverage_90_ratio", "90% CI coverage, all-history", _LABELS)
+mean_crps = gauge("calibration_mean_crps", "mean CRPS, all-history", _LABELS)
+mean_brier = gauge("calibration_mean_brier", "mean Brier score, all-history", _LABELS)
+resolved_forecasts_count = gauge(
+    "calibration_resolved_forecasts", "resolved forecasts behind the calibration report"
+)
 
 
 def calibration_windows(rows: list[ResolvedRow]) -> list[dict[str, Any]]:
@@ -46,11 +63,26 @@ def calibration_windows(rows: list[ResolvedRow]) -> list[dict[str, Any]]:
     ]
 
 
+def _publish_gauges(windows: list[dict[str, Any]], resolved_forecasts: int) -> None:
+    resolved_forecasts_count.set(resolved_forecasts)
+    for window in windows:
+        if window["window"] != ALL_HISTORY:
+            continue
+        labels = {"model": window["model"], "horizon": str(window["horizon"])}
+        coverage_50_ratio.labels(**labels).set(window["coverage_50"])
+        coverage_80_ratio.labels(**labels).set(window["coverage_80"])
+        coverage_90_ratio.labels(**labels).set(window["coverage_90"])
+        mean_crps.labels(**labels).set(window["mean_crps"])
+        mean_brier.labels(**labels).set(window["mean_brier"])
+
+
 @router.get("/calibration", response_model=CalibrationResponse)
 async def get_calibration(request: Request) -> CalibrationResponse:
     state = request.app.state.app_state
     rows = await state.forecasts_repo.resolved_rows()
+    windows = calibration_windows(rows)
+    _publish_gauges(windows, len(rows))
     return CalibrationResponse(
         resolved_forecasts=len(rows),
-        windows=[CalibrationWindowModel(**window) for window in calibration_windows(rows)],
+        windows=[CalibrationWindowModel(**window) for window in windows],
     )

@@ -3,8 +3,14 @@
 
 // The gateway defaults to port 8004. Point the page elsewhere with ?gateway=http://host:port/v1.
 const GATEWAY = new URLSearchParams(location.search).get("gateway") || "http://localhost:8004/v1";
+// PHASE-06 §16 (2026-10-13): the push gateway's WebSocket now carries fired alerts (channel
+// "alerts"), replacing the old fetch-on-tab-open-only view with live delivery.
+const PUSH_WS = new URLSearchParams(location.search).get("push") || "ws://localhost:8003/ws";
 let token = null;
 let activeTab = "screener";
+let alertSocket = null;
+const liveAlerts = []; // most-recent-first; merged into alertsView with the fetched history
+let unseenAlerts = 0;
 
 const $ = (id) => document.getElementById(id);
 
@@ -78,7 +84,41 @@ function panel(...nodes) {
 function setTab(name) {
   activeTab = name;
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("active", b.dataset.tab === name);
+  if (name === "alerts") {
+    unseenAlerts = 0;
+    updateAlertBadge();
+  }
   render();
+}
+
+function updateAlertBadge() {
+  const badge = $("alert-badge");
+  badge.textContent = String(unseenAlerts);
+  badge.hidden = unseenAlerts === 0;
+}
+
+// ---- live alerts over WebSocket (replaces fetch-only polling, PHASE-06 §16) --------------------
+
+function connectAlertSocket() {
+  if (alertSocket) return;
+  alertSocket = new WebSocket(PUSH_WS);
+  alertSocket.onopen = () => alertSocket.send(JSON.stringify({ type: "subscribe", channels: ["alerts"] }));
+  alertSocket.onclose = () => {
+    alertSocket = null;
+    if (token) setTimeout(connectAlertSocket, 3000); // reconnect while signed in
+  };
+  alertSocket.onerror = () => alertSocket && alertSocket.close();
+  alertSocket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type !== "alert") return;
+    liveAlerts.unshift(message);
+    if (activeTab === "alerts") {
+      render();
+    } else {
+      unseenAlerts += 1;
+      updateAlertBadge();
+    }
+  };
 }
 
 async function render() {
@@ -238,11 +278,22 @@ async function portfolioView() {
 }
 
 async function alertsView() {
-  const alerts = await api("/alerts?limit=50");
+  const fetched = await api("/alerts?limit=50");
+  // Merge alerts delivered live over the WebSocket (liveAlerts, most-recent-first) with the
+  // fetched history, de-duplicated by alert_id so a reload or a slow fetch never double-lists
+  // one that already arrived live.
+  const seen = new Set();
+  const merged = [];
+  for (const a of [...liveAlerts, ...fetched]) {
+    if (seen.has(a.alert_id)) continue;
+    seen.add(a.alert_id);
+    merged.push(a);
+  }
+  merged.sort((a, b) => (a.fired_at < b.fired_at ? 1 : -1));
   panel(
-    el("p", { class: "muted", text: "Alerts fire once when a condition crosses, and respect each rule's cooldown." }),
+    el("p", { class: "muted", text: `Alerts fire once when a condition crosses, and respect each rule's cooldown. Live via WebSocket (${alertSocket && alertSocket.readyState === 1 ? "connected" : "disconnected"}).` }),
     table(["Fired", "Rule", "Subject", "Severity", "Value", "Causes"],
-      alerts.map((a) => el("tr", {}, [cell(a.fired_at), cell(a.rule_id), cell(a.subject), cell(a.severity), cell(a.value), cell(a.causes.join(", "))]))),
+      merged.map((a) => el("tr", {}, [cell(a.fired_at), cell(a.rule_id), cell(a.subject), cell(a.severity), cell(a.value), cell(a.causes.join(", "))]))),
   );
 }
 
@@ -304,6 +355,7 @@ $("login").addEventListener("submit", async (event) => {
     $("password").value = "";
     $("who").textContent = "signed in";
     $("tabs").hidden = false;
+    connectAlertSocket();
     render();
   } catch (err) {
     showError(err.message);

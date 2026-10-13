@@ -8,6 +8,7 @@ from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
     Counter,
+    Gauge,
     Histogram,
     generate_latest,
 )
@@ -37,6 +38,12 @@ def histogram(
         registry=REGISTRY,
         buckets=buckets,
     )
+
+
+def gauge(name: str, description: str, labelnames: Sequence[str] = ()) -> Gauge:
+    """A point-in-time value that can go up or down, e.g. a calibration statistic recomputed on
+    each request rather than accumulated (PHASE-03 §16 2026-10-13: the calibration dashboard)."""
+    return Gauge(f"{_PREFIX}{name}", description, labelnames=labelnames, registry=REGISTRY)
 
 
 def render_latest() -> tuple[bytes, str]:

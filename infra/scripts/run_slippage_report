@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Compares the simulated broker's slippage model against realised quotes, over every symbol
+with daily bars in the ledger (PHASE-07 §16 2026-10-13: "the slippage-versus-quotes report").
+
+Read-only; writes a Markdown report to `replay/reports/`. See
+`stocksense_replay.slippage_report` for the methodology.
+
+Usage: infra/scripts/run_slippage_report [--out PATH]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+from stocksense_config import Settings
+from stocksense_data_access import BarsRepository, PostgresPool
+from stocksense_domain import Symbol
+from stocksense_replay.slippage_report import render_slippage_markdown, sample_slippage_vs_quotes
+
+REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "replay" / "reports"
+MIN_BARS_PER_SYMBOL = 30
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=None)
+    args = parser.parse_args()
+
+    settings = Settings()
+    pool = PostgresPool(settings.postgres_dsn)
+    await pool.open()
+    try:
+        repo = BarsRepository(pool)
+        async with pool.connection() as conn:
+            rows = await conn.fetch("SELECT DISTINCT symbol FROM market.bars_1d ORDER BY symbol")
+        start = datetime(2000, 1, 1, tzinfo=UTC)
+        end = datetime.now(UTC)
+        bars_by_symbol = {}
+        for row in rows:
+            symbol = str(row["symbol"])
+            bars = await repo.read_bars("1d", Symbol(symbol), start, end)
+            if len(bars) >= MIN_BARS_PER_SYMBOL:
+                bars_by_symbol[symbol] = bars
+    finally:
+        await pool.close()
+
+    samples = sample_slippage_vs_quotes(bars_by_symbol)
+    report = render_slippage_markdown(samples, symbols=len(bars_by_symbol))
+
+    out = args.out or REPORTS_DIR / f"slippage-vs-quotes-{date.today().isoformat()}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(report, encoding="utf-8")
+    print(f"wrote {out} ({len(samples)} samples across {len(bars_by_symbol)} symbols)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

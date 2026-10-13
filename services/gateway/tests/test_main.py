@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
@@ -61,6 +62,14 @@ class _FakeLiveState:
         if not self._has_quote:
             return {}
         return {"ltp": "1500.5", "volume": "1000"}
+
+
+class _FakeBeliefHotCopy:
+    def __init__(self, cached: dict[tuple[str, int], dict[str, object]] | None = None) -> None:
+        self._cached = cached or {}
+
+    async def get_belief(self, symbol: str, horizon: int) -> dict[str, object] | None:
+        return self._cached.get((symbol, horizon))
 
 
 class _FakeRedis:
@@ -220,6 +229,7 @@ class _FakeAppState:
         resolved: list[ResolvedRow] | None = None,
         beliefs: list[dict[str, object]] | None = None,
         evidence: list[object] | None = None,
+        dashboard_beliefs: dict[tuple[str, int], dict[str, object]] | None = None,
     ) -> None:
         self.clock = _FakeClock()
         self.settings = _FakeSettings()
@@ -238,7 +248,10 @@ class _FakeAppState:
         self.analysis_repo = _FakeAnalysisRepo(completed=[])
         self.started: list[tuple[str, int]] = []
         self.analysis_statuses: dict[str, str] = {}
+        self.analysis_progress_by_id: dict[str, list[str]] = {}
+        self.refresh_calls = 0
         self.live_state = _FakeLiveState(has_quote=has_quote)
+        self.belief_hot_copy = _FakeBeliefHotCopy(dashboard_beliefs)
         self.redis = _FakeRedis()
         self.default_user_id = uuid.uuid4()
         self._ready = ready
@@ -268,6 +281,13 @@ class _FakeAppState:
 
     async def analysis_status(self, workflow_id: str) -> str | None:
         return self.analysis_statuses.get(workflow_id)
+
+    async def analysis_progress(self, workflow_id: str) -> list[str] | None:
+        return self.analysis_progress_by_id.get(workflow_id)
+
+    async def refresh_stale_belief(self) -> str:
+        self.refresh_calls += 1
+        return "eod-2026-10-13"
 
     async def readiness_checks(self) -> dict[str, HealthCheck]:
         async def ok() -> None:
@@ -316,6 +336,29 @@ def test_dashboard_returns_quotes_for_watchlist_symbols() -> None:
         body = response.json()
         assert body["quotes"][0]["symbol"] == "INFY"
         assert body["market_status"] == "normal"
+
+
+def test_dashboard_quote_carries_a_belief_panel_from_the_hot_copy() -> None:
+    """PHASE-04 §16 (2026-10-13): the dashboard belief panel reads the Redis hot copy, not the
+    ledger, so it is present on every quote the watchlist already fetched."""
+    cached = {
+        ("INFY", 5): {
+            "probabilities": {"rerate": 0.6, "range": 0.3, "derate": 0.1},
+            "no_edge": False,
+        }
+    }
+    app = create_app(_FakeAppState(dashboard_beliefs=cached), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/dashboard", headers=_auth_headers()).json()
+    belief = body["quotes"][0]["belief"]
+    assert belief == {"horizon": 5, "rerate": 0.6, "range": 0.3, "derate": 0.1, "no_edge": False}
+
+
+def test_dashboard_quote_belief_is_none_without_a_cached_belief() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/dashboard", headers=_auth_headers()).json()
+    assert body["quotes"][0]["belief"] is None
 
 
 def test_stock_page_returns_quote_and_bars() -> None:
@@ -447,13 +490,49 @@ def test_calibration_is_empty_before_any_forecast_resolves() -> None:
     assert body == {"resolved_forecasts": 0, "windows": []}
 
 
+def test_calibration_publishes_all_history_gauges_for_grafana() -> None:
+    """PHASE-03 §16 (2026-10-13): the Grafana calibration dashboard reads these gauges, not the
+    JSON response, so a request must leave them set to the all-history numbers."""
+    from stocksense_gateway.routers.calibration import coverage_80_ratio, mean_crps
+
+    resolved = [
+        ResolvedRow(
+            forecast_id="f0",
+            symbol="INFY",
+            model="ewma_normal",
+            horizon=1,
+            origin="live",
+            maturity_date=date(2026, 1, 1),
+            covered_50=True,
+            covered_80=True,
+            covered_90=True,
+            crps=0.02,
+            brier=0.4,
+            width_80=0.03,
+        )
+    ]
+    app = create_app(_FakeAppState(resolved=resolved), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        client.get("/v1/calibration", headers=_auth_headers())
+    assert coverage_80_ratio.labels(model="ewma_normal", horizon="1")._value.get() == 1.0
+    assert mean_crps.labels(model="ewma_normal", horizon="1")._value.get() == 0.02
+
+
 def _belief(
-    symbol: str, horizon: int, rerate: float, derate: float, no_edge: bool = False
+    symbol: str,
+    horizon: int,
+    rerate: float,
+    derate: float,
+    no_edge: bool = False,
+    issue_date: date | None = None,
 ) -> dict[str, object]:
     return {
         "symbol": symbol,
         "horizon": horizon,
-        "issue_date": date(2026, 10, 5),
+        # Fresh by default (today, per the fake clock's real wall-clock "now") so no existing
+        # test accidentally trips the chat staleness/fast-refresh hook below. Pass issue_date
+        # explicitly to test that hook.
+        "issue_date": issue_date or datetime.now(UTC).date(),
         "probabilities": {"rerate": rerate, "range": 1 - rerate - derate, "derate": derate},
         "total_weight": 1.5,
         "top_keys": [["technical.breakout_20d:strong", 0.9]],
@@ -530,6 +609,35 @@ def test_a_belief_question_streams_route_tokens_and_done() -> None:
     assert events[-1][1]["reasons"] == ["no model configured"]
     streamed = "".join(str(data["text"]) for name, data in events if name == "token")
     assert "re-rating probability 61%" in streamed
+
+
+def test_a_stale_belief_states_its_age_and_triggers_a_refresh() -> None:
+    old = _belief("INFY", 5, 0.61, 0.12, issue_date=date(2026, 9, 1))
+    fake = _FakeAppState(beliefs=[old])
+    app = create_app(fake, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        response = client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": "what is the belief for INFY over 5 sessions"},
+            headers=_auth_headers(),
+        )
+    done = _sse_events(response.text)[-1][1]
+    assert fake.refresh_calls == 1
+    assert any("days old" in r and "eod-2026-10-13" in r for r in done["reasons"])
+
+
+def test_a_fresh_belief_does_not_trigger_a_refresh() -> None:
+    fake = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.12)])
+    app = create_app(fake, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": "what is the belief for INFY over 5 sessions"},
+            headers=_auth_headers(),
+        )
+    assert fake.refresh_calls == 0
 
 
 def test_streamed_tokens_reassemble_into_the_stored_answer() -> None:
@@ -663,6 +771,57 @@ def test_a_completed_analysis_returns_its_stored_report() -> None:
     assert body["status"] == "completed" and body["stages"][-1] == "done"
 
 
+def _parse_sse(raw: str) -> list[tuple[str, dict[str, object]]]:
+    events = []
+    for block in raw.strip().split("\n\n"):
+        lines = block.split("\n")
+        name = lines[0].removeprefix("event: ")
+        data = json.loads(lines[1].removeprefix("data: "))
+        events.append((name, data))
+    return events
+
+
+def test_analysis_stream_emits_a_stage_event_per_new_stage_then_done(monkeypatch) -> None:
+    import stocksense_gateway.routers.analysis as analysis_module
+
+    monkeypatch.setattr(analysis_module, "PROGRESS_POLL_SECONDS", 0)
+    state = _FakeAppState()
+    workflow_id = "deep-INFY-h5-2026-10-06"
+    progress_calls = [["gathering"], ["gathering", "narrating", "saving", "done"]]
+    report = {
+        "workflow_id": workflow_id,
+        "narrative": "done narrative",
+        "answer_source": "template",
+        "stages": ["gathering", "narrating", "saving", "done"],
+    }
+
+    async def fake_progress(wf_id: str) -> list[str] | None:
+        return progress_calls.pop(0) if progress_calls else None
+
+    async def fake_get(wf_id: str) -> dict[str, object] | None:
+        return report if not progress_calls else None
+
+    state.analysis_progress = fake_progress  # type: ignore[method-assign]
+    state.analysis_repo.get = fake_get  # type: ignore[method-assign]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get(f"/v1/analysis/{workflow_id}/stream", headers=_auth_headers())
+    events = _parse_sse(response.text)
+    stage_events = [e for e in events if e[0] == "stage"]
+    assert [e[1]["stage"] for e in stage_events] == ["gathering", "narrating", "saving", "done"]
+    assert events[-1][0] == "done"
+    assert events[-1][1]["narrative"] == "done narrative"
+
+
+def test_analysis_stream_emits_an_error_event_for_an_unknown_workflow() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/analysis/nope/stream", headers=_auth_headers())
+    events = _parse_sse(response.text)
+    assert events == [("error", {"detail": "unknown analysis"})]
+
+
 def test_an_unknown_analysis_is_not_found_and_a_running_one_reports_its_status() -> None:
     state = _FakeAppState()
     state.analysis_statuses["deep-TCS-h1-x"] = "running"
@@ -675,7 +834,9 @@ def test_an_unknown_analysis_is_not_found_and_a_running_one_reports_its_status()
 
 
 def test_approving_a_proposal_that_is_awaiting_sends_the_signal() -> None:
-    state = _FakeAppState()
+    # A fresh, supporting belief is required: proposal_sanity (PHASE-07 §15) re-checks the
+    # current belief at approval time, not just whatever justified the proposal originally.
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
         response = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers())
@@ -684,12 +845,43 @@ def test_approving_a_proposal_that_is_awaiting_sends_the_signal() -> None:
 
 
 def test_a_proposal_that_is_not_awaiting_cannot_be_approved() -> None:
-    state = _FakeAppState()
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
         response = client.post("/v1/proposals/done/approve", headers=_auth_headers())
     assert response.status_code == 409
     assert state.signals == []
+
+
+def test_proposal_sanity_blocks_approval_when_no_current_belief_supports_it() -> None:
+    """PHASE-07 §15 handoff: the Skeptic's proposal_sanity check, implemented fully. No belief at
+    all for the proposal's (symbol, horizon) any more is one of the things it blocks on."""
+    state = _FakeAppState()  # no beliefs configured
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers())
+    assert response.status_code == 409
+    assert "proposal_sanity_no_current_belief" in response.json()["detail"]
+    assert state.signals == []  # the workflow is never signalled
+
+
+def test_proposal_sanity_still_shows_on_a_listed_proposal_without_blocking_the_list() -> None:
+    state = _FakeAppState()  # no beliefs configured -> the "awaiting" proposal is unsupported
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/proposals", headers=_auth_headers()).json()
+    awaiting = next(p for p in body if p["proposal_id"] == "awaiting")
+    checks = [c["check"] for c in awaiting["proposal_sanity"]]
+    assert "proposal_sanity_no_current_belief" in checks
+
+
+def test_rejecting_a_proposal_is_never_blocked_by_proposal_sanity() -> None:
+    state = _FakeAppState()  # no beliefs configured
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post("/v1/proposals/awaiting/reject", headers=_auth_headers())
+    assert response.status_code == 202
+    assert state.signals == [("awaiting", "reject", "operator")]
 
 
 def test_the_kill_switch_needs_the_password_again() -> None:

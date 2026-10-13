@@ -315,3 +315,50 @@ No model key is configured, so no live model call has been made. What is verifie
 Not built or not met: news and filings scouts, pgvector, the Event Analyst's LLM extraction, the
 LLM Skeptic review, deterministic replay of recorded calls through the belief pipeline, and any
 measured answer quality from a real model.
+
+### 2026-10-13 update
+
+Still no model key is configured anywhere in this environment (checked `.env`, `.env.example`,
+and every settings/config file) - no live model call has been made this update either. Everything
+below is wired behind the existing `stocksense_llm_client` gateway and will work once a key is
+set; `.env.example` now documents Groq's free tier as the recommended provider, since the gateway
+already speaks its OpenAI-compatible API with no code change (`OpenAICompatibleProvider` + three
+env vars).
+
+Built:
+
+- pgvector (V11): `docs.documents` and `docs.document_chunks` (migration 0020), an ivfflat cosine
+  index, and `DocumentsRepository`. A new `stocksense_documents` package provides dedup content
+  hashing, word-overlap chunking, rule-based ticker tagging, and a deterministic hashing-trick
+  embedding (no model download, no key - explicitly a placeholder, labelled with its own
+  `embedding_model` id so a later real embedding model is a clean migration, not a silent mix of
+  incomparable vectors). Verified against the live database: insert, dedup-on-conflict, and cosine
+  similarity search (plain and symbol-filtered) all round-trip correctly.
+- A News Scout (`services/scouts/news`, `stocksense_news_scout`): a generic RSS 2.0 parser plus
+  the dedup/tag/chunk/embed orchestration, tested against a synthetic feed fixture. It ships with
+  no default feed URL - Google News' own RSS states its feed is for "personal, non-commercial
+  use" in "a personal feed reader" only, which ingestion into a research pipeline is not, so it
+  is deliberately not wired in. `NEWS_SCOUT_FEED_URL` must be set to a feed whose terms permit
+  this (a licensed news API, or a company's own investor-relations RSS).
+- The Event Analyst's LLM extraction (`packages/agents/event_analyst.py`): taxonomy-typed
+  candidate events from a document, rejecting any candidate with a non-verbatim quote (reusing
+  the existing quote-validation guardrail) or a field outside the fixed taxonomy. It stops at a
+  validated candidate - it does not supply a likelihood ratio itself, and is not yet wired into
+  the belief engine's evidence feed (`stocksense_belief.evidence`); that wiring, and retraining
+  `lr_tables` for new event-type keys, is its own piece of work and was not attempted here.
+- The LLM Skeptic review (`packages/agents/skeptic_llm.py`): a narrative critique against its
+  facts, flags only, dropping any flag that itself contains recommendation language. Not wired
+  into the deep-analysis report yet (Phase 06's Temporal workflow does not call it).
+- Deterministic replay of recorded calls through the belief pipeline
+  (`packages/agents/tests/test_llm_replay_determinism.py`): records a live Event Analyst
+  extraction call via the existing `CallRecorder`, then replays it from that recording through a
+  fresh gateway whose provider would fail the test if ever actually called, and asserts the
+  accepted/rejected candidates are byte-identical. Also proves a never-recorded input fails
+  closed ("unavailable") rather than silently falling back to a live call.
+
+Not built, with reasons: filings scout - no public source was found this session with terms
+clearly permitting automated ingestion (the same caveat already recorded against the flow scout
+in Phase 04); the `stocksense_documents` framework is source-agnostic, so a filings adapter is a
+configuration/adapter away once a verified source exists. Also not built: any measured answer
+quality from a real model (still genuinely blocked on a model key), and wiring the Event
+Analyst/Skeptic LLM critique into the live belief/deep-analysis pipelines.

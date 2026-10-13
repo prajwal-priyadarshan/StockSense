@@ -12,18 +12,23 @@
   <head>
     <meta charset="utf-8" />
     <title>StockSense — Dev Dashboard</title>
+    <link rel="stylesheet" href="tokens.css" />
     <style>
-      body { font-family: system-ui, sans-serif; margin: 2rem; background: #0b0f14; color: #e5e9f0; }
+      body { margin: 2rem; }
       h1 { font-size: 1.25rem; }
       #login { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-      input, button { font: inherit; padding: 0.4rem 0.6rem; }
-      table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-      th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #2a3240; }
-      .status { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.25rem; font-size: 0.85rem; }
-      .status.ok { background: #16a34a; }
-      .status.bad { background: #dc2626; }
-      .status.unknown { background: #6b7280; }
-      #error { color: #f87171; margin-top: 0.5rem; }
+      input, button { padding: 0.4rem 0.6rem; }
+      table { margin-top: 1rem; }
+      .status { display: inline-block; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-sm); font-size: 0.85rem; }
+      .status.ok { background: var(--color-ok); }
+      .status.bad { background: var(--color-bad); }
+      .status.unknown { background: var(--color-unknown); }
+      #error { margin-top: 0.5rem; }
+      .belief-bar { display: flex; height: 0.65rem; width: 7rem; border-radius: var(--radius-sm); overflow: hidden; }
+      .belief-bar span { display: block; height: 100%; }
+      .belief-bar .r { background: var(--color-rerate); } .belief-bar .g { background: var(--color-range); } .belief-bar .d { background: var(--color-derate); }
+      .belief-bar.no-edge { opacity: 0.4; }
+      .belief-empty { color: var(--color-unknown); }
     </style>
   </head>
   <body>
@@ -46,6 +51,7 @@
           <th>Vol</th>
           <th>Realized vol</th>
           <th>Vol z-score</th>
+          <th>Belief (5d)</th>
         </tr>
       </thead>
       <tbody></tbody>

@@ -28,15 +28,20 @@ from stocksense_clock import Clock
 from stocksense_data_access import RedisClient
 from stocksense_observability import counter, histogram
 
-from stocksense_push.protocol import QuoteMessage
+from stocksense_push.protocol import AlertMessage, QuoteMessage
 from stocksense_push.sessions import SessionRegistry
 
 _LIVE_PATTERN = "live:*"
+_ALERTS_CHANNEL = "alerts"
 
 logger = logging.getLogger(__name__)
 
 quotes_relayed_total = counter(
     "push_quotes_relayed_total", "quote messages sent to WebSocket clients", ["symbol"]
+)
+
+alerts_relayed_total = counter(
+    "push_alerts_relayed_total", "alert messages sent to WebSocket clients", ["rule_id"]
 )
 
 # PHASE-02 §6.11.1: recv_ts is stamped at the tick ingestor and carried through to the `live:`
@@ -137,3 +142,61 @@ class QuoteRelay:
         latency = (now_dt - datetime.fromisoformat(str(recv_ts))).total_seconds()
         if latency >= 0:
             tick_to_push_latency_seconds.observe(latency)
+
+
+class AlertRelay:
+    """`alerts` Redis pub/sub -> WebSocket (PHASE-06 §16 2026-10-13). Unlike quotes, a fired alert
+    is already rate-limited upstream by the Sentinel's per-rule cooldown, so it is relayed as soon
+    as it arrives rather than conflated and flushed on a timer."""
+
+    def __init__(self, redis: RedisClient, registry: SessionRegistry, clock: Clock) -> None:
+        self._redis = redis
+        self._registry = registry
+        self._clock = clock
+        self._listen_task: asyncio.Task[None] | None = None
+
+    async def start(self) -> None:
+        self._listen_task = asyncio.create_task(self._listen())
+
+    async def stop(self) -> None:
+        if self._listen_task is not None:
+            self._listen_task.cancel()
+        self._listen_task = None
+
+    async def _listen(self) -> None:
+        async with self._redis.subscribe(_ALERTS_CHANNEL) as pubsub:
+            async for message in pubsub.listen():
+                if message.get("type") != "message":
+                    continue
+                await self._handle_message(message["data"])
+
+    async def _handle_message(self, data: str) -> None:
+        try:
+            payload = json.loads(data)
+            alert_id = str(payload["alert_id"])
+            rule_id = str(payload["rule_id"])
+            subject = str(payload["subject"])
+            severity = str(payload["severity"])
+            value = float(payload["value"])
+            fired_at = str(payload["fired_at"])
+            causes = [str(c) for c in payload.get("causes", [])]
+        except (TypeError, ValueError, KeyError):
+            logger.warning("push_relay_invalid_alert")
+            return
+        now = self._clock.now().isoformat()
+        for session in self._registry.sessions_subscribed_to(_ALERTS_CHANNEL):
+            if session.sender is None:
+                continue
+            message = AlertMessage(
+                seq=session.next_seq(),
+                ts=now,
+                alert_id=alert_id,
+                rule_id=rule_id,
+                subject=subject,
+                severity=severity,
+                value=value,
+                fired_at=fired_at,
+                causes=causes,
+            )
+            await session.sender.send_json(message.model_dump())
+            alerts_relayed_total.labels(rule_id=rule_id).inc()

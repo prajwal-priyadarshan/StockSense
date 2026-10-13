@@ -87,6 +87,12 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr | None = None
     otel_exporter_otlp_traces_endpoint: str = "http://localhost:4318/v1/traces"
 
+    # News Scout (PHASE-05 §6.2): no default feed - polling a feed you haven't checked the terms
+    # of is a rights question this package cannot answer for you (see stocksense_news_scout's
+    # package docstring for why Google News' RSS specifically is not wired in as a default).
+    news_scout_feed_url: str | None = None
+    news_scout_source_name: str = "rss"
+
     gateway_jwt_secret: SecretStr = SecretStr("dev-only-insecure-secret-change-me")
     gateway_login_password: SecretStr = SecretStr("dev-only-insecure-password-change-me")
 

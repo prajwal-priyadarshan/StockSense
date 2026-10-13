@@ -6,7 +6,12 @@ quantile model on identical issue dates for horizons 1, 5 and 20 sessions, and w
 report to `replay/reports/`. Nothing in the report is hand-edited: rerunning on the same data
 regenerates it byte for byte.
 
-Usage: infra/scripts/run_calibration [--min-history N] [--out PATH]
+Each run is also logged to MLflow (PHASE-03 §16 2026-10-13), local file store by default
+(`replay/mlruns`), as one run per (model, horizon) under the "stocksense-calibration" experiment.
+This is purely informational history - it never affects the promotion gate, which still only
+reads and writes `replay/models/production.json`. Pass --no-mlflow to skip it.
+
+Usage: infra/scripts/run_calibration [--min-history N] [--out PATH] [--no-mlflow]
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ from stocksense_config import Settings
 from stocksense_data_access import BarsRepository, PostgresPool
 from stocksense_domain import Symbol
 from stocksense_quant.evaluation import evaluate_horizon, render_calibration_markdown
+from stocksense_replay import log_calibration_reports
 
 REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "replay" / "reports"
 HORIZONS = (1, 5, 20)
@@ -50,6 +56,7 @@ async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--min-history", type=int, default=100)
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--no-mlflow", action="store_true", help="skip MLflow experiment logging")
     args = parser.parse_args()
 
     settings = Settings()
@@ -80,6 +87,10 @@ async def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(markdown, encoding="utf-8")
     print(f"wrote {out} ({len(series)} symbols, {first} to {last})")
+
+    if not args.no_mlflow:
+        log_calibration_reports(reports, symbols=len(series), first_bar=first, last_bar=last)
+        print("logged to MLflow (stocksense-calibration experiment, replay/mlruns)")
     return 0
 
 

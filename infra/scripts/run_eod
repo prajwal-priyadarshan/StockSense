@@ -30,7 +30,7 @@ from stocksense_auditor.eod import (
 )
 from stocksense_clock import IST, LiveClock, load_holidays, trading_session_window
 from stocksense_config import Settings
-from stocksense_data_access import BarsRepository, PostgresPool
+from stocksense_data_access import BarsRepository, BeliefHotCopy, PostgresPool, RedisClient
 from stocksense_events import EventProducer
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -45,6 +45,7 @@ async def run_live(pool: PostgresPool, settings: Settings, args: argparse.Namesp
     if not args.no_publish:
         producer = EventProducer(settings.kafka_bootstrap_servers, "auditor", clock)
         await producer.start()
+    redis = RedisClient(settings.redis_url)
     try:
         symbols = await symbols_with_daily_bars(pool)
         histories = await load_histories(
@@ -60,10 +61,12 @@ async def run_live(pool: PostgresPool, settings: Settings, args: argparse.Namesp
             known_time=clock.now(),
             origin="live",
             histories=histories,
+            belief_hot_copy=BeliefHotCopy(redis),
         )
     finally:
         if producer is not None:
             await producer.stop()
+        await redis.close()
 
 
 async def run_backfill(pool: PostgresPool, args: argparse.Namespace) -> EodSummary:

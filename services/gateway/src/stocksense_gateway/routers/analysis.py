@@ -4,13 +4,23 @@ stored report at once."""
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from stocksense_clock import IST
 
+from stocksense_gateway.sse import sse_event
+
 router = APIRouter()
+
+# PHASE-06 §16 (2026-10-13): how often the SSE stream re-checks the workflow's progress query.
+# Temporal queries are cheap (served from the worker's in-memory state, no activity/DB round
+# trip), so a short interval doesn't add real load.
+PROGRESS_POLL_SECONDS = 0.5
 
 
 class AnalysisStarted(BaseModel):
@@ -53,3 +63,38 @@ async def get_analysis(workflow_id: str, request: Request) -> dict[str, Any]:
     if status is None:
         raise HTTPException(status_code=404, detail="unknown analysis")
     return {"workflow_id": workflow_id, "status": status}
+
+
+@router.get("/analysis/{workflow_id}/stream")
+async def stream_analysis(workflow_id: str, request: Request) -> StreamingResponse:
+    """SSE progress for a run already started with `POST /analysis` (PHASE-06 §16 2026-10-13,
+    replacing a client having to poll `GET /analysis/{id}` itself). Emits a `stage` event for
+    each stage `DeepAnalysisWorkflow.progress()` reports reaching, then one `done` event with the
+    completed report, or `error` if the id is unknown."""
+    state = request.app.state.app_state
+    return StreamingResponse(_progress_events(state, workflow_id), media_type="text/event-stream")
+
+
+async def _progress_events(state: Any, workflow_id: str) -> AsyncIterator[bytes]:
+    seen: list[str] = []
+    while True:
+        report = await state.analysis_repo.get(workflow_id)
+        if report is not None:
+            yield sse_event(
+                "done",
+                {
+                    "workflow_id": report["workflow_id"],
+                    "narrative": report["narrative"],
+                    "answer_source": report["answer_source"],
+                    "stages": report["stages"],
+                },
+            )
+            return
+        stages = await state.analysis_progress(workflow_id)
+        if stages is None:
+            yield sse_event("error", {"detail": "unknown analysis"})
+            return
+        for stage in stages[len(seen) :]:
+            yield sse_event("stage", {"stage": stage})
+        seen = stages
+        await asyncio.sleep(PROGRESS_POLL_SECONDS)

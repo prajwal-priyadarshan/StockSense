@@ -12,6 +12,21 @@ from datetime import date
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 
+class BeliefSummaryModel(BaseModel):
+    """The latest belief for one symbol, at a glance (PHASE-04 §16 2026-10-13: the dev dashboard
+    belief panel). Sourced from the Redis hot copy, so `None` means "nothing cached yet", not
+    "no belief exists" - a reader that needs the authoritative answer should use
+    `BeliefRepository`/`GET /v1/stocks/{symbol}` instead."""
+
+    model_config = ConfigDict(frozen=True)
+
+    horizon: int
+    rerate: float
+    range: float
+    derate: float
+    no_edge: bool
+
+
 class QuoteModel(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -22,6 +37,7 @@ class QuoteModel(BaseModel):
     volume: int
     realized_vol: float | None = None
     volume_z_score: float | None = None
+    belief: BeliefSummaryModel | None = None
 
 
 class BarModel(BaseModel):

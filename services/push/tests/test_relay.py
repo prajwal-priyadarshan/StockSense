@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 from stocksense_clock import ReplayClock
-from stocksense_push.relay import QuoteRelay, tick_to_push_latency_seconds
+from stocksense_push.relay import AlertRelay, QuoteRelay, tick_to_push_latency_seconds
 from stocksense_push.sessions import SessionRegistry
 
 START = datetime(2026, 9, 23, 4, 0, tzinfo=UTC)
@@ -229,5 +229,98 @@ def test_start_and_stop_manage_background_tasks() -> None:
         await relay.stop()
         assert relay._listen_task is None
         assert relay._flush_task is None
+
+    asyncio.run(run())
+
+
+def _alert_relay(registry: SessionRegistry) -> AlertRelay:
+    redis = AsyncMock()
+    clock = ReplayClock(START, holidays=frozenset())
+    return AlertRelay(redis, registry, clock)
+
+
+_ALERT_PAYLOAD = json.dumps(
+    {
+        "alert_id": "a1",
+        "rule_id": "derate-40",
+        "subject": "INFY",
+        "severity": "warning",
+        "value": 0.55,
+        "fired_at": "2026-10-06T10:00:00+00:00",
+        "causes": ["belief:INFY:5:2026-10-06"],
+    }
+)
+
+
+def test_alert_relay_sends_to_subscribed_sessions_immediately() -> None:
+    async def run() -> None:
+        registry = SessionRegistry()
+        session = registry.create("s1")
+        session.sender = AsyncMock()
+        registry.subscribe("s1", ["alerts"])
+        relay = _alert_relay(registry)
+
+        await relay._handle_message(_ALERT_PAYLOAD)
+
+        session.sender.send_json.assert_awaited_once()
+        (sent,) = session.sender.send_json.await_args.args
+        assert sent["type"] == "alert"
+        assert sent["alert_id"] == "a1"
+        assert sent["seq"] == 1
+        assert sent["causes"] == ["belief:INFY:5:2026-10-06"]
+
+    asyncio.run(run())
+
+
+def test_alert_relay_ignores_sessions_not_subscribed_to_alerts() -> None:
+    async def run() -> None:
+        registry = SessionRegistry()
+        session = registry.create("s1")
+        session.sender = AsyncMock()
+        relay = _alert_relay(registry)
+
+        await relay._handle_message(_ALERT_PAYLOAD)
+
+        session.sender.send_json.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_alert_relay_ignores_malformed_payload() -> None:
+    async def run() -> None:
+        registry = SessionRegistry()
+        session = registry.create("s1")
+        session.sender = AsyncMock()
+        registry.subscribe("s1", ["alerts"])
+        relay = _alert_relay(registry)
+
+        await relay._handle_message("not json")
+
+        session.sender.send_json.assert_not_called()
+
+    asyncio.run(run())
+
+
+def test_alert_relay_start_and_stop_manage_the_listen_task() -> None:
+    async def run() -> None:
+        registry = SessionRegistry()
+        relay = _alert_relay(registry)
+
+        class _NoOpPubSub:
+            async def listen(self):
+                return
+                yield  # pragma: no cover - makes this an async generator; never reached
+
+        @asynccontextmanager
+        async def fake_subscribe(*_channels: str):
+            yield _NoOpPubSub()
+
+        relay._redis.subscribe = fake_subscribe
+
+        await relay.start()
+        assert relay._listen_task is not None
+
+        await relay.stop()
+        assert relay._listen_task is None
 
     asyncio.run(run())

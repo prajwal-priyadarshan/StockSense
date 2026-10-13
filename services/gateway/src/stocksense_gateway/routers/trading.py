@@ -8,10 +8,13 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from stocksense_agents.proposal_sanity import check_proposal_sanity
 from stocksense_clock import IST
+from stocksense_trading.policy import PolicyProposal, TradingPolicy
 from stocksense_trading.positions import Position, portfolio_pnl
 
 router = APIRouter()
+_POLICY = TradingPolicy()  # the only policy version that exists; see packages/trading/policy.py
 
 
 class KillSwitchIn(BaseModel):
@@ -20,7 +23,37 @@ class KillSwitchIn(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
-def _public_proposal(row: dict[str, Any]) -> dict[str, Any]:
+def _as_policy_proposal(row: dict[str, Any]) -> PolicyProposal:
+    return PolicyProposal(
+        proposal_key=f"{row['symbol']}|{row['side']}|{row['horizon']}",
+        symbol=row["symbol"],
+        side=row["side"],
+        horizon=row["horizon"],
+        quantity=row["quantity"],
+        limit_price=row["limit_price"],
+        notional=row["notional"],
+        rationale=row["rationale"] or {},
+    )
+
+
+async def _sanity_challenges(state: Any, row: dict[str, Any]) -> list[dict[str, Any]]:
+    """The Skeptic's proposal_sanity check (PHASE-07 §15 handoff), re-run fresh against the
+    *current* belief every time a proposal is shown or decided - advisory on a list, a hard gate
+    on approval (see `_decide`). Never touches the Temporal workflow or its already-verified
+    approve/reject/expire/kill-switch paths; this is a REST-layer check, before a signal is ever
+    sent."""
+    beliefs = await state.beliefs_repo.latest_beliefs(row["symbol"])
+    current = next((b for b in beliefs if b["horizon"] == row["horizon"]), None)
+    challenges = check_proposal_sanity(
+        _as_policy_proposal(row),
+        _POLICY,
+        current_belief=current,
+        as_of=state.clock.now().astimezone(IST).date(),
+    )
+    return [{"check": c.check, "action": c.action, "factor": c.factor} for c in challenges]
+
+
+def _public_proposal(row: dict[str, Any], sanity: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "proposal_id": row["proposal_id"],
         "symbol": row["symbol"],
@@ -33,6 +66,7 @@ def _public_proposal(row: dict[str, Any]) -> dict[str, Any]:
         "policy_version": row["policy_version"],
         "rationale": row["rationale"],
         "risk_results": row["risk_results"],
+        "proposal_sanity": sanity,
         "expires_at": row["expires_at"].isoformat(),
         "decided_by": row["decided_by"],
     }
@@ -40,16 +74,18 @@ def _public_proposal(row: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/proposals")
 async def list_proposals(request: Request, state: str | None = None) -> list[dict[str, Any]]:
-    rows = await request.app.state.app_state.trading_repo.list_proposals(state)
-    return [_public_proposal(r) for r in rows]
+    app_state = request.app.state.app_state
+    rows = await app_state.trading_repo.list_proposals(state)
+    return [_public_proposal(r, await _sanity_challenges(app_state, r)) for r in rows]
 
 
 @router.get("/proposals/{proposal_id}")
 async def get_proposal(proposal_id: str, request: Request) -> dict[str, Any]:
-    row = await request.app.state.app_state.trading_repo.get_proposal(proposal_id)
+    app_state = request.app.state.app_state
+    row = await app_state.trading_repo.get_proposal(proposal_id)
     if row is None:
         raise HTTPException(status_code=404, detail="unknown proposal")
-    return _public_proposal(row)
+    return _public_proposal(row, await _sanity_challenges(app_state, row))
 
 
 async def _decide(request: Request, proposal_id: str, decision: str, by: str) -> dict[str, Any]:
@@ -61,6 +97,14 @@ async def _decide(request: Request, proposal_id: str, decision: str, by: str) ->
         raise HTTPException(
             status_code=409, detail=f"proposal is {row['state']}, not awaiting approval"
         )
+    if decision == "approve":
+        sanity = await _sanity_challenges(state, row)
+        blocking = [c for c in sanity if c["action"] == "block"]
+        if blocking:
+            raise HTTPException(
+                status_code=409,
+                detail=f"proposal_sanity blocks approval: {[c['check'] for c in blocking]}",
+            )
     await state.signal_proposal(proposal_id, decision, by)
     return {"proposal_id": proposal_id, "signal": decision, "status": "sent"}
 

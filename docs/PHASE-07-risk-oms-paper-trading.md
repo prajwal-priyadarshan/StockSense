@@ -260,3 +260,50 @@ The strongest re-rating probability across symbols is 0.14, against the entry th
 the policy proposes nothing on current beliefs. This is recorded in `replay/reports/paper-2026-10-07.md`,
 and the threshold was not lowered to produce activity. Not built: the replay trading simulation and
 the slippage-versus-quotes report.
+
+### 2026-10-13 update
+
+Built: the Skeptic's `proposal_sanity` check, in full (PHASE-05 §15 handoff:
+"the Skeptic `proposal_sanity` stub to implement fully"). `check_proposal_sanity`
+(`packages/agents/src/stocksense_agents/proposal_sanity.py`) re-checks a proposal against the
+*current* belief for its (symbol, horizon), not the snapshot recorded in its rationale at
+creation time, and blocks when: the belief that justified the proposal was already stale when it
+was created; no belief exists for that key any more; the current belief has since gone stale or
+turned no-edge; or the current probabilities no longer clear the policy's entry/exit threshold
+for that side. Like every Skeptic check it can only downweight/widen/block, never raise
+confidence.
+
+Wired into the gateway's trading router, not the Temporal workflow: `GET /proposals` and
+`/proposals/{id}` show `proposal_sanity` challenges on every listed proposal (advisory - a human
+reviewer sees them before deciding), and `POST .../approve` re-checks it and refuses with 409 if
+any challenge blocks, before a signal is ever sent to Temporal. Rejecting a proposal is never
+blocked by it. This placement was deliberate: wiring it into `trade_mark_approved` instead would
+have changed the control flow the live integration suite
+(`workflows/tests/integration/test_trade_workflow.py`) already exercises directly against
+Temporal (bypassing the gateway entirely), for real regression risk on safety-critical,
+already-verified code, for no corresponding benefit - the REST layer is the only real "front
+door" a human or the ops UI actually uses to approve a proposal. Verified: the gateway test suite
+(53 passed, including new sanity-gate cases) and the live trade-workflow integration suite
+against the real Temporal server (4 passed, unchanged) both green.
+
+Also built: the replay trading simulation and the slippage-versus-quotes report.
+
+`run_trading_replay` (`stocksense_replay.trading_sim`) walks the live, unmodified `TradingPolicy`
+and Risk Warden day by day over every belief_v1 belief/forecast already in the ledger, executing
+a cleared proposal at the next session's open via `SimBroker`. `infra/scripts/run_trading_replay`
+loads the data and writes `replay/reports/trading-replay-h5-2026-10-13.md`: 0 of the available
+history's beliefs clear the policy's entry threshold, so 0 proposals were simulated - the same
+honest finding the live paper report (2026-10-07) already recorded, and nothing was lowered to
+manufacture activity.
+
+The slippage-versus-quotes report (`stocksense_replay.slippage_report`,
+`infra/scripts/run_slippage_report`) is independent of whether the policy trades: for 23,000
+(symbol, day) samples across 50 symbols with real daily bars, it simulates a 1-lot buy and sell
+via `SimBroker` and compares the model's assumed slippage against the realised next-session
+high-low range - the exact comparison `stocksense_trading.simbroker`'s own module docstring
+anticipated ("the model is compared with observed quotes in the paper report"). Result, written
+to `replay/reports/slippage-vs-quotes-2026-10-13.md`: a median simulated slippage of 5.00 bps
+against a median realised next-session range of 188.73 bps - plausible, since slippage should
+ordinarily be a small fraction of a session's full range.
+
+Not built, unchanged from 2026-10-07: the 20-session paper period (calendar-gated).

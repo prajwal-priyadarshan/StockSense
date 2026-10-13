@@ -1,0 +1,12 @@
+run_id: '2026-10-07'
+period_start: '2026-10-07T03:40:02.190403+00:00'
+period_end: '2026-10-07T10:00:00+00:00'
+topics:
+- name: market.ticks
+  raw_ref: 9646f8cfda4e45c89f47fb00eda5f8caf76498e8cae87e68a0188061249c4690
+- name: market.bars.1s
+  raw_ref: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+- name: market.bars.1m
+  raw_ref: fe4be1796e8f54fa634a8971572d7062aa908627ffcae49a96879c05b83785b7
+- name: market.signals
+  raw_ref: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -238,3 +238,42 @@ Built and checked against a real Temporal server (`localhost:7233`):
 
 Not built: a WebSocket alert channel (the page polls), portfolio sync from a broker, SSE progress
 for deep analysis, and the fast-refresh hooks for stale beliefs in chat.
+
+### 2026-10-13 update
+
+Built: a WebSocket alert channel, replacing the dev dashboard's fetch-on-tab-open pattern. A
+written alert is published on a Redis `alerts` channel (`_publish_alert` in
+`services/auditor/src/stocksense_auditor/sentinel_job.py`, best-effort - a publish failure is
+logged and swallowed, never allowed to fail the Sentinel run that already durably wrote the alert
+to `ledger.alerts`). The push gateway's new `AlertRelay` (`services/push/src/stocksense_push/
+relay.py`) subscribes to that channel and fans each alert out immediately (no conflation - alerts
+are already cooldown-limited upstream) to any WebSocket session subscribed to the `alerts`
+channel, mirroring the existing `live:{symbol}` quote relay. The ops page connects on sign-in,
+merges live alerts with its fetched history by `alert_id`, and shows an unseen-count badge.
+Verified with `uv run --package stocksense-push pytest services/push/tests` and `uv run --package
+stocksense-auditor pytest services/auditor/tests/test_sentinel_job.py`.
+
+Still not built at that point: portfolio sync from a broker (Gate A, needs a live account); SSE
+progress for deep analysis; the fast-refresh hooks for stale beliefs in chat.
+
+Also built in this update:
+
+- SSE progress for deep analysis: `GET /v1/analysis/{workflow_id}/stream` polls
+  `DeepAnalysisWorkflow`'s existing `progress` Temporal query and streams a `stage` event per new
+  stage, then `done` with the completed report (or `error` for an unknown id). The underlying
+  `handle.query("progress")` call was already proven against a real Temporal server by
+  `workflows/tests/integration/test_durability.py`, which still passes (3 passed, including a
+  worker-kill mid-analysis case).
+- Fast-refresh hooks for stale beliefs in chat: a belief answer older than 4 calendar days (the
+  same threshold `stocksense_auditor.beliefs.STALE_CALENDAR_DAYS` uses) states its age and starts,
+  or joins, today's `EodWorkflow` via a new `start_eod_refresh` helper
+  (`workflows/src/stocksense_workflows/client.py`) - fire-and-forget, never blocking the chat
+  response on a full day's recompute. Also fixed a latent gap this surfaced: a second start after
+  the first run already completed raised `WorkflowAlreadyStartedError` rather than joining the
+  finished run; `start_eod_refresh` now falls back to the existing handle by id. Verified live
+  against the real Temporal server (joining running / completed / repeat-after-completed runs).
+- The Skeptic's `proposal_sanity` check, in full (handed off from here to Phase 07 - see
+  `docs/PHASE-07-risk-oms-paper-trading.md`'s 2026-10-13 update for what was actually built and
+  where it was wired in).
+
+Portfolio sync from a broker remains not built (Gate A, needs a live account).

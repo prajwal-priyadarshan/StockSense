@@ -8,7 +8,14 @@ requires-python = ">=3.11"
 package = false
 
 [tool.uv.workspace]
-members = ["packages/*", "services/*", "services/scouts/price", "replay", "workflows"]
+members = [
+    "packages/*",
+    "services/*",
+    "services/scouts/price",
+    "services/scouts/news",
+    "replay",
+    "workflows",
+]
 exclude = ["services/scouts"]
 
 [tool.ruff]

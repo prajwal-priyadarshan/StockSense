@@ -25,7 +25,7 @@ from stocksense_data_access import BarsRepository, LiveStateStore
 from stocksense_domain import Symbol
 from stocksense_events import EventProducer
 from stocksense_observability import counter
-from stocksense_schemas import Bar1mPayload, TickPayload
+from stocksense_schemas import Bar1mPayload, Bar1sPayload, SignalPayload, TickPayload
 from stocksense_schemas.envelope import EventEnvelope
 
 from stocksense_stream_engine.bar_builder import BarBuilder
@@ -35,12 +35,19 @@ from stocksense_stream_engine.features.realized_vol import RealizedVolatility
 from stocksense_stream_engine.features.returns import log_return
 from stocksense_stream_engine.features.volume_profile import VolumeProfile
 from stocksense_stream_engine.features.vwap import vwap_deviation as compute_vwap_deviation
+from stocksense_stream_engine.signals import check_range_expansion, check_volume_z_score
 from stocksense_stream_engine.writers import BarWriter, FeaturesWriter
 
 _REALIZED_VOL_WINDOW_30M = 20
 _REALIZED_VOL_WINDOW_5M = 5
 _RANGE_WINDOW = 20
 _VOLUME_PROFILE_LOOKBACK_DAYS = 20
+
+# Signal thresholds (PHASE-02 §6.5.4): not yet calibrated against live data, so these are
+# starting defaults (3 standard deviations; range double its 20-bar average) rather than a
+# tuned value — documented here as a gap the same way the module docstring tracks others.
+_VOLUME_Z_SCORE_THRESHOLD = 3.0
+_RANGE_EXPANSION_THRESHOLD = 2.0
 
 ticks_processed_total = counter(
     "ticks_processed_total", "ticks processed by the stream engine", ["symbol"]
@@ -51,6 +58,7 @@ bars_emitted_total = counter("bars_emitted_total", "finalized bars emitted", ["i
 class SymbolState:
     def __init__(self, symbol: Symbol) -> None:
         self.symbol = symbol
+        self.bar_1s = BarBuilder(symbol, timedelta(seconds=1))
         self.bar_1m = BarBuilder(symbol, timedelta(minutes=1))
         self.realized_vol_30m = RealizedVolatility(_REALIZED_VOL_WINDOW_30M)
         self.realized_vol_5m = RealizedVolatility(_REALIZED_VOL_WINDOW_5M)
@@ -58,6 +66,20 @@ class SymbolState:
         self.previous_close: float | None = None
         self.previous_session_close: float | None = None
         self.volume_profile: VolumeProfile | None = None
+        self.last_cumulative_volume: int | None = None
+
+    def traded_since_last_tick(self, cumulative_volume: int) -> int:
+        """Shares traded since the previous tick. Broker ticks carry the session's cumulative
+        volume, so a bar needs the difference. A drop means a new session has started, and the
+        volume so far is the difference. The first tick after startup has no baseline and counts
+        as zero, so a restart can undercount one tick but never double-count."""
+        previous = self.last_cumulative_volume
+        self.last_cumulative_volume = cumulative_volume
+        if previous is None:
+            return 0
+        if cumulative_volume >= previous:
+            return cumulative_volume - previous
+        return cumulative_volume
 
 
 class StreamEngineHandler:
@@ -113,10 +135,33 @@ class StreamEngineHandler:
         state = await self._state_for(symbol, envelope.known_time)
         tick = envelope.payload
 
-        state.bar_1m.on_tick(envelope.known_time, tick.ltp, tick.volume)
+        qty = state.traded_since_last_tick(tick.volume)
+        state.bar_1s.on_tick(envelope.known_time, tick.ltp, qty)
+        state.bar_1m.on_tick(envelope.known_time, tick.ltp, qty)
         ticks_processed_total.labels(symbol=symbol.value).inc()
 
-        for bar in state.bar_1m.close_due(self._clock.now()):
+        now = self._clock.now()
+        for bar in state.bar_1s.close_due(now):
+            await self._bar_writer.write("1s", bar)
+            bars_emitted_total.labels(interval="1s").inc()
+            await self._producer.publish(
+                "market.bars.1s",
+                Bar1sPayload(
+                    open=bar.open,
+                    high=bar.high,
+                    low=bar.low,
+                    close=bar.close,
+                    volume=bar.volume,
+                    vwap=bar.vwap,
+                    trades=bar.trades,
+                    bar_start=bar.bar_start,
+                    bar_end=bar.bar_end,
+                    is_final=bar.is_final,
+                ),
+                symbol=symbol.value,
+            )
+
+        for bar in state.bar_1m.close_due(now):
             await self._bar_writer.write("1m", bar)
             bars_emitted_total.labels(interval="1m").inc()
 
@@ -157,6 +202,26 @@ class StreamEngineHandler:
                 if state.volume_profile is not None
                 else None
             )
+
+            for crossing in (
+                check_range_expansion(range_expansion, _RANGE_EXPANSION_THRESHOLD, "1m")
+                if range_expansion is not None
+                else None,
+                check_volume_z_score(volume_z_score, _VOLUME_Z_SCORE_THRESHOLD, "1m"),
+            ):
+                if crossing is None:
+                    continue
+                await self._producer.publish(
+                    "market.signals",
+                    SignalPayload(
+                        signal_type=crossing.signal_type,
+                        value=crossing.value,
+                        threshold=crossing.threshold,
+                        window=crossing.window,
+                        z_score=crossing.z_score,
+                    ),
+                    symbol=symbol.value,
+                )
 
             ret = None
             realized_vol_30m = None

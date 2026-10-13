@@ -29,10 +29,33 @@ function setMarketStatus(session) {
 function ensureRow(symbol) {
   if (rows.has(symbol)) return rows.get(symbol);
   const tr = document.createElement("tr");
-  tr.innerHTML = `<td>${symbol}</td><td class="ltp"></td><td class="chg"></td><td class="vol"></td><td class="rv"></td><td class="vz"></td>`;
+  tr.innerHTML = `<td>${symbol}</td><td class="ltp"></td><td class="chg"></td><td class="vol"></td><td class="rv"></td><td class="vz"></td><td class="belief"></td>`;
   $("quotes").querySelector("tbody").appendChild(tr);
   rows.set(symbol, tr);
   return tr;
+}
+
+// PHASE-04 §16 (2026-10-13): the belief panel on the dev dashboard - the operations page
+// (ops.html) already showed beliefs via its Stock tab, but the original dashboard (this page)
+// did not. Reads GET /v1/dashboard's per-quote `belief` field, itself sourced from the Redis hot
+// copy, so no extra request is needed here.
+function renderBelief(tr, belief) {
+  const cell = tr.querySelector(".belief");
+  cell.replaceChildren();
+  if (!belief) {
+    cell.append(Object.assign(document.createElement("span"), { className: "belief-empty", textContent: "no belief yet" }));
+    return;
+  }
+  const bar = document.createElement("div");
+  bar.className = "belief-bar" + (belief.no_edge ? " no-edge" : "");
+  bar.title = `re-rate ${(belief.rerate * 100).toFixed(0)}% / range ${(belief.range * 100).toFixed(0)}% / de-rate ${(belief.derate * 100).toFixed(0)}%` + (belief.no_edge ? " (no edge)" : "");
+  for (const [cls, value] of [["r", belief.rerate], ["g", belief.range], ["d", belief.derate]]) {
+    const span = document.createElement("span");
+    span.className = cls;
+    span.style.width = `${value * 100}%`;
+    bar.append(span);
+  }
+  cell.append(bar);
 }
 
 function renderQuote(symbol, fields) {
@@ -44,6 +67,7 @@ function renderQuote(symbol, fields) {
     if ("realized_vol" in fields.indicators) tr.querySelector(".rv").textContent = fields.indicators.realized_vol;
     if ("volume_z_score" in fields.indicators) tr.querySelector(".vz").textContent = fields.indicators.volume_z_score;
   }
+  if ("belief" in fields) renderBelief(tr, fields.belief);
 }
 
 async function login(password) {
@@ -70,6 +94,7 @@ async function loadDashboard() {
       chg: quote.change,
       vol: quote.volume,
       indicators: { realized_vol: quote.realized_vol, volume_z_score: quote.volume_z_score },
+      belief: quote.belief,
     });
   }
   return body.quotes.map((q) => q.symbol);

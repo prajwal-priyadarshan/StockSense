@@ -22,6 +22,7 @@ from typing import Any, Literal
 
 from stocksense_clock import IST
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
+from stocksense_data_access.belief_hot_copy import BeliefHotCopy
 from stocksense_domain import Symbol
 from stocksense_events import EventProducer
 from stocksense_quant.auditor import (
@@ -112,11 +113,14 @@ async def run_eod(
     origin: Origin = "live",
     closes: Mapping[str, Mapping[date, float]] | None = None,
     histories: Mapping[str, SymbolHistory] | None = None,
+    belief_hot_copy: BeliefHotCopy | None = None,
 ) -> EodSummary:
     """Run one day's cycle. `known_time` is when this day's information became available: the
     live clock for a live run, or the issue session's close for a walk-forward backfill.
     Backfilled forecasts are scored but never feed live drift. Pass `histories` to also run the
-    belief engine for the day."""
+    belief engine for the day, and `belief_hot_copy` to also refresh each belief's Redis hot copy
+    (PHASE-04 §16 2026-10-13) - omitted for a backfill, since a backfill's beliefs are historical
+    and must never overwrite what a live run computed for today."""
     store = ForecastsRepository(pool)
     summary = EodSummary(as_of=as_of)
 
@@ -140,6 +144,7 @@ async def run_eod(
             pool=pool,
             known_time=known_time,
             origin=origin,
+            hot_copy=belief_hot_copy,
         )
         summary.beliefs = beliefs.beliefs
         summary.no_edge = beliefs.no_edge

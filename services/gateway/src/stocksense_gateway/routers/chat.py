@@ -9,7 +9,6 @@ and the facts it was built from. Both the user's message and the answer are stor
 
 from __future__ import annotations
 
-import json
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
@@ -25,13 +24,18 @@ from stocksense_agents.facts import (
     screener_facts,
 )
 from stocksense_agents.narrator import Fact, narrate
+from stocksense_clock import IST
 from stocksense_data_access import MessageRow
 
 from stocksense_gateway.routers.calibration import calibration_windows
+from stocksense_gateway.sse import sse_event
 
 router = APIRouter()
 TOKEN_WORDS = 6  # words per streamed token event
 MAX_MESSAGE_CHARS = 1_000
+# Mirrors stocksense_auditor.beliefs.STALE_CALENDAR_DAYS: the same threshold the belief engine
+# itself uses to flag a day's data as stale (a close older than a long weekend means a feed gap).
+STALE_CALENDAR_DAYS = 4
 
 
 class SessionCreated(BaseModel):
@@ -83,6 +87,7 @@ async def _answer(state: Any, routed: Route) -> tuple[str, list[Fact], str, tupl
     if not routed.answerable:
         return (routed.clarify or "", [], "clarify", ())
     facts = await _facts(state, routed)
+    staleness = await _stale_belief_reasons(state, routed)
     if not facts:
         if routed.intent == "screener":
             message = f"No names lean clearly at {routed.horizon} sessions right now."
@@ -92,9 +97,26 @@ async def _answer(state: Any, routed: Route) -> tuple[str, list[Fact], str, tupl
             message = (
                 f"There is no {routed.intent} for {routed.symbol} at {routed.horizon} sessions yet."
             )
-        return (message, [], "unavailable", ())
+        return (message, [], "unavailable", staleness)
     narrative = await narrate(facts, gateway=state.llm, model=state.settings.llm_model or "")
-    return (narrative.text, facts, narrative.source, narrative.reasons)
+    return (narrative.text, facts, narrative.source, narrative.reasons + staleness)
+
+
+async def _stale_belief_reasons(state: Any, routed: Route) -> tuple[str, ...]:
+    """The fast-refresh hook (PHASE-06 §16 2026-10-13): a belief answer older than the belief
+    engine's own staleness threshold states that fact and triggers a refresh (idempotent - safe
+    to call on every question about it), rather than silently answering from stale data."""
+    if routed.intent != "belief" or not routed.symbol:
+        return ()
+    rows = await state.beliefs_repo.latest_beliefs(routed.symbol)
+    matching = [r for r in rows if r["horizon"] == routed.horizon]
+    if not matching:
+        return ()
+    age_days = (state.clock.now().astimezone(IST).date() - matching[0]["issue_date"]).days
+    if age_days <= STALE_CALENDAR_DAYS:
+        return ()
+    workflow_id = await state.refresh_stale_belief()
+    return (f"this belief is {age_days} days old; a refresh has been triggered ({workflow_id})",)
 
 
 async def _facts(state: Any, routed: Route) -> list[Fact]:
@@ -150,19 +172,15 @@ async def _facts(state: Any, routed: Route) -> list[Fact]:
 async def _events(
     routed: Route, answer: str, facts: list[Fact], source: str, reasons: tuple[str, ...]
 ) -> AsyncIterator[bytes]:
-    yield _sse(
+    yield sse_event(
         "route", {"intent": routed.intent, "symbol": routed.symbol, "horizon": routed.horizon}
     )
     words = answer.split(" ")
     for start in range(0, len(words), TOKEN_WORDS):
         chunk = " ".join(words[start : start + TOKEN_WORDS])
         suffix = " " if start + TOKEN_WORDS < len(words) else ""
-        yield _sse("token", {"text": chunk + suffix})
-    yield _sse(
+        yield sse_event("token", {"text": chunk + suffix})
+    yield sse_event(
         "done",
         {"source": source, "reasons": list(reasons), "facts": [f.text for f in facts]},
     )
-
-
-def _sse(event: str, payload: dict[str, Any]) -> bytes:
-    return f"event: {event}\ndata: {json.dumps(payload)}\n\n".encode()

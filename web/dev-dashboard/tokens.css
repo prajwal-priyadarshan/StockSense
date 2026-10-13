@@ -1,0 +1,75 @@
+/* StockSense dev dashboard design tokens (UI-SPEC.md §15 enhancement hook 1: "all styling flows
+   through tokens.css ... no component hard-codes a colour, size or spacing value").
+
+   The dev dashboard (index.html, app.js) and the operations page (ops.html, ops.js) are
+   deliberately plain, framework-free dev tools (see each file's own header comment), not the
+   real product UI UI-SPEC.md describes (`web/app`, not built yet). This file exists so the two
+   pages at least agree on one palette and don't duplicate it, so that whenever `web/app` is
+   built, this is a small, known starting point rather than two independently-drifted ones.
+
+   Shared by both pages via <link rel="stylesheet" href="tokens.css">, loaded before each page's
+   own <style> block, which may still hold page-specific rules (layout, component structure) -
+   only colour/spacing *values* belong here.
+*/
+
+:root {
+  color-scheme: dark;
+
+  /* Surface and text */
+  --color-bg: #0b0f14;
+  --color-fg: #e5e9f0;
+  --color-border: #2a3240;
+  --color-muted: #9ca3af;
+  --color-surface: #111827;
+
+  /* Status/semantic colours - shared by .status (index.html) and .badge (ops.html) */
+  --color-ok: #16a34a;
+  --color-good: #15803d;
+  --color-bad: #dc2626;
+  --color-danger: #b91c1c;
+  --color-warning: #92400e;
+  --color-unknown: #6b7280;
+  --color-accent: #60a5fa;
+  --color-error-text: #f87171;
+
+  /* The three-way probability bar (re-rate / range / de-rate) - identical in both pages */
+  --color-rerate: #22c55e;
+  --color-range: #a3a3a3;
+  --color-derate: #ef4444;
+
+  /* Spacing */
+  --space-xs: 0.15rem;
+  --space-sm: 0.4rem;
+  --space-md: 0.75rem;
+  --space-lg: 1.5rem;
+
+  --radius-sm: 0.25rem;
+}
+
+body {
+  font-family: system-ui, sans-serif;
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  text-align: left;
+  padding: var(--space-sm) var(--space-sm);
+  border-bottom: 1px solid var(--color-border);
+}
+
+input,
+button,
+select {
+  font: inherit;
+}
+
+#error {
+  color: var(--color-error-text);
+}
