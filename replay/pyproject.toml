@@ -12,6 +12,7 @@ dependencies = [
     "stocksense_events",
     "stocksense_quant",
     "stocksense_schemas",
+    "stocksense_trading",
 ]
 
 [tool.uv.sources]
@@ -20,6 +21,7 @@ stocksense_data_access = { workspace = true }
 stocksense_events = { workspace = true }
 stocksense_quant = { workspace = true }
 stocksense_schemas = { workspace = true }
+stocksense_trading = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

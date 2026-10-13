@@ -3061,6 +3061,7 @@ dependencies = [
     { name = "stocksense-events" },
     { name = "stocksense-quant" },
     { name = "stocksense-schemas" },
+    { name = "stocksense-trading" },
 ]
 
 [package.metadata]
@@ -3073,6 +3074,7 @@ requires-dist = [
     { name = "stocksense-events", editable = "packages/events" },
     { name = "stocksense-quant", editable = "packages/quant" },
     { name = "stocksense-schemas", editable = "packages/schemas" },
+    { name = "stocksense-trading", editable = "packages/trading" },
 ]
 
 [[package]]
