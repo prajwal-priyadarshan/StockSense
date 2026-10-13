@@ -3,6 +3,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { RequireAuth } from "./routes/RequireAuth";
 import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { StockPage } from "./pages/StockPage";
 
 export function App() {
   return (
@@ -16,6 +17,7 @@ export function App() {
               <Routes>
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/stocks/:symbol" element={<StockPage />} />
                 <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Routes>
             </AppShell>
