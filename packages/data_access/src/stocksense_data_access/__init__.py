@@ -10,6 +10,12 @@ from stocksense_data_access.conversations_repo import (
     ConversationsRepository,
     MessageRow,
 )
+from stocksense_data_access.documents_repo import (
+    ChunkRow,
+    DocumentRow,
+    DocumentsRepository,
+    SimilarChunk,
+)
 from stocksense_data_access.forecasts_repo import ForecastsRepository, NewForecast, StoredForecast
 from stocksense_data_access.instruments_repo import InstrumentsRepository
 from stocksense_data_access.live_state import LiveStateStore
@@ -28,8 +34,12 @@ __all__ = [
     "AnalysisReportsRepository",
     "BeliefHotCopy",
     "BeliefRepository",
+    "ChunkRow",
     "ConversationsRepository",
+    "DocumentRow",
+    "DocumentsRepository",
     "MessageRow",
+    "SimilarChunk",
     "ForecastsRepository",
     "NewForecast",
     "StoredForecast",

@@ -29,6 +29,7 @@ members = [
     "stocksense-clock",
     "stocksense-config",
     "stocksense-data-access",
+    "stocksense-documents",
     "stocksense-domain",
     "stocksense-events",
     "stocksense-gateway",
@@ -2822,6 +2823,11 @@ requires-dist = [
     { name = "redis", specifier = ">=5.2" },
     { name = "stocksense-domain", editable = "packages/domain" },
 ]
+
+[[package]]
+name = "stocksense-documents"
+version = "0.1.0"
+source = { editable = "packages/documents" }
 
 [[package]]
 name = "stocksense-domain"
