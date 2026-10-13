@@ -418,3 +418,34 @@ Not done, and not claimed: Gate A items that need a live account (an L1 order en
 kill-switch cancellation, broker-side reconciliation, the walk-through of the runbooks); and all of
 Gate B, which needs written legal answers (V15, V16, V18), data-source terms (V17), a restore drill
 (V19), and the multi-tenant architecture in `docs/MULTI-TENANCY.md`. The system remains single-user.
+
+### 2026-10-13 update
+
+Built, from the pure-engineering backlog:
+
+- A frontend enhancement pass per `docs/UI-SPEC.md` §15, applied to what actually exists
+  (`web/dev-dashboard`'s two static debug pages - `web/app`, the real product frontend §15
+  describes, has not been built in any phase yet, so most of §15's hooks - generated API types,
+  `components/state/`, a copy module - have nothing to attach to). Enhancement hook 1 ("all
+  styling flows through tokens.css") does apply today: `web/dev-dashboard/tokens.css` now holds
+  the colour palette both pages had independently duplicated, as CSS custom properties. Verified
+  in Chrome: both pages, and the full signed-in operations UI (screener, proposals, alerts),
+  render identically to before.
+- Dependency upgrades: same-major-version patch/minor bumps only (asyncpg, boto3/botocore,
+  fastapi, httptools, numpy, the opentelemetry stack, pydantic/pydantic-core, pyjwt, starlette,
+  uvicorn, uvloop, websockets, plus dev tools). Deliberately left alone: `mlflow-skinny` (2.x to
+  3.x), `pandas` (2.x to 3.x), `protobuf` (6.x to 7.x), `cachetools` (5.x to 7.x) and
+  `importlib-metadata` (8.x to 9.x) - all major-version jumps with real surface area this session
+  didn't have room to validate properly. Verified: the full test suite (785 passed), ruff/mypy
+  clean across every package, service and script.
+
+Not built, and explicitly not attempted: isolation-suite audit tooling. This is genuinely
+blocked, not skipped for convenience - `docs/MULTI-TENANCY.md` describes the multi-tenant
+architecture (tenant-scoped rows, RLS policies, `tenant_context_missing_total`) an isolation
+suite would audit, and none of it exists in this codebase yet; the system is still single-user
+(`DEFAULT_USER_ID` is a fixed sentinel, per `services/gateway/src/stocksense_gateway/main.py`'s
+own docstring). An isolation suite needs tenant isolation to audit - building a stub audit tool
+against a single-tenant system would not test anything real, and building the actual multi-tenant
+architecture first is its own large, cross-cutting project (schema migrations across every
+`ledger`/`market`/`trading`/`docs` table, RLS policies, an identity system), not a backlog item.
+Revisit once `docs/PRD.md`'s multi-tenant v2 work actually lands.
