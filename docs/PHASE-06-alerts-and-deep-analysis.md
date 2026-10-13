@@ -238,3 +238,20 @@ Built and checked against a real Temporal server (`localhost:7233`):
 
 Not built: a WebSocket alert channel (the page polls), portfolio sync from a broker, SSE progress
 for deep analysis, and the fast-refresh hooks for stale beliefs in chat.
+
+### 2026-10-13 update
+
+Built: a WebSocket alert channel, replacing the dev dashboard's fetch-on-tab-open pattern. A
+written alert is published on a Redis `alerts` channel (`_publish_alert` in
+`services/auditor/src/stocksense_auditor/sentinel_job.py`, best-effort - a publish failure is
+logged and swallowed, never allowed to fail the Sentinel run that already durably wrote the alert
+to `ledger.alerts`). The push gateway's new `AlertRelay` (`services/push/src/stocksense_push/
+relay.py`) subscribes to that channel and fans each alert out immediately (no conflation - alerts
+are already cooldown-limited upstream) to any WebSocket session subscribed to the `alerts`
+channel, mirroring the existing `live:{symbol}` quote relay. The ops page connects on sign-in,
+merges live alerts with its fetched history by `alert_id`, and shows an unseen-count badge.
+Verified with `uv run --package stocksense-push pytest services/push/tests` and `uv run --package
+stocksense-auditor pytest services/auditor/tests/test_sentinel_job.py`.
+
+Still not built: portfolio sync from a broker (Gate A, needs a live account); SSE progress for
+deep analysis; the fast-refresh hooks for stale beliefs in chat.

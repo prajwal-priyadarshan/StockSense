@@ -352,6 +352,31 @@ better at 1 session (0.4030 vs 0.4086) and worse at 20 sessions (0.4505 vs 0.442
 fits land near zero, which means the evidence has little out-of-sample value on this data. About 22%
 of beliefs are no-edge, mostly from thin-sample downweighting.
 
-Not built: the flow scout (its NSE sources are unverified, V6); the Redis hot copy of beliefs; live
-use of the rate-limited publisher (the class exists and is tested); a belief panel on the old dev
-page (the operations page shows beliefs).
+Not built: the flow scout (its NSE sources are unverified, V6); live use of the rate-limited
+publisher (the class exists and is tested).
+
+### 2026-10-13 update
+
+Built:
+
+- The Redis hot copy of beliefs (`BeliefHotCopy`, `packages/data_access`): `belief:{symbol}:
+  {horizon}` as a JSON hash, refreshed by the live EOD belief job (`run_beliefs_for_day`'s
+  `hot_copy` argument, wired through `run_eod`'s live path only - never the backfill path, since
+  backfilled beliefs are historical and must not overwrite what a live run computed for today).
+  Verified against the live database and Redis: reran `infra/scripts/run_eod --date 2026-10-05`
+  (a day already in the ledger) and read `belief:ADANIENT:5` back out of Redis with the expected
+  probabilities, no-edge reasons and challenges.
+- A belief panel on the old dev dashboard (`web/dev-dashboard/index.html`/`app.js`): a re-rate/
+  range/de-rate bar per watchlist symbol, horizon 5, sourced from `GET /v1/dashboard`'s new
+  `belief` field on each quote (itself read from the hot copy, not the ledger, so the dashboard
+  load stays cheap). The operations page already showed beliefs via its Stock tab; this closes
+  the gap on the original page.
+
+Still not built: the flow scout and live use of the rate-limited publisher, both unchanged from
+2026-10-07. On the publisher: `BeliefPublisher` rate-limits by wall-clock elapsed time against an
+in-process `_last_ms`/`_last_probs`, which only means something for a long-running intraday
+process recomputing beliefs on live ticks. The belief job today is a once-a-day batch script
+(`infra/scripts/run_eod`) that starts a fresh process each run, so wiring the publisher into it
+would reset its state every call and never actually rate-limit anything - a correctness-theatre
+integration, not a real one. This stays blocked on the same live-tick prerequisite as the online
+HMM regime filter (Phase 03) and is not attempted here.

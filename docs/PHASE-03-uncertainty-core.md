@@ -294,6 +294,34 @@ Built and run on the stored daily bars (50 symbols, Sep 2025 to Oct 2026):
   Entries from aggregators are marked "secondary" until checked against NSE's circular.
 - `/v1/calibration` and forecast price bands on `/v1/stocks/{symbol}`.
 
-Not built or not met: the online HMM regime filter in the stream engine (needs live ticks);
-MLflow and Dagster (the production model is a JSON file, `replay/models/production.json`); the
-Grafana calibration dashboard; the 5-session recording prerequisite (calendar-gated).
+Not built or not met: the online HMM regime filter in the stream engine (needs live ticks); the
+5-session recording prerequisite (calendar-gated).
+
+### 2026-10-13 update
+
+Built:
+
+- MLflow experiment tracking for the walk-forward calibration report. `infra/scripts/run_calibration`
+  logs one run per (model, horizon) to a local file store (`replay/mlruns`, no server) under the
+  `stocksense-calibration` experiment, tagged with primary/champion/promoted. Uses `mlflow-skinny`,
+  not full `mlflow` - `mlflow`'s `pyarrow` dependency has no prebuilt wheel for this Python yet and
+  fails building from source (missing Arrow C++/cmake). The production model selection is still
+  only `replay/models/production.json`; MLflow is additional history, not a second gate. Verified
+  with `uv run --package stocksense_replay pytest replay/tests/test_tracking.py` (a real local file
+  store, not mocked) and `uv sync --all-packages`.
+- A Grafana calibration dashboard (`infra/grafana/dashboards/calibration.json`): coverage 50/80/90,
+  mean CRPS, mean Brier, resolved-forecast count, by model and horizon. Backed by new
+  `stocksense_calibration_*` Prometheus gauges, set on every `GET /v1/calibration` call (a new
+  `gauge()` helper lands in `stocksense_observability` next to `counter()`/`histogram()`). The
+  gauges only move when that endpoint is actually called (dashboard view or a poller) - noted on
+  the dashboard itself, since the gateway has no scheduled scrape of its own yet (it isn't in
+  `infra/compose/docker-compose.infra.yml`, same as the other application services per
+  `infra/prometheus/prometheus.yml`'s existing comments).
+
+Not built, with reasons: Dagster. Skipped - Temporal already orchestrates the EOD/calibration
+cycle end to end (`infra/scripts/run_eod`, the Temporal schedule from Phase 06), so a second
+asset-based orchestrator would duplicate that role rather than fill a gap, for a cost (a new
+service, a new scheduler daemon, a new dependency surface) that is hard to justify without a
+concrete asset-lineage need this project actually has. Revisit if a real multi-stage data-asset
+pipeline (e.g. feature materialization with lineage tracking) shows up that Temporal genuinely
+doesn't fit.
