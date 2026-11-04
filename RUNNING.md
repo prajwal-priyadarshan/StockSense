@@ -5,7 +5,7 @@ A step-by-step guide to start the project on your machine, check that it works, 
 Run every command from the project root:
 
 ```bash
-cd /Users/gprajwalpriyadarshan/Desktop/Projects/Tier1/StockSense-AI
+cd /Users/gprajwalpriyadarshan/Desktop/Projects/Tier1/StockSense-AI   # repository root; make targets run backend commands from backend/
 ```
 
 ---
@@ -50,7 +50,7 @@ This runs `uv sync --all-packages` and installs every package in the project.
 Only needed if you plan to commit code:
 
 ```bash
-uv run pre-commit install
+(cd backend && uv run pre-commit install)
 ```
 
 ---

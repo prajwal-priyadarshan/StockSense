@@ -4,7 +4,7 @@
 |--------------|-------------------------------------------------------------------------|
 | Document     | Folder structure, shipped-product target |
 | Status       | Specification — documents the target, does not create it |
-| Last updated | 2026-10-06 |
+| Last updated | 2026-11-04 |
 | Related      | [`ARCHITECTURE.md`](ARCHITECTURE.md) §4, [`TRD.md`](TRD.md) §5, [`UI-SPEC.md`](UI-SPEC.md) |
 
 This is the shape the repository takes when the product is complete and serving many tenants.
@@ -15,6 +15,12 @@ State key: `built` exists and is exercised · `partial` exists, incomplete · `e
 exists with no content · `planned` does not exist yet.
 
 ---
+
+> **Layout update (2026-11-04):** the Python workspace now lives under `backend/` and the web
+> app is `frontend/`. Read every `packages/`, `services/`, `workflows/`, `pipelines/`, `replay/`,
+> `tests/` and `infra/{scripts,migrations,topics.yaml,universes}` path below as relative to
+> `backend/` (scripts and migrations are `backend/scripts` and `backend/migrations`), `web/` as
+> `frontend/` plus `tools/dev-dashboard/`. See ADR-0001.
 
 ## Contents
 

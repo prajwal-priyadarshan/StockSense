@@ -389,8 +389,28 @@ Itemised checklists: [`PHASE-02`](docs/PHASE-02-realtime-data.md) §9 and §14,
 
 ## Repository layout
 
+The repository is split into a Python **backend** and a React **frontend**. The root holds only
+the shared entry points (`Makefile`, docs, deployment infra).
+
 | Path | Contents |
 |---|---|
+| `backend/` | Everything Python, one uv workspace (`backend/pyproject.toml`, `backend/uv.lock`) |
+| `backend/packages/` | Shared libraries: `schemas`, `domain`, `clock`, `events`, `data_access`, `config`, `observability`, `market_data`, `quant`, `belief`, `agents`, `alerts`, `trading`, `documents`, `llm_client` |
+| `backend/services/` | Runtime services: `gateway` (REST/SSE API), `push` (WebSocket), `tick_ingest`, `stream_engine`, `auditor`, `scouts/*`, `sample` |
+| `backend/workflows/`, `backend/pipelines/` | Temporal workflows; Dagster jobs (empty until later phases) |
+| `backend/replay/` | Deterministic replay and backtest harness, reports, model registry |
+| `backend/migrations/`, `backend/scripts/`, `backend/topics.yaml`, `backend/universes/` | SQL migrations, operator scripts, Kafka topics, universe lists |
+| `backend/tests/` | Cross-service unit, replay, integration, property, fault and load suites |
+| `frontend/` | The product web app (React + Vite + TypeScript) |
+| `tools/dev-dashboard/` | Plain-JS feed-debugging dashboard (not the product UI) |
+| `infra/` | Docker Compose, Grafana, Prometheus, OTel collector configs |
+| `docs/` | PRD, architecture, TRD, phase guides, ADRs, runbooks |
+
+Common commands (run from the repository root): `make setup` / `make test` / `make run` for the
+backend, `make fe-install` / `make fe-dev` / `make fe-build` for the frontend, `make check` for
+everything CI runs. Docker images for backend services build with `backend/` as the build context.
+
+---|---|
 | `docs/` | PRD, architecture, TRD, phase guides, ADRs, research notes |
 | `packages/` | `schemas`, `domain`, `clock`, `events`, `data_access`, `config`, `observability`, `market_data`, `quant`, `llm_client` (empty) |
 | `services/` | `tick_ingest`, `stream_engine`, `push`, `gateway`, `scouts/price`, `sample` |
