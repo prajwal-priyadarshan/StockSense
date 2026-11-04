@@ -5,7 +5,7 @@ Runs EodWorkflow at 16:00 IST on weekdays, after the 15:30 close. The workflow's
 trading calendar, so a holiday that falls on a weekday is a clean no-op. Re-running this script
 updates the schedule in place.
 
-Usage: infra/scripts/temporal_schedule
+Usage: backend/scripts/temporal_schedule
 """
 
 from __future__ import annotations

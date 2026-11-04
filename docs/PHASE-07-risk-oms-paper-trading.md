@@ -290,14 +290,14 @@ Also built: the replay trading simulation and the slippage-versus-quotes report.
 
 `run_trading_replay` (`stocksense_replay.trading_sim`) walks the live, unmodified `TradingPolicy`
 and Risk Warden day by day over every belief_v1 belief/forecast already in the ledger, executing
-a cleared proposal at the next session's open via `SimBroker`. `infra/scripts/run_trading_replay`
+a cleared proposal at the next session's open via `SimBroker`. `backend/scripts/run_trading_replay`
 loads the data and writes `replay/reports/trading-replay-h5-2026-10-13.md`: 0 of the available
 history's beliefs clear the policy's entry threshold, so 0 proposals were simulated - the same
 honest finding the live paper report (2026-10-07) already recorded, and nothing was lowered to
 manufacture activity.
 
 The slippage-versus-quotes report (`stocksense_replay.slippage_report`,
-`infra/scripts/run_slippage_report`) is independent of whether the policy trades: for 23,000
+`backend/scripts/run_slippage_report`) is independent of whether the policy trades: for 23,000
 (symbol, day) samples across 50 symbols with real daily bars, it simulates a 1-lot buy and sell
 via `SimBroker` and compares the model's assumed slippage against the realised next-session
 high-low range - the exact comparison `stocksense_trading.simbroker`'s own module docstring

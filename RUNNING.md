@@ -108,7 +108,7 @@ tail -f logs/services/gateway.log
 The dashboard is a plain HTML page. Nothing serves it automatically, so start a small web server in a **separate terminal**:
 
 ```bash
-cd web/dev-dashboard
+cd tools/dev-dashboard
 python3 -m http.server 5500
 ```
 

@@ -4,7 +4,7 @@
 A basic "port is open" check, not a deep readiness probe - good enough to sequence
 `make up` -> `run_migrations` -> `create_topics` without a race (PHASE-01 §6.1).
 
-Usage: infra/scripts/wait_for_infra [--timeout SECONDS]
+Usage: backend/scripts/wait_for_infra [--timeout SECONDS]
 """
 
 from __future__ import annotations

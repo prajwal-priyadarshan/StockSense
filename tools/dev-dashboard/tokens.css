@@ -3,8 +3,8 @@
 
    The dev dashboard (index.html, app.js) and the operations page (ops.html, ops.js) are
    deliberately plain, framework-free dev tools (see each file's own header comment), not the
-   real product UI UI-SPEC.md describes (`web/app`, not built yet). This file exists so the two
-   pages at least agree on one palette and don't duplicate it, so that whenever `web/app` is
+   real product UI UI-SPEC.md describes (`frontend`, not built yet). This file exists so the two
+   pages at least agree on one palette and don't duplicate it, so that whenever `frontend` is
    built, this is a small, known starting point rather than two independently-drifted ones.
 
    Shared by both pages via <link rel="stylesheet" href="tokens.css">, loaded before each page's

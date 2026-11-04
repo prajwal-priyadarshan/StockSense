@@ -8,7 +8,7 @@ this script decides whether today is a trading day and when the session ends; it
 schedule itself. Safe to run on a non-trading day or after the session has already closed: it
 prints why and exits 0 rather than recording nothing useful.
 
-Usage: infra/scripts/record_session
+Usage: backend/scripts/record_session
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from stocksense_config import Settings
 from stocksense_data_access import ObjectStoreClient
 from stocksense_replay import dump_manifest, record_session
 
-MANIFESTS_DIR = Path(__file__).resolve().parent.parent.parent / "replay" / "manifests" / "sessions"
+MANIFESTS_DIR = Path(__file__).resolve().parent.parent / "replay" / "manifests" / "sessions"
 
 
 async def main() -> int:

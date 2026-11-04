@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from pathlib import Path
 
-COMPOSE_FILE = "infra/compose/docker-compose.infra.yml"
+COMPOSE_FILE = str(
+    Path(__file__).resolve().parents[2] / "infra" / "compose" / "docker-compose.infra.yml"
+)
 
 
 def main() -> int:

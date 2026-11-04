@@ -3,7 +3,7 @@ historical beliefs and bars (PHASE-07 §16 2026-10-13: "the replay trading simul
 
 Pure logic: every input is already-loaded data (belief rows, forecast quantiles, daily bars), no
 Postgres access here, so this is deterministic and unit-testable. The caller
-(`infra/scripts/run_trading_replay`) is what reads the ledger.
+(`backend/scripts/run_trading_replay`) is what reads the ledger.
 
 Uses the live `TradingPolicy` unchanged - the entry/exit thresholds are not lowered to produce
 trades, the same restraint the live paper report (`replay/reports/paper-2026-10-07.md`) already

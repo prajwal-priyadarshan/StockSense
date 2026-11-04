@@ -1,5 +1,5 @@
 # Kafka/Redpanda topic catalogue (TRD §6.3). Extend this file as later phases add topics, then
-# run `infra/scripts/create_topics` (idempotent - only creates what's missing).
+# run `backend/scripts/create_topics` (idempotent - only creates what's missing).
 #
 # Phase 01 (sample service proof-of-pattern, runtime config) and Phase 02 (real-time market
 # data) topics only; later phases add their own topics alongside the code that uses them.

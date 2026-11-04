@@ -5,7 +5,7 @@ with daily bars in the ledger (PHASE-07 §16 2026-10-13: "the slippage-versus-qu
 Read-only; writes a Markdown report to `replay/reports/`. See
 `stocksense_replay.slippage_report` for the methodology.
 
-Usage: infra/scripts/run_slippage_report [--out PATH]
+Usage: backend/scripts/run_slippage_report [--out PATH]
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from stocksense_data_access import BarsRepository, PostgresPool
 from stocksense_domain import Symbol
 from stocksense_replay.slippage_report import render_slippage_markdown, sample_slippage_vs_quotes
 
-REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "replay" / "reports"
+REPORTS_DIR = Path(__file__).resolve().parent.parent / "replay" / "reports"
 MIN_BARS_PER_SYMBOL = 30
 
 

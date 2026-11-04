@@ -222,7 +222,7 @@ evals/
 ├── datasets/chat_prompts_v1.jsonl
 ├── run_evals.py
 └── reports/
-infra/migrations/
+backend/migrations/
 ├── 0017_documents_and_chunks.sql
 ├── 0018_challenges.sql
 ├── 0019_conversations.sql

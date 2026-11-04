@@ -238,7 +238,7 @@ catch the most:
 
 ### 6B.11 Developer ergonomics
 
-`infra/scripts/seed_demo_tenant` creates two tenants with sample watchlists and users, because every
+`backend/scripts/seed_demo_tenant` creates two tenants with sample watchlists and users, because every
 developer will otherwise invent their own fixtures and the two-tenant case will go untested locally.
 `scripts/verify_isolation` runs the suite against a live database.
 
@@ -330,7 +330,7 @@ self-hosted deployments (ADR-0015).
 |---|---|
 | Consumer throughput baseline | **Not measured.** No Docker in the build environment, so no live Redpanda/Postgres to benchmark against. Measure on a real machine after `make up`. |
 | Replay speed baseline | **Not measured**, same reason — the in-memory replay-determinism test runs in well under a second, but that exercises no real Kafka/object-store I/O so isn't a meaningful speed baseline. |
-| Migration tool chosen | Plain numbered SQL files under `infra/migrations/`, applied by a small Python runner (`infra/scripts/run_migrations`) that tracks applied filenames in `ledger.schema_migrations` — not Alembic (ADR-0011). |
+| Migration tool chosen | Plain numbered SQL files under `backend/migrations/`, applied by a small Python runner (`backend/scripts/run_migrations`) that tracks applied filenames in `ledger.schema_migrations` — not Alembic (ADR-0011). |
 | Deviations from plan | (1) `replay/` was made a proper uv workspace member (`stocksense_replay`, with a `src/` layout matching every other package) rather than loose top-level scripts, so imports and pytest discovery work reliably — packaging detail, not a scope change. (2) Added `EventProducer.publish_raw()` (not itemized in §6.6.1) so the replay player can re-publish a recorded envelope byte-for-byte without minting a new `event_id`. (3) Added `BitemporalRepository.insert_fact(..., on_conflict=...)` for the DB-level half of consumer idempotency (§6.6.2 calls for both a Redis check *and* a DB constraint; the original `insert_fact` signature only had the former covered). (4) Added ADR-0011 for the migration-tool choice (not pre-listed in Phase 00's ADR set, since the need only became concrete in this phase). |
 | Date completed | 2026-09-23 — **code-complete**: all 7 packages, migrations, infra compose/observability config, the sample service, and the replay harness are built and pass `make lint`/`make typecheck`/`make test` (117 tests). Live-infra verification (`make up`, real produce/consume/replay against Redpanda+Postgres+Redis+MinIO) has **not** been run — no Docker in this build environment. Run it on a real machine before treating this phase as fully closed. |
 

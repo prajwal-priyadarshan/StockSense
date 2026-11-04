@@ -96,7 +96,7 @@ design tokens.
 
 ## 4. Design tokens
 
-The entire design system. `web/app/src/styles/tokens.css`:
+The entire design system. `frontend/src/styles/tokens.css`:
 
 ```css
 :root {
@@ -435,7 +435,7 @@ the user, no fake cheerfulness, and never "Oops".
 
 | Phase | Frontend work |
 |:-:|---|
-| 02 | `web/app` shell: Vite, router, API client, generated types, token file, `AppShell`, Login, Register, Dashboard with prices only, top-bar market and feed status. The existing `dev-dashboard` is kept for feed debugging |
+| 02 | `frontend` shell: Vite, router, API client, generated types, token file, `AppShell`, Login, Register, Dashboard with prices only, top-bar market and feed status. The existing `dev-dashboard` is kept for feed debugging |
 | 03 | Calibration page (read-only, from the walk-forward report), `—` placeholders for beliefs |
 | 04 | Dashboard scenario bars and ranges, Stock page with belief, evidence drawer, challenges, track record, screener panels |
 | 05 | Chat with streaming, citations, evidence drawer reuse, quota banner |

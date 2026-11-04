@@ -1,7 +1,7 @@
 # StockSense web app
 
 The real product frontend (React + TypeScript + Vite), built against `docs/UI-SPEC.md`. This is
-separate from `web/dev-dashboard`, which stays as a plain-JS feed-debugging tool and is not
+separate from `tools/dev-dashboard`, which stays as a plain-JS feed-debugging tool and is not
 touched by this app.
 
 ## Running it
@@ -31,7 +31,7 @@ By default the app points at `http://localhost:8004`, the gateway's own default 
 point at a different gateway, copy `.env.example` to `.env` and set `VITE_GATEWAY_URL`.
 
 Log in with the password from `GATEWAY_LOGIN_PASSWORD` in the repo root's `.env` - the gateway is
-single-user and password-only (`routers/auth.py`), matching `web/dev-dashboard/app.js`'s login.
+single-user and password-only (`routers/auth.py`), matching `tools/dev-dashboard/app.js`'s login.
 
 ## Other scripts
 

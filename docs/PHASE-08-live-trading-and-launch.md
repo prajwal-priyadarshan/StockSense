@@ -267,7 +267,7 @@ infra/
 ├── k8s/{base,overlays/{staging,production}}/      # ADR-0020
 ├── scripts/{preflight_live,restore_drill}
 └── grafana/dashboards/{live-trading.json,platform-cost.json,tenants-quotas.json}
-web/app/src/
+frontend/src/
 ├── pages/settings/{Members.tsx,Usage.tsx,Data.tsx}
 └── pages/admin/*.tsx
 legal/
@@ -424,10 +424,10 @@ Gate B, which needs written legal answers (V15, V16, V18), data-source terms (V1
 Built, from the pure-engineering backlog:
 
 - A frontend enhancement pass per `docs/UI-SPEC.md` §15, applied to what actually exists
-  (`web/dev-dashboard`'s two static debug pages - `web/app`, the real product frontend §15
+  (`tools/dev-dashboard`'s two static debug pages - `frontend`, the real product frontend §15
   describes, has not been built in any phase yet, so most of §15's hooks - generated API types,
   `components/state/`, a copy module - have nothing to attach to). Enhancement hook 1 ("all
-  styling flows through tokens.css") does apply today: `web/dev-dashboard/tokens.css` now holds
+  styling flows through tokens.css") does apply today: `tools/dev-dashboard/tokens.css` now holds
   the colour palette both pages had independently duplicated, as CSS custom properties. Verified
   in Chrome: both pages, and the full signed-in operations UI (screener, proposals, alerts),
   render identically to before.

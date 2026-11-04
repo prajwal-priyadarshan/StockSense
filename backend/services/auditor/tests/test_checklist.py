@@ -39,7 +39,7 @@ class _Store:
         return int(self.values["stuck"])
 
 
-MIGRATIONS = Path(__file__).resolve().parents[3] / "infra" / "migrations"
+MIGRATIONS = Path(__file__).resolve().parents[3] / "migrations"
 
 
 def _run(store: _Store, **kwargs: Any) -> Any:

@@ -133,7 +133,7 @@ frontend work is the Calibration page from [`UI-SPEC.md`](UI-SPEC.md) §6.7, whi
 See [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) §2, §3 and §5. This phase adds to
 `packages/quant` (built), creates `services/quant_core`, `services/auditor`, the `pipelines/` jobs
 and schedules, migrations for `ledger.forecasts`, `ledger.forecast_resolutions` and
-`ledger.priors`, and `web/app/src/pages/Calibration.tsx`.
+`ledger.priors`, and `frontend/src/pages/Calibration.tsx`.
 
 ## 8. Deliverables
 
@@ -287,7 +287,7 @@ Built and run on the stored daily bars (50 symbols, Sep 2025 to Oct 2026):
 
 - Head-to-head calibration report: `replay/reports/calibration-2026-10-06.md`. The quantile GBM has
   a higher mean CRPS than EWMA-normal at horizons 1, 5 and 20, and the promotion gate keeps EWMA-normal.
-- Forecast lifecycle: issue, resolve and the Auditor (`services/auditor`, `infra/scripts/run_eod`).
+- Forecast lifecycle: issue, resolve and the Auditor (`services/auditor`, `backend/scripts/run_eod`).
   Walk-forward backfill over Oct 2025 to Oct 2026 resolved 27,350 forecasts. 80% coverage is 0.78 to
   0.81 across horizons. No drift.
 - Calendar: the bundled NSE holiday list was incomplete (two entries). It now covers 2025 and 2026.
@@ -301,7 +301,7 @@ Not built or not met: the online HMM regime filter in the stream engine (needs l
 
 Built:
 
-- MLflow experiment tracking for the walk-forward calibration report. `infra/scripts/run_calibration`
+- MLflow experiment tracking for the walk-forward calibration report. `backend/scripts/run_calibration`
   logs one run per (model, horizon) to a local file store (`replay/mlruns`, no server) under the
   `stocksense-calibration` experiment, tagged with primary/champion/promoted. Uses `mlflow-skinny`,
   not full `mlflow` - `mlflow`'s `pyarrow` dependency has no prebuilt wheel for this Python yet and
@@ -319,7 +319,7 @@ Built:
   `infra/prometheus/prometheus.yml`'s existing comments).
 
 Not built, with reasons: Dagster. Skipped - Temporal already orchestrates the EOD/calibration
-cycle end to end (`infra/scripts/run_eod`, the Temporal schedule from Phase 06), so a second
+cycle end to end (`backend/scripts/run_eod`, the Temporal schedule from Phase 06), so a second
 asset-based orchestrator would duplicate that role rather than fill a gap, for a cost (a new
 service, a new scheduler daemon, a new dependency surface) that is hard to justify without a
 concrete asset-lineage need this project actually has. Revisit if a real multi-stage data-asset

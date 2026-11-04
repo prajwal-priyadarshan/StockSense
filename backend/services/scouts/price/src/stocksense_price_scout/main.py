@@ -68,7 +68,7 @@ async def load_universe(
     instrument are skipped with a warning rather than aborting the whole backfill."""
     symbols = await UniversesRepository(postgres).current(universe_name, now)
     if not symbols:
-        raise SystemExit(f"universe {universe_name!r} is empty - run infra/scripts/seed_universe")
+        raise SystemExit(f"universe {universe_name!r} is empty - run backend/scripts/seed_universe")
     instruments = InstrumentsRepository(postgres)
     resolved: list[tuple[int, str]] = []
     for symbol in symbols:

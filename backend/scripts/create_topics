@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Create any Kafka/Redpanda topics from infra/topics.yaml that don't already exist.
+"""Create any Kafka/Redpanda topics from backend/topics.yaml that don't already exist.
 
 Idempotent - safe to re-run after adding new topics to the catalogue.
 
-Usage: KAFKA_BOOTSTRAP_SERVERS=localhost:9092 infra/scripts/create_topics
+Usage: KAFKA_BOOTSTRAP_SERVERS=localhost:9092 backend/scripts/create_topics
 """
 
 from __future__ import annotations

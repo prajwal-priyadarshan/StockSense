@@ -83,7 +83,7 @@ stocksense/
 | `.github/workflows/isolation.yml`, `migrations.yml` | 01 | planned |
 | `.github/workflows/evals.yml` | 05 | planned |
 | `.github/workflows/release.yml` | 08 | planned |
-| `scripts/` | 01 | planned (scripts currently live in `infra/scripts/`) |
+| `scripts/` | 01 | planned (scripts currently live in `backend/scripts/`) |
 | `ops/` | 08 | planned |
 
 ## 2. `packages/` — shared libraries
@@ -243,7 +243,7 @@ Phase 01. State: `built`.
 
 ## 7. `web/` — the frontend
 
-The current `web/dev-dashboard/` is a vanilla-JS development page. The product frontend is a
+The current `tools/dev-dashboard/` is a vanilla-JS development page. The product frontend is a
 separate application; the stack is **[DECISION]** ADR-0017 and the design is specified in
 [`UI-SPEC.md`](UI-SPEC.md).
 
@@ -462,7 +462,7 @@ ops/
 | Scheduled batch or training work | `pipelines/` | Dagster |
 | A provider SDK call | the matching adapter package | Swappable, mockable |
 | An LLM prompt | `prompts/<task>/<name>@vN.md` | Versioned and traceable |
-| A migration | `infra/migrations/NNNN_*.sql` | Ordered, with a class comment |
+| A migration | `backend/migrations/NNNN_*.sql` | Ordered, with a class comment |
 | A test for one module | beside that module | Fast feedback |
 | A test spanning services | `tests/<level>/` | Needs infrastructure |
 

@@ -13,7 +13,7 @@ import { copy } from "../copy";
  * auth.py`) is single-user and password-only - `LoginRequest` has no email field, and there is no
  * `/v1/auth/register` route (TRD §7.1: "single-user in v1"). Building an email field or a
  * register page here would be UI that calls nothing. This matches
- * `web/dev-dashboard/app.js`'s login mechanism (password only, bearer token stored client-side).
+ * `tools/dev-dashboard/app.js`'s login mechanism (password only, bearer token stored client-side).
  */
 export function LoginPage() {
   const { login } = useAuth();

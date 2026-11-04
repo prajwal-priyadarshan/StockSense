@@ -2,7 +2,7 @@
 """Run the pre-session checklist (PHASE-08 §9). Prints each check and exits 1 unless the day is
 ready, so a scheduler or a person cannot start a session on a silent failure.
 
-Usage: infra/scripts/pre_session_check
+Usage: backend/scripts/pre_session_check
 """
 
 from __future__ import annotations

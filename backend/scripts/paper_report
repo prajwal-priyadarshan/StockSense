@@ -3,7 +3,7 @@
 rejected proposals, orders and fills, P&L, the kill-switch state and reconciliation runs. Every
 figure is read from the ledger.
 
-Usage: infra/scripts/paper_report [--date YYYY-MM-DD]
+Usage: backend/scripts/paper_report [--date YYYY-MM-DD]
 Writes replay/reports/paper-<date>.md.
 """
 
@@ -20,7 +20,7 @@ from stocksense_config import Settings
 from stocksense_data_access import PostgresPool, TradingRepository
 from stocksense_trading.positions import Position, portfolio_pnl
 
-REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "replay" / "reports"
+REPORTS_DIR = Path(__file__).resolve().parent.parent / "replay" / "reports"
 
 
 async def build(pool: PostgresPool) -> list[str]:

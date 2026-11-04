@@ -7,7 +7,7 @@ real session can go well past any reasonable idle timeout between ticks for a qu
 without the session being "done", so recording has to run for a fixed wall-clock window instead of
 stopping when the stream goes quiet.
 
-Entry point: `infra/scripts/record_session`, meant to be invoked once per calendar day (e.g. by
+Entry point: `backend/scripts/record_session`, meant to be invoked once per calendar day (e.g. by
 cron shortly before market open) — this module has no scheduling of its own.
 """
 

@@ -14,7 +14,7 @@ answer that is not in this repository). Nothing here is legal advice.
 | A4 | Algo orders tagged for traceability | Circular (identification of the algo provider) | `broker_tag` derived from the client order id | Built and tested against a fake client only |
 | A5 | Kill switch halts new orders and cancels open ones | TRD §12, PHASE-07 §6.6 | `KillSwitch`, `OrderBook.cancel_open`, `cancel_open_orders` | Built and tested. Not exercised on a live account |
 | A6 | Live mode refuses to start when a guard fails | PHASE-08 §9 | `LiveGuards.failures()` | Built and tested. Not wired into submission, which stays on the simulator |
-| A7 | Pre-session checklist refuses to report ready on a failure | PHASE-08 §9 | `run_checklist` and `infra/scripts/pre_session_check` | Built and run against the live database; currently NOT READY (yesterday's bar missing) |
+| A7 | Pre-session checklist refuses to report ready on a failure | PHASE-08 §9 | `run_checklist` and `backend/scripts/pre_session_check` | Built and run against the live database; currently NOT READY (yesterday's bar missing) |
 | A8 | A network failure after placement never duplicates an order | PHASE-08 §9 | `LiveBroker.place` looks up by tag after an ambiguous failure | Built and tested against a fake client |
 | A9 | Duplicate and out-of-order broker updates are idempotent | PHASE-08 §9 | `UpdateLedger` | Built and tested |
 | A10 | L1 order placed, updated, filled and reconciled end to end | PHASE-08 §9 | Not run | Open. Requires a live account and a deliberate decision by the owner |

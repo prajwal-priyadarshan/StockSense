@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Publish infra/universes/nifty50.txt as the next `nifty50` version in app.universes.
+"""Publish backend/universes/nifty50.txt as the next `nifty50` version in app.universes.
 
 Idempotent: a no-op if the current published version already has exactly these symbols.
 
-Usage: uv run infra/scripts/seed_universe
+Usage: uv run backend/scripts/seed_universe
 """
 
 from __future__ import annotations

@@ -13,4 +13,4 @@ switch was switched on with the reason "reconciliation found N mismatch(es)".
      book for the order's tag (`broker_tag(client_order_id)`) before anything is sent again.
 3. Correct the ledger only through a recorded action, never by editing a row to make the check pass.
 4. Run reconciliation again and confirm it reports clean.
-5. Clear the kill switch with the password, and run `infra/scripts/pre_session_check`.
+5. Clear the kill switch with the password, and run `backend/scripts/pre_session_check`.

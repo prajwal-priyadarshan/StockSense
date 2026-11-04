@@ -9,7 +9,7 @@ login fails.
    chat, a ticket or a log.
 3. Update the access token in the environment file on the machine that runs the services. Restart
    the services with `make stop` and `make run`.
-4. Run `infra/scripts/pre_session_check`. The daily-bars check should pass once the feed is back.
+4. Run `backend/scripts/pre_session_check`. The daily-bars check should pass once the feed is back.
 
 **Note:** the Angel One login was verified on 2026-10-05 (see `docs/PHASE-02-realtime-data.md`
 §14.4). The live WebSocket feed has not been verified.

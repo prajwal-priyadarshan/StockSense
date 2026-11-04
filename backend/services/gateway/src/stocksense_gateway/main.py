@@ -235,7 +235,7 @@ def create_app(app_state: AppStateProtocol, *, jwt_secret: str = "dev-secret") -
     app = FastAPI(title="StockSense API Gateway", lifespan=lifespan)
     app.state.app_state = app_state  # also available before lifespan runs (e.g. in tests)
 
-    # Dev dashboard (web/dev-dashboard) is static HTML served from its own localhost port, so
+    # Dev dashboard (tools/dev-dashboard) is static HTML served from its own localhost port, so
     # browser fetches to the gateway are cross-origin - allow local dev origins (PHASE-02 §6.9).
     app.add_middleware(
         CORSMiddleware,

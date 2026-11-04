@@ -6,9 +6,9 @@ output in `logs/services/<name>.log`. `start` refuses to run over a port that is
 and waits for each service's `/readyz` before moving on.
 
 Usage:
-    infra/scripts/run_services start
-    infra/scripts/run_services status
-    infra/scripts/run_services stop
+    backend/scripts/run_services start
+    backend/scripts/run_services status
+    backend/scripts/run_services stop
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 STATE_DIR = ROOT / "logs" / "services"
 READY_TIMEOUT_SECONDS = 60.0
 

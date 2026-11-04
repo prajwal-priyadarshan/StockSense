@@ -11,7 +11,7 @@ Each run is also logged to MLflow (PHASE-03 §16 2026-10-13), local file store b
 This is purely informational history - it never affects the promotion gate, which still only
 reads and writes `replay/models/production.json`. Pass --no-mlflow to skip it.
 
-Usage: infra/scripts/run_calibration [--min-history N] [--out PATH] [--no-mlflow]
+Usage: backend/scripts/run_calibration [--min-history N] [--out PATH] [--no-mlflow]
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from stocksense_domain import Symbol
 from stocksense_quant.evaluation import evaluate_horizon, render_calibration_markdown
 from stocksense_replay import log_calibration_reports
 
-REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "replay" / "reports"
+REPORTS_DIR = Path(__file__).resolve().parent.parent / "replay" / "reports"
 HORIZONS = (1, 5, 20)
 MIN_BARS_PER_SYMBOL = 150  # below this a symbol contributes too few issue dates to score
 

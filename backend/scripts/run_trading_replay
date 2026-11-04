@@ -8,7 +8,7 @@ live, unmodified `TradingPolicy`, and writes a Markdown report to `replay/report
 threshold is not lowered to produce trades: if nothing clears it, the report says so, honestly,
 the same restraint the live paper report (`replay/reports/paper-2026-10-07.md`) already took.
 
-Usage: infra/scripts/run_trading_replay [--min-history N]
+Usage: backend/scripts/run_trading_replay [--min-history N]
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from stocksense_data_access import BarsRepository, PostgresPool
 from stocksense_domain import Symbol
 from stocksense_replay.trading_sim import SymbolBars, run_trading_replay
 
-REPORTS_DIR = Path(__file__).resolve().parent.parent.parent / "replay" / "reports"
+REPORTS_DIR = Path(__file__).resolve().parent.parent / "replay" / "reports"
 MIN_BARS_PER_SYMBOL = 30  # enough for a 20-day average-volume window plus a few trading days
 
 

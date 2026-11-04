@@ -9,8 +9,8 @@ Backfill: `--backfill-from D1 --backfill-to D2` replays the same cycle over past
 with each forecast's known time set to its issue session's close. Backfilled forecasts are scored
 but never feed live drift, and no events are published.
 
-Usage: infra/scripts/run_eod [--date YYYY-MM-DD] [--no-publish]
-       infra/scripts/run_eod --backfill-from YYYY-MM-DD --backfill-to YYYY-MM-DD
+Usage: backend/scripts/run_eod [--date YYYY-MM-DD] [--no-publish]
+       backend/scripts/run_eod --backfill-from YYYY-MM-DD --backfill-to YYYY-MM-DD
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from stocksense_config import Settings
 from stocksense_data_access import BarsRepository, BeliefHotCopy, PostgresPool, RedisClient
 from stocksense_events import EventProducer
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent
 PRODUCTION_PATH = REPO_ROOT / "replay" / "models" / "production.json"
 REPORTS_DIR = REPO_ROOT / "replay" / "reports"
 
