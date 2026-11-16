@@ -3,6 +3,9 @@
 Status: proposed — revisit after Phase 04 data, per `docs/README.md` phase overview
 Date: 2026-09-22
 
+**Implementation note (2026-11-16):** `packages/belief/.../engine.py` implements `1/sqrt(cluster size)`. The
+empirical comparison against `1/n_c` has not been run. Keep as proposed until it is (REMAINING-WORK A-09).
+
 Context: When multiple evidence items in the same cluster (e.g. five outlets repeating one wire
 story) support the same conclusion, the belief engine must not treat them as five independent
 confirmations (`ARCHITECTURE.md` §"belief update": `γ(c_i)` correlation discount).

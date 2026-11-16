@@ -1,0 +1,1147 @@
+# StockSense: Remaining Work (Docs vs Code Gap Register)
+
+| Field | Value |
+|---|---|
+| Purpose | One place listing every feature, component, test, document and decision that the docs specify and the code does not yet deliver |
+| Compiled | 2026-11-16, on branch `refactor/frontend-backend-split` |
+| Audience | The owner, who intends to complete the project exactly as planned |
+| Companion docs | `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/TRD.md`, `docs/MULTI-TENANCY.md`, `docs/UI-SPEC.md`, `docs/FOLDER-STRUCTURE.md`, `docs/PHASE-00` to `docs/PHASE-08` |
+
+---
+
+## 0. How to read this file, and how reliable it is
+
+### 0.1 Method (what was and was not checked)
+
+| Source | Depth of reading |
+|---|---|
+| `docs/PRD.md`, `TRD.md`, `ARCHITECTURE.md`, `MULTI-TENANCY.md`, `UI-SPEC.md`, `FOLDER-STRUCTURE.md` | Read in full or in all the sections that specify features, tables, endpoints, rules and tests |
+| `docs/PHASE-01` to `PHASE-08` | Scope, step-by-step instructions, deliverables, acceptance criteria and every dated status update were read. The "risks", "metrics" and "tests" prose was skimmed |
+| `docs/compliance.md`, `docs/runbooks/*` | Read in full |
+| `docs/adr/*`, `docs/research/*` | Statuses and the verification register were read; the bodies of the research notes were not re-read |
+| Code | Full file inventory (every tracked file with line counts); every migration name; every gateway route; every workflow; every module docstring in `agents`, `belief`, `trading`, `alerts`; the Skeptic and Risk Warden function lists; frontend routes and page headings; compose services; CI; settings; topics; metrics. **Not every line of the roughly 25,700 non-test lines was read.** Function bodies, edge cases and test contents were not audited line by line |
+
+Consequence: anything listed under "Not built" below was confirmed absent by file inventory and search. Anything described as
+"Built" means a file and its docstring exist and the phase docs claim it works; it does **not** mean it is correct or complete.
+Items marked **(verify)** are places where the evidence was ambiguous and the code should be opened before relying on the line.
+
+### 0.2 Status vocabulary
+
+Checklist marks: `[x]` done and verified, `[~]` drafted or partly done and awaiting a decision or follow-up, `[ ]` open.
+
+| Tag | Meaning |
+|---|---|
+| NOT BUILT | Specified in the docs; no corresponding code, table, file or service was found |
+| PARTIAL | Some of it exists; the gap is stated |
+| BUILT, UNVERIFIED | Code and tests exist, but the docs say it has not run against the real external system (live broker, live model, live market) |
+| BLOCKED (external) | Cannot be completed by writing code: needs a lawyer, a broker, a market session, a model key, or calendar time |
+| DECISION | An ADR or a product choice is needed before implementation |
+
+### 0.3 Budget rule applied throughout
+
+The project memory records that the owner cannot pay recurring subscriptions (for example the Rs 500 per month Kite Connect plan).
+Every item that implies a paid service lists a free path first. Paid options are named only as swappable adapters.
+
+---
+
+## 1. Where the project actually stands
+
+### 1.1 The README is out of date
+
+The README status table (last reviewed 2026-10-06) says phases 04 to 08 are "not started" and that `packages/llm_client` is empty.
+The repository contains considerably more than that:
+
+- 20 migrations (`0001` to `0020`), covering forecasts, beliefs, evidence, LR tables, reliability, tempering, alerts, conversations,
+  documents with pgvector, and the whole `trading` schema.
+- `packages/belief`, `packages/agents`, `packages/alerts`, `packages/trading`, `packages/documents`, `packages/llm_client`,
+  `services/auditor`, `services/scouts/news`, `workflows` (DeepAnalysis, Eod, TradeProposal).
+- A real React frontend in `frontend/` (dashboard, stock, chat, alerts, calibration, trading pages) plus the legacy
+  `tools/dev-dashboard`.
+- Replay reports dated 2026-10-05 to 2026-10-13 showing the EOD cycle, calibration, and trading replay were run.
+
+Action item R-01 at the end of this file is to update the README and phase docs so they match.
+
+### 1.2 The shape of what exists
+
+The implementation that exists is a **single-user, end-of-day, batch** system on top of a **real-time ingestion path that has never
+received a live tick**:
+
+1. Price data enters through REST backfill (Nifty 50 daily and one-minute bars) and, in theory, a WebSocket tick feed.
+2. An EOD job (`backend/scripts/run_eod`, `services/auditor`) computes features, forecasts, beliefs, alerts and proposals once a day.
+3. The gateway serves the stored results; chat and deep analysis are grounded in stored results.
+4. Trading exists as a paper-only path (`SimBroker`); the live broker adapter exists but is not connected to anything.
+
+What the docs describe is a **continuous, event-driven, multi-tenant** system: evidence, beliefs, challenges and screener lists
+flowing over the Redpanda bus within seconds, with per-tenant isolation. That architecture is mostly not built. The topics list
+(`backend/topics.yaml`) has only sample, config, market (ticks, bars, signals, gap), forecast, drift and view topics. There are no
+`evidence.created`, `belief.updated`, `challenge.raised`, `reliability.updated`, `alert.triggered`, `order.*`, `proposal.*`,
+`news.raw`, `filings.raw`, `flows.raw`, `watchlist.changed`, `killswitch.toggled`, `portfolio.synced`, `tenant.*` or `quota.exceeded` topics.
+
+### 1.3 Summary by phase
+
+| Phase | Doc claim | Actual state (this audit) | Largest gaps |
+|:-:|---|---|---|
+| 00 | Done | Done, except V15 to V18 and V20 have no named owners | Verification owners |
+| 01 Part A | Code-complete | Built | Live-infra benchmarks never run |
+| 01 Part B | Not started | **Not built at all** | Entire tenancy, security, quotas, tenant, usage, audit log, isolation suite |
+| 02 Part A | Code-complete, feed unverified | Built, UNVERIFIED | Live feed never delivered a tick; no recorded sessions |
+| 02 Part B | Not started | Partly: union subscription and view subscriptions exist; no tenancy | Reference counting, quotas, caps, broker-disconnect propagation |
+| 03 | Early | Mostly built offline; calibration report exists | Online regime filter, intraday nowcast, Dagster, real MLflow registry, `quant_core` service |
+| 04 | Not started per README | Largely built as a batch job | Event-driven belief engine, ranking service, flow scout, projections, rebuild, decay tick, many tests |
+| 05 | Not started per README | Guardrails built; no live model ever called | LLM gateway as a service, filings scout, analysts, tools, prompts, evals, wiring |
+| 06 | Not started per README | Temporal, Sentinel, alert WS built (single user) | ChatTurn and Replay workflows, 4 of 7 deep-analysis stages, portfolio sync, notification centre |
+| 07 | Not started per README | Built for paper, single user | 20-session paper period, tenant-scoped limits, platform kill switch, some rules |
+| 08 | Not started | Guards, adapter, checklist, 5 runbooks exist; nothing live | Everything needing a live account, counsel, backups, ops, status page, admin |
+
+---
+
+## 2. Blockers that code cannot remove
+
+These are listed first because they gate the ordering of everything else.
+
+| ID | Blocker | Needed for | Free path / note |
+|---|---|---|---|
+| X-01 | **No live tick has ever been received.** Angel One WebSocket connects and the server closes it; the 2026-10-06 session failed with "max retry attempts reached", cause unknown | Phase 02 acceptance, recorded sessions, intraday models, online regime filter, live screener, tick-to-push latency | Debug during a market session (09:15 to 15:30 IST, weekdays). Check token, feed token, subscription mode and instrument tokens first |
+| X-02 | **Zero recorded market sessions.** Phase 03 intraday work needs five | Intraday nowcast, adaptive conformal, replay of live sessions | Depends on X-01; run the recorder (`backend/scripts/record_session`) each session |
+| X-03 | **No LLM key has ever been configured**, so no live model call has been made. No measured extraction quality, quote-validity rate, grounding rate, or cost | Phase 05 acceptance, chat quality, Event Analyst, LLM Skeptic review | `.env.example` already documents Groq's free tier via the OpenAI-compatible provider. Set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` |
+| X-04 | **20-session paper-trading period** not run. The policy proposes nothing because the strongest re-rating probability is 0.14 against a 0.55 entry threshold | Phase 07 acceptance, Gate A | Calendar-gated. Do not lower the threshold to manufacture activity (the docs are explicit). Needs better beliefs first |
+| X-05 | **V15** (SEBI registration for serving recommendations to third parties) | Gate B, any non-personal use | Needs a qualified Indian securities lawyer. Cannot be inferred. Fallback: research-only mode |
+| X-06 | **V16** (data-protection obligations) | Gate B | Needs privacy counsel |
+| X-07 | **V17** (data-source terms for third-party use: NSE-derived data, Angel One, news) | Gate B; also the filings and flow scouts | Written terms. Until then keep personal-use only |
+| X-08 | **V18** (broker API terms for many users' accounts) | Gate B, Phase 08 | Needs the broker's written answer |
+| X-09 | **V8** (SEBI retail algo framework: algo ID, static IP, order-rate thresholds) | Gate A | Initial pass only; must be re-verified against the primary circular text at go-live |
+| X-10 | **V19** (production Postgres, Redis, object store with backups, PITR, and a completed restore drill) | Gate B | Free path: self-hosted Postgres with `pg_basebackup` plus WAL archiving to the local S3-compatible store; document RPO and RTO |
+| X-11 | **V20** (LLM provider retention and training terms for third-party data) | Before any tenant data reaches a provider | Read the chosen provider's terms; record the answer in the register |
+| X-12 | **Flow Scout sources unverified** (V6 closed for personal use only). `nselib` has a broken `cash_market`; `xlrd` must be pinned | Phase 04 flow evidence, Phase 07 F&O ban rule fed from real data | Bulk and block deals, ban list and constituents work per `research/nse-libraries.md` |
+| X-13 | **Filings source**: no public source found whose terms clearly permit automated ingestion | Filings Scout, Event Analyst on filings | `research/news-sources.md` chose BSE announcements RSS and Economic Times RSS for personal use. V17 reopens both |
+| X-14 | **News feed URL not configured** (`NEWS_SCOUT_FEED_URL` unset; Google News RSS deliberately excluded for terms reasons) | News Scout in practice | A company investor-relations RSS or a licensed free-tier news API |
+| X-15 | **V9, V11, V13** never researched (Temporal SDK features, pgvector index types, adaptive conformal inference papers) | Phase 05 and 06 correctness, intraday calibration | Read the primary docs and record results in the register |
+| X-16 | **V12** only partially verified (`arch`, `hmmlearn`, scoring library APIs; `hmmlearn` flagged low-velocity) | Phase 03 | Full API verification outstanding |
+| X-17 | **Broker credentials**: Angel One TOTP login must be refreshed daily; Kite Connect costs money | Live data | Stay on Angel One (free). Keep Kite behind the adapter |
+
+---
+
+## 3. Area A: Multi-tenancy and security (Phase 01 Part B, entirely unbuilt)
+
+Source: `docs/PHASE-01-foundation.md` §4 Part B and §6B, `docs/MULTI-TENANCY.md`, `docs/PRD.md` F0, §5, §7, §9, `docs/TRD.md` §5.18, §5.19, §14.
+
+Evidence of absence: no `tenant_id` column in any migration; no `TenantContext`; no RLS statements; no Argon2; no encryption code; the
+login route compares one password against `gateway_login_password` and issues a JWT for a fixed `default_user_id`; `routers/auth.py`
+states it is "the single user's password".
+
+### A.1 Decisions and ADRs not written
+
+- [~] A-01 (ADR drafted 2026-11-16, status proposed, awaiting owner acceptance) ADR-0013 Tenancy model (shared database and schema with row-level security; alternatives rejected; escape hatch).
+- [~] A-02 (ADR drafted 2026-11-16, status proposed, awaiting owner acceptance) ADR-0014 Authentication and session design.
+- [~] A-03 (ADR drafted 2026-11-16, status proposed, awaiting owner acceptance) ADR-0015 Per-tenant secret encryption and key management (self-hosted KMS approach; key custody and backup decision).
+- [~] A-04 (ADR drafted 2026-11-16, status proposed, awaiting owner acceptance) ADR-0016 Quota model and enforcement points.
+- [~] A-05 (ADR drafted 2026-11-16, status proposed, awaiting owner acceptance) ADR-0017 Frontend stack (the frontend exists; the ADR is unwritten).
+- [~] A-06 (ADR drafted 2026-11-16, status proposed, awaiting owner acceptance) ADR-0018 Quantile model library choice (code uses a GBM; decision unrecorded). See D-section.
+- [~] A-07 (ADR drafted 2026-11-16, status proposed, awaiting owner acceptance) ADR-0019 Deep-analysis cache sharing across tenants.
+- [~] A-08 (ADR drafted 2026-11-16, status proposed, awaiting owner acceptance) ADR-0020 Production deployment target.
+- [~] A-09 (implementation notes added to ADR-0005/0006/0008 on 2026-11-16; accept or supersede still open) ADR-0006 (LLM gateway) is still `proposed`; ADR-0008 (correlation discount) is still `proposed`. Accept or supersede.
+
+### A.2 Schemas and migration `0013_tenancy_and_rls.sql` (the number is taken; renumber)
+
+Note: migration number `0013` is already used by `0013_forecasts.sql`. The docs also refer to `0028_view_subscriptions.sql`. Pick
+the next free numbers (currently `0021` onward) and update the docs.
+
+- [ ] A-10 `platform` schema: `tenants`, `users`, `plans`, `audit_log` (with `prev_hash`, `hash`), `usage_llm`, `usage_metered`,
+  `support_sessions`, `incidents`.
+- [ ] A-11 `tenant` schema: `members`, `sessions`, `broker_connections`, `data_keys`, `quota_overrides`.
+- [ ] A-12 Add `tenant_id uuid NOT NULL` to every class T table: `app.watchlists`, `app.alert_rules`, alerts/notifications,
+  conversations and messages, analysis reports (per-request attribution), and every `trading.*` table.
+- [ ] A-13 Row-level security **enabled and forced** on every class T table, with policies carrying both `USING` and `WITH CHECK`,
+  reading `current_setting('app.tenant_id')` without `missing_ok` so an unset context raises.
+- [ ] A-14 A comment on every table stating its class (S, T, P or J).
+- [ ] A-15 Replace the fixed sentinel user (`app.users` seed `0011_seed_default_user.sql`, `DEFAULT_USER_ID`) with real users.
+- [ ] A-16 Reconcile schema placement: the docs put conversations, messages, notifications and analysis runs in `app` (class T); the
+  code put them in `ledger` (`ledger.conversations`, `ledger.messages`, `ledger.alerts`, `ledger.analysis_reports`). Move or
+  re-class them so the registry test can find them.
+- [ ] A-17 Migration lint check: a test that enumerates `app`, `tenant` and `trading` tables and fails if any lacks `tenant_id`,
+  RLS, a forced policy or a class comment. Write it first, as the doc instructs.
+- [ ] A-18 Database roles: `stocksense_app` (no ownership, no `BYPASSRLS`), `stocksense_shared`, `stocksense_migrate`,
+  `stocksense_admin_ro`; the application connects as `stocksense_app`; a test asserts the connected role has neither `BYPASSRLS`
+  nor ownership of any tenant table.
+- [ ] A-19 Index convention: every index on a class T table leads with `tenant_id`.
+- [ ] A-20 Confirm Postgres RLS with the chosen pooler preserves `SET LOCAL` for the transaction (item to verify, Phase 01 §13).
+
+### A.3 `packages/tenancy` (does not exist)
+
+- [ ] A-21 `TenantContext` frozen dataclass (`tenant_id`, `user_id`, `role`, `plan`, `quotas`).
+- [ ] A-22 `with_tenant(conn, ctx)` async context manager: open a transaction and `SET LOCAL app.tenant_id`.
+- [ ] A-23 `tenant_key(ctx, kind, *parts)` building `t:{tenant_id}:{kind}:...`; lint test forbids literals starting `t:` elsewhere.
+- [ ] A-24 `TENANT_TABLES` registry shared by the export job, the deletion job and the isolation tests.
+- [ ] A-25 Convert every class T repository method to take `ctx: TenantContext` first, no default, no `Optional`
+  (`alerts_repo`, `conversations_repo`, `watchlist_repo`, `trading_repo`, and the class T parts of `documents_repo`). Writes must set
+  `tenant_id` from the context, not the payload.
+- [ ] A-26 Reflection test asserting that signature convention.
+- [ ] A-27 Batch jobs (EOD, Sentinel, trading job, paper report) must take a tenant context too; the reflection test covers call sites.
+
+### A.4 `packages/security` (does not exist)
+
+- [ ] A-28 Argon2id password hashing with documented parameters.
+- [ ] A-29 Access JWTs with `sub`, `tid`, `role`, `scope`, `jti`, `exp`; opaque refresh tokens stored hashed, rotated on use, revocable
+  per session; signing-key rotation with overlap and `kid` in the header.
+- [ ] A-30 Envelope encryption: platform key wraps a per-tenant data key; credentials encrypted with the tenant key; only the `tenant`
+  service may unwrap; every unwrap logged with a reason; destroying the key supports crypto-shredding.
+- [ ] A-31 Rule: no other package imports a crypto library (add a lint test).
+- [ ] A-32 Remove the dev-only default secrets (`gateway_jwt_secret`, `gateway_login_password`) and fail startup outside `local`.
+
+### A.5 `services/tenant` (does not exist)
+
+- [ ] A-33 Registration creating user, tenant, owner membership, default settings, default watchlist and plan in one transaction
+  (atomic; failure injection test).
+- [ ] A-34 Login, refresh (rotation), logout (revocation), `/me`, `/me/tenants`, tenant creation, tenant-switch token exchange
+  (membership verified; never a client header).
+- [ ] A-35 Members: invite, role change, removal; roles `owner`, `trader`, `member`, `viewer`; platform roles `platform_admin`,
+  `platform_support`.
+- [ ] A-36 Broker connections: connect (ciphertext only, emits `broker.connected`) and disconnect (deletes ciphertext, emits
+  `broker.disconnected`, drops the tenant's feed contribution within one minute, audited).
+- [ ] A-37 Support sessions: requested by platform role, approved by owner, time-boxed (default 60 min), read-only, visible to the
+  tenant, expiry enforced server-side, can never approve a proposal or place an order.
+- [ ] A-38 Suspend and unsuspend: effects within one minute (API suspension error, WebSockets closed, subscriptions dropped,
+  trading halted, scheduled work skipped, data preserved, tenant told why).
+- [ ] A-39 Export job walking `TENANT_TABLES` and the tenant's object-store prefix, writing a machine-readable archive and a
+  short-lived download link; audited.
+- [ ] A-40 Deletion: `pending_deletion`, suspend, retention window (suggested 30 days, a decision), hard delete of rows and objects,
+  destroy the data key, tombstone the tenant row, run a verification job asserting zero residuals.
+- [ ] A-41 Events: `tenant.created`, `tenant.suspended`, `tenant.deleted`, `member.changed`, `broker.connected`,
+  `broker.disconnected`, `support_session.*`.
+
+### A.6 `packages/quotas` and `services/usage` (do not exist)
+
+- [ ] A-42 Quota dimensions with windows and plan limits: API requests per minute, WebSocket connections, symbols watched, chat turns
+  per day, deep analyses per day, alert rules, alerts per hour, storage, trading.
+- [ ] A-43 Redis counters at `t:{tenant}:quota:{dim}:{window}`, atomic, window encoded in the key.
+- [ ] A-44 `@enforces_quota("dimension")` decorator raising a typed `QuotaExceeded` carrying limit, observed value and reset time.
+- [ ] A-45 Token-bucket API rate limiter (per tenant and per user) in the gateway. Currently none exists.
+- [ ] A-46 `usage` service: consume usage events, write `platform.usage_*`, run the daily rollup, cost attribution, shared-compute
+  ratio, `quota.exceeded` events.
+- [ ] A-47 Redis-loss behaviour: counters reset to a safe default and the event is logged visibly.
+- [ ] A-48 Plan definitions and the billing seam (plans, quotas, metering, attribution). Payment processing itself is explicitly out of
+  scope.
+
+### A.7 Audit log
+
+- [ ] A-49 Append-only, hash-chained per tenant, written in the same transaction as the action; helper recording actor, actor type,
+  tenant, action, target, before, after, request ID and IP.
+- [ ] A-50 Chain verification job reporting breaks.
+- [ ] A-51 Audited without exception: authentication, tenant and member changes, broker connect and disconnect, trading enablement,
+  limit changes, approvals, rejections, kill-switch toggles, quota overrides, suspensions, support sessions, exports, deletions.
+  Today only `trading.killswitch_audit` exists.
+- [ ] A-52 Tenant-visible audit view (`GET /tenant/audit`).
+
+### A.8 Cache, bus and object-store isolation
+
+- [ ] A-53 All class T Redis keys under `t:{tenant_id}:*` via the helper (today `live:*`, `belief:*` are shared and fine; class T keys
+  such as alerts channel and kill switch are not tenant-keyed).
+- [ ] A-54 Every class T event carries `tenant_id`; consumers reject it when absent (envelope support and tests).
+- [ ] A-55 Object-store prefixes `shared/...` and `tenants/{tenant_id}/...`; LLM call recordings stored under the tenant prefix.
+- [ ] A-56 `tenant_id` never used as a Prometheus label (lint test).
+- [ ] A-57 `tenant_context_missing_total` metric, alerting if above zero.
+
+### A.9 LLM isolation (ties to Area F)
+
+- [ ] A-58 Gateway refuses a request carrying data from more than one tenant.
+- [ ] A-59 A tenant-input task never reuses a cache entry created for another tenant; shared-input tasks may share.
+- [ ] A-60 Prompt builder takes `TenantContext` and refuses two tenant IDs.
+- [ ] A-61 `needs_portfolio` flag and redaction (redaction exists in `llm_client/redact.py`; confirm the flag semantics match the spec).
+
+### A.10 Isolation test suite (blocking CI job)
+
+All of the following are missing: `tests/isolation/` (11 tests) and `tests/security/`.
+
+- [ ] A-62 `test_table_registry`, `test_rls_policies`, `test_index_convention`
+- [ ] A-63 `test_two_tenant_crud` (parametrised over `TENANT_TABLES`), `test_context_unset`, `test_cross_tenant_probe` (404 everywhere)
+- [ ] A-64 `test_cache_keys`, `test_event_envelope`, `test_prompt_isolation`, LLM cache test
+- [ ] A-65 `test_deletion_complete`, `test_export_complete`
+- [ ] A-66 Quota fairness load test (NFR-15: a saturated tenant must not raise another's p95 by more than 20 percent)
+- [ ] A-67 Authentication and authorisation matrix over every role and endpoint; token expiry, revocation, refresh rotation, replay; IDOR probes
+- [ ] A-68 Fault tests: kill the process mid-registration and mid-deletion
+- [ ] A-69 CI workflows `isolation.yml` (required check) and `migrations.yml` (lint)
+- [ ] A-70 `backend/scripts/seed_demo_tenant`, `verify_isolation`, `export_tenant`, `delete_tenant`
+
+### A.11 Gateway changes that depend on tenancy
+
+- [ ] A-71 Every request resolves a tenant from the verified token; a request with no tenant context is rejected, never defaulted.
+- [ ] A-72 Cross-tenant object access returns 404 (not 403) for every ID-taking endpoint.
+- [ ] A-73 Role enforcement per endpoint (`owner`, `trader`, `member`, `viewer`).
+- [ ] A-74 `Idempotency-Key` required on every effectful POST.
+- [ ] A-75 RFC 7807 problem responses; `ETag` on snapshot endpoints; cursor pagination.
+- [ ] A-76 Security headers, body-size limits, strict CORS, no stack traces in responses (only CORS exists today).
+- [ ] A-77 Separate `/admin/v1` prefix and network path for platform roles.
+
+---
+
+## 4. Area B: Platform, infrastructure, CI and repository hygiene
+
+Sources: `docs/FOLDER-STRUCTURE.md`, `docs/TRD.md` §4, `docs/ARCHITECTURE.md` §11.
+
+### B.1 Compose and deployment
+
+- [ ] B-01 `docker-compose.services.yml`: only the infrastructure compose exists; application services run via
+  `backend/scripts/run_services`. Dockerfiles exist for push, gateway, stream_engine, tick_ingest, price scout and sample only.
+- [ ] B-02 Dockerfiles for: auditor, news scout, workflows worker, and every future service.
+- [ ] B-03 `docker-compose.workflows.yml` (Temporal workers; today Temporal is only a profile in the infra file).
+- [ ] B-04 `docker-compose.live.yml` (live-trading profile with guards).
+- [ ] B-05 `docker-compose.observability.yml` as a separate file (today it is a profile).
+- [ ] B-06 Container images pinned (README says images use `latest` and must be pinned before any deployment).
+- [ ] B-07 Missing infra components named in the docs and absent from compose: MinIO is replaced by SeaweedFS (README still says
+  MinIO; reconcile); **MLflow server** (only a local file store via `mlflow-skinny`); **Langfuse**; **Dagster**; a pooler if one is chosen.
+- [ ] B-08 `infra/k8s/` base and overlays (staging, production), or an ADR-0020 decision to stay on single-host Compose. Free path:
+  stay on Compose for tier A; Kubernetes is a decision for tier B.
+- [ ] B-09 Reconcile `infra/` layout with the docs: docs say migrations, scripts, `topics.yaml` and `universes` live under `infra/`;
+  they now live under `backend/`. FOLDER-STRUCTURE already has a layout note; finish updating all path references.
+
+### B.2 CI and repository files
+
+- [ ] B-10 `.github/workflows/isolation.yml`, `migrations.yml`, `evals.yml`, `release.yml`.
+- [x] B-11 (done 2026-11-16) `.github/ISSUE_TEMPLATE/` and `pull_request_template.md`.
+- [ ] B-12 `SECURITY.md` and `CHANGELOG.md` done 2026-11-16. **`LICENSE` still open: owner decision (which license, or keep all rights reserved).**
+- [x] B-13 (done 2026-11-16; backend images still use backend/.dockerignore) `.dockerignore` at repo root (backend has one).
+- [x] B-14 (done 2026-11-16: 24 READMEs generated from module docstrings, each test command run) `README.md` for every service and package (the anatomy in FOLDER-STRUCTURE §13 and §14 requires them; only
+  `frontend/README.md` exists).
+- [ ] B-15 `settings.py` per service extending `packages/config`, where the service anatomy calls for one.
+- [ ] B-16 Frontend CI exists (lint, test, build); add the generated-types check once OpenAPI types are generated.
+- [ ] B-17 CI currently runs `pytest --cov`, ruff, mypy and the schema check. Missing: integration job with testcontainers, replay
+  determinism job as a gate, LLM eval job, load job.
+
+### B.3 Operations directory
+
+- [ ] B-18 `ops/` does not exist. Docs say runbooks live in `ops/runbooks/`; they are in `docs/runbooks/`. Pick one location and update
+  references.
+- [ ] B-19 Runbooks still to write: `feed-down`, `stuck-order`, `llm-outage`, `database-recovery`, `tenant-data-request`,
+  `suspected-data-leak` (write first, per the doc), `incident-template`. Existing: `broker-outage`, `end-of-day-failure`,
+  `kill-switch`, `reconciliation-mismatch`, `token-refresh`. The doc names `token-expired.md`; the existing file is `token-refresh.md`.
+- [ ] B-20 Every runbook must be **walked through once** (none have been).
+- [ ] B-21 `ops/go-live-plan.md`, `rollback-plan.md`, `oncall.md`, `incidents/` (post-mortem records).
+- [ ] B-22 `docs/trading-policy.md` (Phase 07 deliverable; the limits for stage L3 live here).
+- [ ] B-23 `docs/API.md`, generated from OpenAPI and committed.
+
+### B.4 Scripts named in the docs and missing
+
+- [ ] B-24 `preflight_live` (the Phase 08 pre-session checklist; `pre_session_check` exists and is not wired to live guards).
+- [ ] B-25 `seed_demo_tenant`, `verify_isolation`, `export_tenant`, `delete_tenant` (see A.10).
+
+---
+
+## 5. Area C: Real-time data path (Phase 02)
+
+Sources: `docs/PHASE-02-realtime-data.md`, `docs/TRD.md` §5.2, §5.6, §5.7, `docs/ARCHITECTURE.md` §4.5.
+
+### C.1 Unverified because no live tick has arrived (BUILT, UNVERIFIED)
+
+- [ ] C-01 Live tick feed delivering ticks for the universe tier during market hours (X-01).
+- [ ] C-02 p95 tick-to-push latency measured against NFR-1 (instrumented since 2026-10-02, never measured).
+- [ ] C-03 Killing the broker connection shows `degraded` or `down` within seconds (connection manager tested against mocks only).
+- [ ] C-04 Minute bars in TimescaleDB compared with the broker's historical minute bars for a sampled day.
+- [ ] C-05 Dynamic subscription for a symbol viewed outside the universe (code exists in `subscription_sync`, `view_events`; never exercised live).
+- [ ] C-06 Replaying a recorded session regenerates identical bars and features (needs a recording).
+- [ ] C-07 At least five recorded sessions (X-02). The recorder was fixed on 2026-10-07 (`head_bucket`); confirm it runs on schedule.
+- [ ] C-08 Dev dashboard exercised against live ticks.
+- [ ] C-09 Pre-open token health check wired to the daily schedule (the `token-refresh` runbook relies on it).
+- [ ] C-10 Consumer throughput baseline and replay-speed baseline (Phase 01 outcome log: "Not measured").
+
+### C.2 Part B: tenant-aware feed (NOT BUILT or PARTIAL)
+
+- [ ] C-11 `watchlist.changed` event published on every watchlist write (topic does not exist).
+- [ ] C-12 Tick ingestor in-memory **reference count per symbol** (number of active tenants plus a universe flag); subscribe at 0 to 1,
+  unsubscribe at 1 to 0. Today `SubscriptionManager` computes universe plus watchlist plus viewed symbols, with no per-tenant count.
+- [ ] C-13 Rebuild reference counts from the database on start (no double-counting after a replay).
+- [ ] C-14 Universe tier as a floor that stays subscribed with no tenants online.
+- [ ] C-15 Invariant test: broker subscriptions equal distinct wanted symbols, never (tenant, symbol) pairs.
+- [ ] C-16 Short-lived view subscriptions with expiry unless renewed (`view.subscriptions` exists; confirm expiry semantics).
+- [ ] C-17 Push gateway: tenant registry; per-tenant connection cap with a typed close code; entitlement check on symbol channels;
+  implicit `alerts` and `orders` channels resolved from the token; one Redis subscription per shared channel per push process (with a
+  test); symbol-count quota enforced on watchlist writes.
+- [ ] C-18 Broker-disconnect propagation: stop that tenant's contribution, drop zero-count symbols, stop portfolio sync, within one minute, audited.
+- [ ] C-19 Migration `view_subscriptions` (named `0028` in docs; renumber).
+
+### C.3 Stream engine gaps (TRD §5.7, §9.2, §9.3)
+
+- [ ] C-20 Online HMM regime forward filter running on live data (not built; needs ticks). Must be checked against the library
+  posterior on the same prefix.
+- [ ] C-21 Intraday volatility: realized vol from 1-minute returns with a **time-of-day seasonal profile** (volume profile exists;
+  confirm a volatility seasonal profile exists).
+- [ ] C-22 Intraday nowcast quantiles scaled by live volatility, with adaptive conformal updates (V13 unresearched).
+- [ ] C-23 Technical signals: only `volume_z_score` and `range_expansion` exist in `signals.py`. Docs call for breakouts, trend state,
+  and VWAP-deviation extremes as signal types.
+- [ ] C-24 `market.bars.1s` retention and 5m, 15m, 1h continuous aggregates exist (confirm compression policy decision, a `[DECISION]`).
+- [ ] C-25 Late-tick grace-window amendment of bars (confirm; the spec requires it).
+- [ ] C-26 Optional raw tick archive (an `archive.py` exists; confirm it writes to the object store).
+- [ ] C-27 Instrument-per-connection and connection-per-key limits verified for Angel One (`[VERIFY]` in TRD §5.6; V2 was closed for Kite only).
+
+### C.4 Feed provider
+
+- [ ] C-28 `packages/market_data/kite/` adapter (README says "Written"; no `kite` package exists in `market_data`; Kite references are in
+  the price scout and connection manager only). Required for Phase 08 order placement; keep it as a swappable adapter.
+- [ ] C-29 Provider-neutral base interfaces exist (`protocols.py`); add the second provider's implementation or document its absence.
+
+---
+
+## 6. Area D: Uncertainty core (Phase 03)
+
+Sources: `docs/PHASE-03-uncertainty-core.md`, `docs/TRD.md` §5.14, §9, `docs/ARCHITECTURE.md` §7.
+
+### D.1 Built per the status updates (for reference)
+
+Point-in-time features, baselines, EWMA and GARCH, Gaussian HMM, conformal, quantile GBM, metrics, walk-forward, forecast
+issue/resolve, Auditor, promotion gate, calibration API and page, MLflow file store, Grafana calibration dashboard. The head-to-head
+report shows the quantile GBM has a higher mean CRPS than EWMA-normal at horizons 1, 5 and 20, so the promotion gate keeps
+EWMA-normal. 80 percent coverage is 0.78 to 0.81.
+
+### D.2 Gaps
+
+- [ ] D-01 `services/quant_core` (model serving and batch model jobs; emits `model.output` and `evidence.created` with `source=quant.*`;
+  loads models by registry alias). Not a service today: logic is in `packages/quant` and run from scripts.
+- [ ] D-02 `model.output` topic and event.
+- [~] D-03 (ADR-0021 drafted, proposed; pipeline scripts still to write) **Dagster** (`pipelines/` is an empty `.gitkeep`). The doc update of 2026-10-13 deliberately skipped it because Temporal
+  covers orchestration. If that decision stands, write an ADR superseding the Dagster requirement in Phase 03 §6.9, FOLDER-STRUCTURE
+  §5 and ARCHITECTURE §4.10. Jobs named but missing: `backfill_features`, `fit_priors`, `build_lr_tables`, `train_quantile_models`,
+  `walk_forward_report`, `evaluate_candidate`, `usage_rollup`, `retention_sweep`.
+- [ ] D-04 **MLflow registry** with `production` and `candidate` aliases and logged promotion. Today only a file-store tracking
+  experiment exists; selection is `replay/models/production.json`.
+- [ ] D-05 `ledger.priors` table ("migrations for forecasts, resolutions and priors"). A separate resolutions table is not present
+  (resolution columns live on `ledger.forecasts`); `ledger.priors` is absent. Decide whether to accept the merged design and update the
+  docs, or split.
+- [ ] D-06 Leakage test: perturb a future bar and assert no feature at `t` changes (confirm it exists; the phase lists it as acceptance).
+- [ ] D-07 Walk-forward report covering at least one year with the primary model's CRPS no worse than the best baseline for at least
+  one horizon, **or** the report explaining why not. The report exists and shows the GBM losing; the explanation section should be
+  explicit. Consider tuning, more features, or a different model (ADR-0018 decision).
+- [~] D-08 (ADR-0018 drafted, proposed) ADR-0018 quantile library choice (LightGBM or scikit-learn); record the actual choice.
+- [ ] D-09 Regime probabilities updating **live** during market hours (blocked by X-01).
+- [ ] D-10 Replaying the same period twice yields identical forecasts (confirm the test exists beyond the sample service).
+- [ ] D-11 Drift-triggered retraining job (drift detection exists; the retraining trigger is documented as "Dagster if drift").
+- [ ] D-12 `features_1m` intraday feature materialisation versioned by feature-set name.
+- [ ] D-13 Calibration page items: reliability diagram as inline SVG, breakdown by regime and by evidence source, `n too small` handling
+  (confirm each in `CalibrationPage.tsx`; it is 131 lines).
+- [ ] D-14 Horizon set: docs specify intraday nowcast to close, 1d, 5d, 20d; code issues forecasts for 1, 5, 20 only. Nowcast missing.
+- [ ] D-15 Scenario `k` thresholds tuned per horizon and regime after calibration data (ADR-0007 says uniform `k = 1.0` initially).
+
+---
+
+## 7. Area E: Belief layer (Phase 04)
+
+Sources: `docs/PHASE-04-belief-layer.md`, `docs/TRD.md` §5.8, §5.15, §10, §11, `docs/ARCHITECTURE.md` §6.
+
+### E.1 The central architectural gap
+
+The docs describe a long-running **Belief engine service** reacting to `evidence.created`, `challenge.raised`, `model.output`,
+`reliability.updated` and `config.changed`, publishing `belief.updated` and `forecast.issued`. The code has the belief **maths**
+(`packages/belief`) and runs it inside the EOD batch (`services/auditor/beliefs.py`, 430 lines). There is no belief-engine service and
+no event flow.
+
+- [ ] E-01 `services/belief_engine` as a consumer service (class S; must contain no reference to `tenant_id`, with a test asserting it).
+- [ ] E-02 New topics and schemas: `evidence.created`, `challenge.raised`, `belief.updated`, `reliability.updated`, `model.output`,
+  `screener.updated`, `calibration.report`.
+- [ ] E-03 Wire the existing `BeliefPublisher` (rate limiter) into a live process. The 2026-10-13 note explains it is only meaningful in a
+  long-running intraday process; it becomes meaningful once E-01 exists.
+- [ ] E-04 **Decay tick**: a clock-driven periodic pass that re-evaluates beliefs with no new evidence so stale confidence drifts to the prior.
+- [ ] E-05 **Rebuild command**: reconstruct belief state from the ledger up to an `as_of`; the rebuild-equals-live test.
+- [ ] E-06 In-memory state per (symbol, horizon), persisted as `ledger.belief_versions`, projected to `projection.belief_state_current`,
+  hot copy in Redis (hot copy built; projection missing).
+- [ ] E-07 Determinism rules: process evidence in `(known_time, event_id)` order, fixed-order floating-point accumulation, and a
+  dedicated **lint forbidding iteration over unordered collections** in output-affecting paths.
+- [ ] E-08 Replaying a recorded week twice produces byte-identical belief versions.
+
+### E.2 Ledger and projections
+
+- [ ] E-09 `projection` schema is created but **has no tables**. Missing: `projection.belief_state_current`,
+  `projection.evidence_active`, `projection.screener_lists`, `projection.calibration_current`.
+- [ ] E-10 `ledger.challenges` table (challenges are stored only as a JSON column on `belief_versions`).
+- [ ] E-11 `ledger.evidence` exists; confirm it carries `quotes`, `raw_refs`, `falsifier`, `corroboration`, `model_version`,
+  `prompt_version`, `correlation_id` as in TRD §8.3.
+- [ ] E-12 `ledger.reliability_weights` (code has `ledger.reliability`); reconcile naming and `weight_sd`, `n_obs`.
+- [ ] E-13 `EvidenceItem` domain type with invariants in `packages/domain` (direction in [-1, 1], non-empty horizons, positive
+  half-life, LR keys matching the scenario set, no probabilities). Confirm against `domain/types.py`.
+
+### E.3 Evidence validation at the engine boundary
+
+Reject rather than repair, with `evidence_rejected_total{reason}`:
+
+- [ ] E-14 `known_time` not before `valid_time` for an observed fact.
+- [ ] E-15 Source registered with a reliability entry (new sources start at a low prior).
+- [ ] E-16 LR table exists for (source, type, strength bucket, horizon, regime); a fabricated or missing LR entry is rejected, not defaulted.
+- [ ] E-17 `half_life` present and within bounds.
+- [ ] E-18 `valid_time` does not postdate the snapshot watermark.
+- [ ] E-19 The `evidence_rejected_total` counter itself (not among the five metrics found).
+
+### E.4 Evidence producers
+
+Built (batch, from daily bars): `technical.breakout_20d`, `breakdown_20d`, `cross_up`, `cross_down`, `volume_spike`, `gap_up`,
+`gap_down`, `quant.vol_regime_high`, `quant.vol_regime_low`.
+
+- [ ] E-20 Technical Analyst as a service consuming `market.signals` (intraday), mapping signals to type and strength via a **data table**,
+  not branching code. Breakouts, trend state, VWAP-deviation extremes, volume anomalies.
+- [ ] E-21 Quant evidence from `quant_core` on distribution skew change and index regime change (only vol-regime types exist).
+- [ ] E-22 **Flow Scout** (`services/scouts/flow`): daily FII and DII net flows, F&O open-interest changes, bulk and block deals,
+  F&O ban list, via adapters with health checks and circuit breakers. Publishes `flows.raw` first, then evidence. Sources unverified (X-12).
+- [ ] E-23 Flow evidence types: `flow.fii_net_buy_large` and peers, plus their LR tables.
+- [ ] E-24 Story-based clustering arrives with news (Area F); code-source clustering is mechanical (same symbol, type, session). Confirm.
+
+### E.5 Likelihood ratios and priors
+
+- [ ] E-25 LR tables built per (type, strength, horizon, **regime**). Code keys by (key, horizon) with shrinkage (`ALPHA = 20`,
+  `MIN_OBS = 30`); **regime conditioning is not present**. Add or record the deviation.
+- [ ] E-26 Priors `L_k^prior(h, r)` by horizon **and regime** (base rates exist by horizon only).
+- [ ] E-27 Expose `n_obs` in the UI beside each piece of evidence.
+- [ ] E-28 Record a table as neutral when indistinguishable from neutral at the chosen confidence level.
+- [ ] E-29 LR version recorded on every belief that used it (confirm).
+
+### E.6 Reliability and tempering
+
+- [ ] E-30 Reliability from **leave-one-out incremental log-score contribution** per source (recompute the forecast without that
+  source's evidence). Confirm `reliability.py` implements this and not a simpler proxy.
+- [ ] E-31 Bayesian shrinkage per (source, regime, horizon) with `weight_sd`; emit `reliability.updated`.
+- [ ] E-32 Weights apply from their `known_time` forward, never retroactively (test).
+- [ ] E-33 Tempering `tau` fitted per (horizon, regime) on rolling windows to minimise log score and ECE, and emitted as a config change
+  so replays reproduce the value in force. Current fits "land near zero", which the status note reads as little out-of-sample value in
+  the evidence. This is a research finding, not a bug: see E-37.
+- [ ] E-34 Report reliability by source and regime and show it in the UI beside the evidence it affects.
+- [ ] E-35 Record how many resolved forecasts were needed before weights stabilised.
+
+### E.7 Quality of the beliefs themselves (the product risk)
+
+- [ ] E-36 Belief Brier is worse than model-only at 20 sessions (0.4505 vs 0.4429) and barely better at 1 session. About 22 percent of
+  beliefs are no-edge. The strongest re-rating probability is 0.14.
+- [ ] E-37 Improve evidence informativeness: more producers (flows, news, fundamentals), regime-conditioned LRs, more history, fix
+  thin-sample downweighting. Decide honestly, per the Phase 04 acceptance criterion, whether to publish the belief-vs-model comparison
+  even when beliefs are worse (the docs require publishing it).
+- [ ] E-38 Property tests (Hypothesis): simplex preserved; neutral evidence is a no-op; decay monotonic; five items in one cluster move the
+  belief less than five independent; adding evidence for scenario k never decreases `p_k`; order of arrival irrelevant for distinct
+  `known_time`s; no probability outside (0, 1). Confirm which exist.
+- [ ] E-39 Adversarial fixtures: contradictory equal-strength evidence produces no-edge; one cluster dominating total weight; future
+  `valid_time` rejected; evidence storm from one source.
+- [ ] E-40 Flood test: 1,000 evidence items for one symbol in one second produces no more than the rate-limited number of `belief.updated`.
+- [ ] E-41 No-edge reasons render verbatim in the UI as plain text (not greyed).
+- [ ] E-42 Evidence-to-belief and belief-to-evidence traceability: every belief version links evidence IDs; every evidence item links raw
+  data or a model output (confirm DB constraints).
+
+### E.8 Ranking service (`services/ranking`, NOT BUILT)
+
+- [ ] E-43 Lists: `belief_shift_15m`, `regime_unusual_activity`, `evidence_trend_conflict`, `strongest_calibrated_setups`,
+  `no_edge_universe`. The gateway `screener.py` router (60 lines) serves some list from stored data; confirm which lists exist.
+- [ ] E-44 Incremental updates on `belief.updated` and `market.signals`, periodic full recompute, Redis sorted sets, `screener.updated`.
+- [ ] E-45 Each list item carries the reason it ranks; scoring functions documented beside code.
+- [ ] E-46 Lists computed over the full universe; gateway filters per tenant entitlement.
+
+### E.9 APIs
+
+- [ ] E-47 `GET /v1/evidence/{id}` (only `/stocks/{symbol}/evidence` exists).
+- [ ] E-48 `GET /v1/stocks/{symbol}/forecasts` (historical forecasts and resolutions; not in the route list).
+- [ ] E-49 WebSocket channels `belief:{symbol}:{h}` and `screener:*` (message types are defined in `protocol.py`; nothing produces them).
+
+---
+
+## 8. Area F: Agents, LLM and chat (Phase 05)
+
+Sources: `docs/PHASE-05-agents-and-chat.md`, `docs/TRD.md` §5.3 to §5.5, §5.10 to §5.13, §11, `docs/MULTI-TENANCY.md` §10.
+
+### F.1 What exists
+
+`packages/llm_client` (gateway class with budgets, caching, redaction, recording, replay, tested against a mocked transport),
+`packages/agents` (conductor with rule routing, event analyst, code Skeptic with five checks, LLM Skeptic critique, proposal sanity,
+Narrator with numeric post-validation and a deterministic fallback, quote validation, facts, evals), `packages/documents`,
+`services/scouts/news`, pgvector tables, chat router, chat page.
+
+### F.2 LLM gateway gaps (`services/llm_gateway`; today a client library only)
+
+- [ ] F-01 Run as a **single egress service** (or document that an in-process library is the accepted design and update TRD §5.5).
+- [ ] F-02 Task classes `classify`, `extract`, `critique`, `narrate`, `summarise` with a model route per class and fallbacks.
+- [ ] F-03 Structured-output validation with bounded repair retries.
+- [ ] F-04 **Versioned prompt registry**: `prompts/` directory does not exist (`classify/intent@v1.md`, `extract/event_evidence@v1.md`,
+  `interpret/fundamental@v1.md`, `critique/deep_analysis@v1.md`, `narrate/chat_answer@v1.md`); `prompt_id@version` recorded on every output.
+- [ ] F-05 Budgets per workflow (`budget_key`) and per day with an 80 percent warning and 100 percent hard stop; per-tenant and platform
+  budgets (needs tenancy). The hard stop is tested; the 80 percent warning and per-tenant keys need confirmation.
+- [ ] F-06 Langfuse tracing (not integrated; keys exist in settings) plus OTel traces.
+- [ ] F-07 Recording of every call to the object store, under the tenant prefix for tenant tasks.
+- [ ] F-08 Metrics: `llm_tokens_total{task}`, `llm_cost_total`, `llm_latency_seconds` (none found among defined metrics).
+- [ ] F-09 First measured numbers: daily LLM cost, latency, schema-failure rate (X-03).
+- [ ] F-10 ADR-0006 accepted with a real provider choice; ADR-0005 says PydanticAI: confirm whether the code actually uses PydanticAI or
+  hand-rolled agents and record the truth.
+- [ ] F-11 Provider-terms check (V20).
+
+### F.3 Document ingestion
+
+- [ ] F-12 News Scout works as a generic RSS adapter; no feed configured (X-14). Add health checks and a circuit breaker; store raw
+  payloads to the object store before publishing; publish `news.raw`.
+- [ ] F-13 **Filings Scout** (`services/scouts/filings`): not built (X-13). Publishes `filings.raw` with category and severity.
+- [ ] F-14 Symbol tagging: rule-based exists; **LLM fallback for ambiguous items** missing.
+- [ ] F-15 **Real embeddings**: the current embedder is a deterministic hashing-trick placeholder; a real embedding model is a planned
+  migration (free path: a local sentence-transformers model, no API key).
+- [ ] F-16 **Story clustering** (near-duplicate detection by embedding similarity plus a time window, `story_cluster_id`, corroboration =
+  independent sources in the cluster). Not built; this feeds the single-source Skeptic check.
+- [ ] F-17 pgvector index type decision (V11 unresearched; an ivfflat cosine index exists).
+
+### F.4 Analysts
+
+- [ ] F-18 **Event Analyst** wired end to end: today it stops at a validated `EventCandidate`. Missing: mapping to an `evidence_key`, LR
+  from `lr_tables` for (event_type, severity_bucket, horizon, regime), `cluster_id` = story cluster, half-life by event type, feeding
+  the belief engine, new event types starting with LR near 1, and retraining `lr_tables` for the new keys.
+- [ ] F-19 **Fundamental Analyst** (not built): code computes ratios and changes from financial data; LLM interprets into fixed evidence
+  types with strength buckets; quotes reference computed tables. Needs a financials source (ADR-0010 names one; verify it).
+- [ ] F-20 **Regime Analyst** (not built as an agent): code regime probabilities plus LLM macro context as evidence (`source=regime.*`).
+- [ ] F-21 **Technical Analyst** LLM labelling half (optional per TRD) and the service wrapper (see E-20).
+- [ ] F-22 Evidence type `source=event.*`, `fundamental.*`, `regime.*` entries in `EVIDENCE_TYPES` and LR tables.
+- [ ] F-23 Prompt-injection resistance: document text treated as data; extraction prompts get no side-effecting tools; adversarial
+  fixtures ("ignore previous instructions", fake quotes, contradictory articles, duplicated stories across sources).
+
+### F.5 Skeptic
+
+Implemented checks: staleness, look-ahead, concentration, thin sample, conflict (plus quote validation in `quotes.py`,
+proposal sanity, LLM narrative critique).
+
+- [ ] F-24 **Single-source** (event evidence with corroboration = 1 downweights): needs story clustering.
+- [ ] F-25 **Sensitivity** (removing any single item flips the top scenario: widen, and block proposals).
+- [ ] F-26 **Regime mismatch** (evidence type historically unreliable in this regime: downweight).
+- [ ] F-27 **Contradiction** code plus LLM (opposing claims about the same fact: downweight both and flag). A coarse `conflict` check exists.
+- [ ] F-28 Skeptic as a **service** emitting `challenge.raised {target, type, severity, effect, rationale}`; belief engine applies effects.
+- [ ] F-29 Resolved challenges marked and collapsed in the UI.
+- [ ] F-30 Property test: challenges never increase confidence (confirm it exists).
+- [ ] F-31 Wire the LLM Skeptic critique into the deep-analysis report (documented as not wired).
+
+### F.6 Narrator
+
+- [ ] F-32 Narrator as a service or confirm the in-process library is accepted (TRD §5.13).
+- [ ] F-33 Freshness line ("as of 14:32 IST, snapshot ...") and disclaimer when recommendations are implied (confirm both present).
+- [ ] F-34 Citation markers resolving to evidence IDs in the answer text and in the UI.
+- [ ] F-35 Measured numeric grounding rate on a real model (target 100 percent) (X-03).
+
+### F.7 Agent tools (`packages/tools`, NOT BUILT)
+
+The package does not exist. Missing read-only, typed functions: `get_belief`, `get_evidence`, `get_quote`, `get_bars`,
+`get_calibration`, `get_screener`, `search_documents`, `get_holdings` (redacted by default), `compare`. Today `facts.py` builds a
+fact list directly from stored results.
+
+- [ ] F-36 Create `packages/tools` with those nine functions and tests that agents can call nothing else.
+
+### F.8 Conductor and Conversation
+
+- [ ] F-37 Conductor intents: rules exist; the **LLM classify fallback** for free text, `needs_clarification`, entity resolution of
+  sectors and "my holdings" are missing. Intents `chat.question`, `analysis.deep`, `scan`, `trade.proposal`, `settings`: confirm which are routed.
+- [ ] F-38 Conductor responsibilities beyond routing: pin a **content-hashed snapshot** (today a snapshot is just a date), assign a
+  budget, per-tenant admission control.
+- [ ] F-39 Conversation service: rolling summary, context budget, holdings included only when the question references the portfolio,
+  one clarifying question when ambiguous.
+- [ ] F-40 Chat API contract: `POST /chat/sessions` and `/messages` exist; SSE event types `token`, `citation`, `stage`, `quota`, `error`,
+  `done` (confirm `quota` and `stage`).
+- [ ] F-41 Chat consumption counting against the tenant quota and a visible remaining quota (AC3.7).
+- [ ] F-42 Staleness policy by question type with fast-refresh hook (built for the 4-day threshold only).
+- [ ] F-43 First-token latency p95 measured (NFR-4).
+
+### F.9 LLM evaluation suite
+
+Present: `replay/evals/chat_routing.jsonl` (13 lines) and `narration_adversarial.jsonl` (5 lines).
+
+- [ ] F-44 Labelled set of 100 to 200 documents with expected event types, direction, severity and quotes (`evals/datasets/*.jsonl`:
+  `event_extraction_v1`, `chat_prompts_v1`, `injection_attacks_v1`).
+- [ ] F-45 `evals/run_evals.py` computing extraction precision and recall, quote validity rate, schema failure rate, numeric grounding
+  rate, clarification appropriateness.
+- [ ] F-46 `evals.yml` CI workflow on prompt or model change, using recorded responses where possible.
+- [ ] F-47 First committed eval report (X-03).
+
+### F.10 Phase 05 acceptance still open
+
+- [ ] F-48 A new filing or news item becomes validated evidence and updates beliefs within the NFR-2 target (10 s p95).
+- [ ] F-49 Evidence with fabricated quotes rejected (adversarial fixtures, end to end).
+- [ ] F-50 100 percent of numbers in chat answers trace to tool outputs on the eval set.
+- [ ] F-51 Ambiguous prompts receive a clarifying question on the eval set.
+- [ ] F-52 Deterministic replay with recorded LLM calls reproduces identical **beliefs** (replay of the Event Analyst extraction is proven;
+  through the belief pipeline is not).
+
+---
+
+## 9. Area G: Workflows, alerts, deep analysis (Phase 06)
+
+Sources: `docs/PHASE-06-alerts-and-deep-analysis.md`, `docs/TRD.md` §5.9, `docs/ARCHITECTURE.md` §4.3, §5.5, §5.7.
+
+### G.1 Workflows
+
+Existing: `DeepAnalysisWorkflow` (3 stages: gather facts, narrate, save), `EodWorkflow` (one activity then proposals), `TradeProposalWorkflow`.
+
+- [ ] G-01 **`ChatTurnWorkflow`** (not built; chat runs in the gateway process). Pin snapshot, context, tools, optional fast refresh, Narrator,
+  token streaming via a Redis stream per turn.
+- [ ] G-02 **`ReplayWorkflow`** (not built): isolated namespace, player, wait for consumers to drain, comparator and calibration report, teardown.
+- [ ] G-03 **DeepAnalysisWorkflow stages**: spec has seven (`pin_snapshot`, `refresh_inputs`, `run_analysts` in parallel,
+  `skeptic_review` with code checks and LLM critique, `update_beliefs`, `narrate`, `cache_result`). Code has three. Add the other four
+  plus per-stage `progress` events and the labelled partial result when a budget is exhausted mid-run.
+- [ ] G-04 EodWorkflow stages: spec lists finalise bars, EOD features, EOD models, evidence refresh, belief recomputation, forecasts,
+  resolutions, reliability and tempering, drift checks, calibration report, retraining trigger. Today one activity wraps the script; split
+  into discrete idempotent activities with timeouts and partial-completion reporting.
+- [ ] G-05 Task queues: separate queues `analysis`, `chat`, `eod`, `replay` and one worker per queue (`worker_main.py`, `task_queues.py`,
+  `admission.py` per-tenant fairness, `common/{progress,snapshot,budgets,retry_policies,tenancy}.py`). Today there is a single `worker.py`.
+- [ ] G-06 Weighted round-robin admission control per tenant.
+- [ ] G-07 Workflow versioning strategy documented (changing workflows with runs in flight).
+- [ ] G-08 Clock integration documented and tested (Temporal time in workflow code, StockSense Clock in activities, ReplayClock in replay).
+- [ ] G-09 Deep-analysis result cache keyed by (symbol, snapshot) with TTL and staleness policy; cached results returned immediately
+  when fresh (ADR-0019 for sharing across tenants).
+- [ ] G-10 `POST /v1/analysis/{symbol}` returning `run_id` and `GET /v1/analysis/runs/{run_id}`; today the routes are `POST /analysis`
+  and `GET /analysis/{workflow_id}` with a different shape.
+- [ ] G-11 Soak test: a full simulated trading day via replay with alerts and deep analyses on schedule; no stuck workflows.
+- [ ] G-12 Per-run LLM cost tracking attributed to the requesting tenant and capped by its budget.
+
+### G.2 Sentinel and notification centre
+
+Existing: rule DSL as `metric op threshold` (for example `belief.derate.5 > 0.40`), cooldowns, dedup, `ledger.alerts`, a WebSocket alert channel.
+
+- [ ] G-13 `services/sentinel` as an event-driven consumer (today `services/auditor/sentinel_job.py` runs in the EOD batch). Inputs
+  `belief.updated`, `market.signals`, `evidence.created`, `challenge.raised`, `alert_rule.changed`.
+- [ ] G-14 Rule kinds: `belief_prob_above` (exists in effect), `belief_shift` (delta percentage points over a window), `regime_change`,
+  `evidence_severity` (event types, minimum severity), `no_edge_change`, `feed_status` (system alerts).
+- [ ] G-15 Rule scope: symbol, **holdings**, watchlist (holdings needs portfolio sync).
+- [ ] G-16 Declarative JSON rule form `{scope, condition, threshold, horizon, cooldown, severity}` (today a string DSL).
+- [ ] G-17 Rules indexed by trigger so cost scales with events, not tenants times events.
+- [ ] G-18 Each alert carries `cause_event_ids` (belief version, evidence, challenge) and the UI links to them.
+- [ ] G-19 Per-tenant delivery rate limit and **digest fallback** (alert-fatigue controls), plus an optional daily digest.
+- [ ] G-20 Notification centre API: `GET /v1/alerts`, `POST /v1/alerts/{id}/read`, **rule CRUD** (only `POST /alert-rules` exists; no list,
+  update, delete, enable toggle).
+- [ ] G-21 Email delivery (PRD F4 "optionally by email"). Free path: SMTP through a free-tier provider, or skip and record the deviation.
+- [ ] G-22 `alert.triggered` event.
+- [ ] G-23 Rule-builder UI generating the sentence preview before saving (confirm `AlertsPage.tsx` does).
+
+### G.3 Portfolio sync (`services/scouts/portfolio`, NOT BUILT)
+
+- [ ] G-24 Scheduled and on-demand read-only sync of holdings and positions from the broker, stored encrypted in
+  `trading.positions_snapshot` (bitemporal; the table does not exist).
+- [ ] G-25 `portfolio.synced` event.
+- [ ] G-26 `get_holdings()` tool with redaction by default.
+- [ ] G-27 Portfolio-aware chat ("what changed in my holdings today?") with values redacted from LLM prompts unless needed (verified in
+  gateway logs).
+- [ ] G-28 Sync failures isolated per tenant and surfaced only to that tenant.
+- [ ] G-29 Needs a live broker account (Gate A) or a mocked source for development. Note: Angel One portfolio endpoints are free; Kite
+  holdings need the paid plan, so build against the provider-neutral interface.
+
+### G.4 Phase 06 acceptance still open
+
+- [ ] G-30 Killing a worker mid-analysis resumes without duplicate evidence (proven for the 3-stage version; re-prove after expansion).
+- [ ] G-31 EOD auto-runs after close on trading days and skips holidays (scheduled for 16:00 IST weekdays; verify it has run unattended
+  on consecutive days).
+- [ ] G-32 Rule "de-rating over 40 percent on any holding" fires once with cause links and respects cooldown (needs holdings).
+- [ ] G-33 Alerts arrive in the browser in real time over WebSocket (built for the dev dashboard; the `frontend` AlertsPage uses polling,
+  `refetchInterval: 15_000`).
+- [ ] G-34 Budget exhaustion produces a labelled partial result.
+
+---
+
+## 10. Area H: Risk, OMS, paper trading (Phase 07)
+
+Sources: `docs/PHASE-07-risk-oms-paper-trading.md`, `docs/TRD.md` §12, §13, `docs/ARCHITECTURE.md` §8, `docs/MULTI-TENANCY.md` §11.
+
+### H.1 Built (single user)
+
+Policy (long-only, sized from the 10 percent quantile), proposal creation, TradeProposalWorkflow, Risk Warden with 12 rules, OMS state
+machine, SimBroker, positions and P&L, kill switch with re-auth and auto-trigger on daily loss, reconciliation framework, API, Trading page,
+paper report, trading replay, slippage-versus-quotes report.
+
+### H.2 Gaps
+
+- [ ] H-01 `services/oms` as a service (today a library plus Temporal activities).
+- [ ] H-02 Risk Warden rules missing from TRD §12: **tenant trading enabled** and **platform kill switch off**. Implemented: max position
+  value, gross exposure, sector exposure, daily loss, order rate, F&O ban, circuit proximity, liquidity, market status, price band,
+  duplicate detection, belief consistency.
+- [ ] H-03 Risk limits stored **per tenant** in `trading.policies` (table absent; limits currently come from settings or constants).
+- [ ] H-04 Per-tenant trading enablement (off by default, enabled deliberately with risk-disclosure acknowledgement, connected broker with
+  order permissions, own limits).
+- [ ] H-05 **Platform kill switch** operable by `platform_admin`, halting all tenants, audited (PRD AC6.7).
+- [ ] H-06 Per-tenant kill switch (the current switch is single-user).
+- [ ] H-07 `proposal.created`, `order.*`, `killswitch.toggled`, `approval.given`, `approval.rejected` events and topics.
+- [ ] H-08 WebSocket `orders` channel (protocol defines the message; nothing feeds it).
+- [ ] H-09 Policy as a **versioned file** with entry, exit and sizing rules and a replay-visible version (exists as code with a version;
+  confirm it is data-driven config).
+- [ ] H-10 Dedup rule: one active proposal per (symbol, side, horizon).
+- [ ] H-11 Proposal approval timeout default decision (a `[DECISION]` in the doc).
+- [ ] H-12 Kill switch must be checked before `submit_order` and before every retry (confirm in the workflow).
+- [ ] H-13 Daily loss monitor on realised plus unrealised loss feeding an auto kill switch and an alert.
+- [ ] H-14 Scenario tests: market close during approval wait, symbol enters the F&O ban list during the wait, circuit hit, stale quote,
+  duplicate approval clicks.
+- [ ] H-15 Crash and restart at any workflow step never duplicates or loses an order (live Temporal tests cover four cases; broaden).
+- [ ] H-16 `GET /v1/portfolio` returns simulated positions only; connect to synced holdings.
+- [ ] H-17 Paper-trading period of the defined length (decide the number; suggested 20 sessions) with daily reports and zero limit breaches (X-04).
+- [ ] H-18 Weekly paper review and tuning only through versioned policy changes.
+- [ ] H-19 Slippage model error recorded in the outcome log; the current report compares a 5.00 bps simulated median with a 188.73 bps
+  realised daily range, which is not a like-for-like quote comparison. Replace with spread data once live quotes exist.
+- [ ] H-20 Automatic (no-approval) mode: stays disabled; only design it if a separate ADR justifies it.
+- [ ] H-21 Fill in the Phase 07 outcome log table (paper sessions completed, breaches, rejections by gate, slippage model error).
+
+---
+
+## 11. Area I: Live trading and launch (Phase 08)
+
+Sources: `docs/PHASE-08-live-trading-and-launch.md`, `docs/compliance.md`, `docs/PRD.md` §14, `docs/MULTI-TENANCY.md` §11, §12.
+
+### I.1 Gate A: live trading for the owner's own account
+
+Built but **not connected to anything**: `LiveGuards`, `LiveBroker` (place, find-by-tag after ambiguous failure, cancel), `UpdateLedger`
+(idempotent updates), `run_checklist`, `docs/compliance.md`, five runbooks. `LiveBroker` and `LiveGuards` are not imported by any
+service, workflow or script (only tests).
+
+- [ ] I-01 Real broker adapter implementing the full interface: `place_order`, `modify_order`, `cancel_order`, `get_order`, `get_orders`,
+  `get_positions`, `get_holdings`. Current `KiteLike` protocol has `place_order`, `orders`, `cancel_order` only; **no modify, no
+  get_positions, no get_holdings**.
+- [ ] I-02 Method names and parameters verified against current SDK documentation (`[VERIFY]`).
+- [ ] I-03 Map OMS order types, validity and product types to broker equivalents, and **reject unsupported combinations before sending**.
+- [ ] I-04 Client-side rate limiting.
+- [ ] I-05 Error taxonomy: network error with unknown outcome, broker rejection, validation error, each mapped to a defined OMS transition;
+  unclassified errors fail closed.
+- [ ] I-06 Order tagging with the client order ID where the broker supports it (tag derivation exists; confirm against the broker's real field).
+- [~] I-07 (ADR-0022 drafted, proposed; PHASE-08/TRD/README wording still to update) Broker choice: Kite Connect is paid (Rs 500 per month) and unaffordable per the memory file. **Decision needed**: build the live
+  adapter against Angel One SmartAPI (free) and keep Kite as an optional adapter. Update PHASE-08, TRD and README accordingly.
+- [ ] I-08 Order updates: subscribe by WebSocket or postback (mechanism to verify), fall back to polling; translate to OMS transitions;
+  out-of-order and duplicate updates handled (ledger built); update-latency and gap monitoring; route to the right tenant; fail closed.
+- [ ] I-09 Live reconciliation every N minutes and at close against the **broker's** orders and positions (today compared against stored
+  ledger state only); soft kill, alert, `trading.reconciliations`, audited manual resolution.
+- [ ] I-10 Detect and import **manual trades placed outside StockSense** as external positions so exposure checks stay correct.
+- [ ] I-11 Environment guards: `live` requires an explicit flag, a separate credential set, a startup confirmation printing limits and target
+  account, and passing compliance checks; `local` and `replay` **cannot** load live credentials (enforced by the settings layer).
+- [ ] I-12 Every trading surface shows `LIVE` or `PAPER`; the live approval dialog requires typing the symbol.
+- [ ] I-13 Staged go-live: L0 shadow mode (build requests, log them, send nothing, compare with SimBroker), L1 single minimum-size order, L2
+  tiny sizes, L3 normal limits; stage gates and "any incident returns to the previous stage" written down in advance.
+- [ ] I-14 Compliance register: every V8 requirement with source and implementation. Items A1, A2, A3 are Open or unverified;
+  A10 (L1 order end to end) is Open; A11 broker-side reconciliation is Partly built; A12 runbooks not walked through.
+- [ ] I-15 Startup compliance checks that refuse to start (for example an egress IP check).
+- [ ] I-16 Pre-session checklist covers: token valid, feed connected, compliance guards passing, limits loaded, kill switch off,
+  reconciliation clean, backups current. It currently fails closed on "yesterday's bar missing"; add the missing items.
+- [ ] I-17 Duplicate-order fault test covering every failure mode (timeout before receipt, timeout after receipt before response, lost
+  response, crash between submission and recording).
+- [ ] I-18 Kill switch cancelling real open orders, tested at L1 or L2 with a far-from-market limit order.
+- [ ] I-19 Monitoring for live: alerts on rejection spikes, order-update gaps, reconciliation mismatch, daily loss approaching limit,
+  kill-switch toggles, compliance failures, token expiry approaching, `tenant_context_missing_total`, isolation-suite failure,
+  authentication failure spikes.
+- [ ] I-20 Re-verify V1, V2, V3 and V8 at the go-live date.
+- [ ] I-21 Written go-live and rollback plans (B-21).
+- [ ] I-22 Live risk limits set far below paper limits for the first stage.
+
+### I.2 Gate B: multi-tenant launch
+
+All of Area A, plus:
+
+- [ ] I-23 V15 to V18 answered in writing and recorded in `docs/compliance.md` (X-05 to X-08).
+- [ ] I-24 If registration is required and not held: platform feature flag disabling proposals, **research-only mode**, documented and
+  visible in the UI.
+- [ ] I-25 Backups with point-in-time recovery, documented RPO and RTO, object-store versioning and lifecycle rules, and a **timed restore
+  drill** with the isolation suite passing on restored data (X-10).
+- [ ] I-26 Document what is not recoverable and write an explicit decision on tenant data-key custody and backup.
+- [ ] I-27 The full isolation suite passes against the **production configuration**.
+- [ ] I-28 SLOs defined, measured and published internally (API availability in market hours, tick-to-screen p95, alert delivery latency,
+  error budgets); a **status page** updating from monitoring.
+- [ ] I-29 Incident process: severity definitions, who is called, communication template, post-mortem requirement.
+- [ ] I-30 Support tooling and the admin surface (tenant list, suspend, quota override, support-session request, platform kill switch,
+  dependency health) plus a tenant-metadata view with content redacted by default.
+- [ ] I-31 Onboarding completing in under 60 seconds with no broker connection (NFR-16) with the empty states from UI-SPEC §13.
+- [ ] I-32 Legal and policy surface: terms of service, privacy policy, risk disclosure shown before trading is enabled, grievance contact if
+  V16 requires one. To be written with counsel.
+- [ ] I-33 Per-tenant cost reconciled daily against provider invoices within a documented tolerance.
+- [ ] I-34 Load test at the target tenant count meeting the fairness bound (NFR-15); multi-tenant soak for a full simulated session.
+- [ ] I-35 V10 re-read (Redpanda BSL and TimescaleDB TSL resale restriction) against the product's shape.
+- [ ] I-36 ADR-0020 accepted (deployment target).
+
+---
+
+## 12. Area J: Frontend
+
+Sources: `docs/UI-SPEC.md`, `docs/PHASE-02` §6B.4, `docs/FOLDER-STRUCTURE.md` §7.
+
+### J.1 What exists
+
+React 19, Vite, React Query, React Router. Pages: Landing, Login, Dashboard, Stock, Chat, Alerts, Calibration, Trading, Settings (a
+placeholder listing what each tab needs). Components: ScenarioBar, RangeBar, RegimeChip, AgeLabel, AppShell, EmptyState, ErrorState,
+LoadingBlock. Hand-written API types, `tokens.css`, a copy module, one test file.
+
+### J.2 Missing pages and routes
+
+- [ ] J-01 **Register** page (workspace name defaulted from email).
+- [ ] J-02 **Onboarding** page (add symbols with "start with Nifty 50", optional broker connect, go to dashboard).
+- [ ] J-03 **Settings** tabs: Workspace, Members, Broker, Trading (enablement and risk limits with platform maxima), Usage, Data (export and
+  typed-confirmation deletion). All six are placeholders.
+- [ ] J-04 **Admin** route (platform roles only).
+- [ ] J-05 Separate **Proposals** and **Orders** pages (today both live on one `TradingPage`); order state history expanded with every transition.
+- [ ] J-06 Route guards by role; tenant switcher in the top bar.
+
+### J.3 Missing or partial components
+
+- [ ] J-07 `Sparkline`, `QuantileTable`, `EvidenceRow`, `RiskCheckList` as standalone components (confirm which are inline in pages).
+- [ ] J-08 Primitives: `Button`, `Input`, `Select`, `Textarea`, `Toggle`, `Dialog` (focus-trapped), **`Drawer`** (evidence detail with quoted span,
+  raw document link, falsifier, cluster), `Table`, `Tabs`, `Tooltip`, `Toast`.
+- [ ] J-09 State components: `StaleBadge`, `NoEdgeBadge`, `QuotaBanner`, a suspended-tenant page, a disconnected banner.
+- [ ] J-10 Layout: `SideNav`, `TopBar`, `PageHeader` as separate components; top bar must show workspace, market status with IST time, feed
+  status dot with label, and `PAPER`/`LIVE`; quota summary at the bottom of the nav.
+- [ ] J-11 Evidence drawer on the stock page (the Evidence section exists; drawer not found).
+- [ ] J-12 Stock page: deep-analysis button streaming stage progress inline with running cost, narrative with snapshot ID and age at the top
+  (confirm; `sseFetch.ts` exists).
+
+### J.4 Real-time behaviour (UI-SPEC §9)
+
+All pages poll with React Query `refetchInterval`; **there is no WebSocket client in `frontend/`** (only the legacy dev dashboard has one).
+
+- [ ] J-13 `api/socket.ts`: one WebSocket per tab opened after the first snapshot, subscribing to visible symbols plus `alerts` and `orders`.
+- [ ] J-14 `seq` gap handling with `resync_required` triggering a full snapshot refetch; reconnect with backoff and jitter (cap 30 s) and `last_seq`.
+- [ ] J-15 Apply updates to the query cache, never component state.
+- [ ] J-16 Subscribe only to on-screen rows; unsubscribe rows scrolled out of view.
+- [ ] J-17 Close the socket when the tab is hidden more than 60 s; reopen and refetch on focus.
+- [ ] J-18 150 ms value fade (not flash colours) and `prefers-reduced-motion` support.
+
+### J.5 Spec compliance
+
+- [ ] J-19 **Generated API types** from OpenAPI (types are hand-written in `types/api.ts`, which the spec forbids).
+- [ ] J-20 Keyboard shortcuts: `/` focuses symbol search, `g d` returns to the dashboard.
+- [ ] J-21 Responsive behaviour at 1280, 1024, 768 and below 768 (dashboard becomes cards; chat becomes single pane with citation sheet;
+  approval cards never abridged); usable at 200 percent zoom with no horizontal scroll.
+- [ ] J-22 Accessibility: visible focus rings, text alternatives for `ScenarioBar`, `RangeBar` and `Sparkline`, `aria-live="polite"` for streaming chat
+  announced once, focus-trapped labelled dialogs, real `<table>` markup with `<th scope>`.
+- [ ] J-23 Number and time formatting rules (Indian digit grouping, IST 24-hour, `—` for missing, sample size beside statistics).
+  `lib/format.ts` exists; confirm every rule.
+- [ ] J-24 All ten state renderings from UI-SPEC §8, including quota exceeded, suspended and disconnected.
+- [ ] J-25 Copy module covering every message in UI-SPEC §13 (20 lines today).
+- [ ] J-26 Dashboard: Regime and Status columns, screener panels, "type `/`" interactions, mobile card mode.
+- [ ] J-27 Dashboard and stock pages for horizons including the **nowcast** row.
+- [ ] J-28 Calibration page: reliability diagram SVG, coverage table, breakdown by regime and by source.
+- [ ] J-29 Component tests for every data component and route tests (one test file exists, `DashboardPage.test.tsx`).
+- [ ] J-30 Retire or keep `tools/dev-dashboard` deliberately (the doc keeps it for feed debugging); move it to `frontend/dev-dashboard` or document its location.
+- [ ] J-31 A decision on charting for the post-V1 enhancement pass (price history and calibration charts), per UI-SPEC §15.
+
+---
+
+## 13. Area K: API surface versus TRD §7.1
+
+Existing routes: `POST /auth/login`, `GET /stocks/{symbol}`, `GET /stocks/{symbol}/evidence`, `POST /alert-rules`, `GET /alerts`,
+`GET /screener`, `GET /system/status`, `POST /analysis`, `GET /analysis/{id}`, `GET /analysis/{id}/stream`, `POST /chat/sessions`,
+`POST /chat/sessions/{id}/messages`, `GET /dashboard`, `GET|PUT /watchlist`, `GET /proposals`, `GET /proposals/{id}`,
+`POST /proposals/{id}/approve|reject`, `GET /orders`, `GET /orders/{client_order_id}`, `GET /portfolio`, `GET|POST /killswitch`,
+`GET /calibration`.
+
+Missing from the spec:
+
+- [ ] K-01 Account: `/auth/register`, `/auth/refresh`, `/auth/logout`, `/me`, `/me/tenants`, `POST /me/tenants`, `/me/tenants/{id}/token`.
+- [ ] K-02 Tenant: `GET|PATCH /tenant`, `/tenant/members`, `/tenant/broker-connections`, `/tenant/usage`, `/tenant/audit`, `POST /tenant/export`,
+  `POST /tenant/delete`.
+- [ ] K-03 `GET /evidence/{id}`, `GET /stocks/{symbol}/forecasts`.
+- [ ] K-04 `POST /analysis/{symbol}` and `GET /analysis/runs/{run_id}` and `/stream` in the documented shape.
+- [ ] K-05 `GET|POST|PUT|DELETE /alerts/rules` (full CRUD), `POST /alerts/{id}/read`.
+- [ ] K-06 Platform: `/admin/v1/tenants`, suspend, unsuspend, quota override, support sessions, `killswitch/platform`, `health/detail`.
+- [ ] K-07 SSE event types `stage`, `quota` and `error` across chat and analysis streams (confirm).
+- [ ] K-08 WebSocket: `subscribe {channels, last_seq}`, `unsubscribe`, `ping`; server messages `belief`, `screener`, `order`, `quota`.
+  `quote`, `status`, `resync_required` and `alert` are the only ones with producers.
+- [ ] K-09 `Idempotency-Key`, ETag, cursor pagination, RFC 7807 (see A-74, A-75).
+- [ ] K-10 Generate OpenAPI and commit `docs/API.md` (B-23).
+
+---
+
+## 14. Area L: Events, topics and schemas
+
+Schemas that exist: sample, config.changed, drift.detected, forecast.issued and resolved, market ticks, bars (1s, 1m, 1d), signals, gap,
+view.subscriptions.
+
+- [ ] L-01 Missing payload schemas and topics (all in `topics.yaml` terms): `evidence.created`, `challenge.raised`, `belief.updated`,
+  `reliability.updated`, `model.output`, `calibration.report`, `screener.updated`, `news.raw`, `filings.raw`, `flows.raw`, `corp.actions`
+  (corporate actions are written to a table but not published), `alert.triggered`, `alert_rule.changed`, `analysis.requested`,
+  `proposal.created`, `approval.given`, `approval.rejected`, `order.*`, `killswitch.toggled`, `watchlist.changed`, `portfolio.synced`,
+  `quota.exceeded`, `tenant.*`, `member.changed`, `broker.connected`, `broker.disconnected`, `support_session.*`.
+- [ ] L-02 `tenant_id` in the envelope for class T events and consumer rejection when absent.
+- [ ] L-03 Event catalogue document listing every event, class and retention.
+- [ ] L-04 Retention and partitioning per TRD §6.3 (per-topic retention is set in `topics.yaml`; confirm values match the table).
+- [ ] L-05 Dual-publish procedure for breaking schema changes (documented; no tooling).
+
+---
+
+## 15. Area M: Data model versus TRD §8
+
+| TRD table | State |
+|---|---|
+| `platform.*` (tenants, users, plans, audit_log, usage_llm, usage_metered, support_sessions, incidents) | NOT BUILT |
+| `tenant.*` (members, sessions, broker_connections, data_keys, quota_overrides) | NOT BUILT |
+| `app.watchlists` | Built, no `tenant_id`; `app.watchlist_items` is not a separate table (watchlist storage form to confirm) |
+| `app.alert_rules` | Built, no `tenant_id` |
+| `app.notifications` | Built as `ledger.alerts` (class and schema mismatch) |
+| `app.conversations`, `app.messages` | Built as `ledger.conversations`, `ledger.messages` (class and schema mismatch) |
+| `app.settings` | Built, no tenant |
+| `app.analysis_runs` | Built as `ledger.analysis_reports` |
+| `trading.policies` | NOT BUILT |
+| `trading.proposals`, `orders`, `order_transitions`, `fills` | Built, no `tenant_id` |
+| `trading.positions_snapshot` | NOT BUILT (`trading.positions` exists) |
+| `trading.reconciliations` | Built |
+| `trading.killswitch_log` | Built as `trading.killswitch_audit` |
+| `ledger.evidence`, `belief_versions`, `forecasts`, `lr_tables`, `snapshots`, `config_versions`, `events` | Built |
+| `ledger.forecast_resolutions` | Merged into `ledger.forecasts` |
+| `ledger.challenges` | NOT BUILT (JSON column on belief_versions) |
+| `ledger.reliability_weights` | Built as `ledger.reliability` |
+| `ledger.priors` | NOT BUILT |
+| `projection.*` (4 tables) | NOT BUILT (schema empty) |
+| `docs.documents`, `docs.document_chunks` | Built |
+| `market.*` (bars, features, corp_actions, instruments, universes) | Built; `universes` lives in `app.universes` |
+
+- [ ] M-01 Bring the physical layout in line with TRD §8.1, or edit TRD §8.1 to match the deliberate deviations. Pick one and record it.
+- [ ] M-02 Compression and retention policies for hypertables (a `[DECISION]` in TRD §8.4).
+- [ ] M-03 `ledger.events` partitioned by month; `app.messages` and `platform.audit_log` partitioned by month at tier C.
+- [ ] M-04 Indexes: class T indexes leading with `tenant_id`; pgvector index verified (V11).
+- [ ] M-05 Redis key catalogue (TRD §8.5): confirm each documented key exists and class T keys are tenant-prefixed.
+
+---
+
+## 16. Area N: Observability
+
+Defined metrics found: `bars_emitted_total`, `ticks_ingested_total`, and five `calibration_*` gauges. Health, readiness and metrics endpoints
+exist per service. Dashboards that exist: `calibration`, `platform`, `realtime-latency`.
+
+- [ ] N-01 Metrics from TRD §17 not found: `tick_to_screen_seconds` (histogram; the latency dashboard exists, confirm its metric),
+  `event_to_belief_seconds`, `consumer_lag{group,topic}`, `ws_connections`, `ws_conflated_drops_total`, `belief_updates_total`,
+  `no_edge_ratio`, `llm_tokens_total{task}`, `llm_cost_total`, `llm_latency_seconds`, `evidence_rejected_total{reason}`,
+  `challenges_total{check}`, `orders_total{state}`, `risk_rejections_total{rule}`, `coverage_80{horizon,regime}`,
+  `quota_rejections_total{dimension}`, `active_tenants`, `tenant_context_missing_total`.
+- [ ] N-02 Grafana dashboards: `agents-llm`, `trading`, `tenants-quotas`, `platform-cost`.
+- [ ] N-03 Prometheus alert rules (none found): feed down, consumer lag, coverage breach, LLM budget at 80 and 100 percent,
+  reconciliation mismatch, kill-switch toggled, `tenant_context_missing_total` above zero, isolation-suite failure, authentication failure
+  spike, per-tenant quota rejection spike.
+- [ ] N-04 Tracing context propagated through event headers end to end (tick to screen, news to belief); verify traces actually reach a
+  backend; the OTel collector and Prometheus are only a profile.
+- [ ] N-05 Structured logs with `correlation_id`, `symbol`, `snapshot_id` (and `tenant_id` as a log field, never a metric label) and a
+  log-scan test proving no secrets or whole request bodies are logged.
+- [ ] N-06 Application services are not in compose, so Prometheus has nothing to scrape in a default `make up` (the 2026-10-13 note
+  acknowledges this).
+- [ ] N-07 Clock-skew monitoring (NTP) per the failure-mode table.
+
+---
+
+## 17. Area O: Testing strategy (TRD §16)
+
+Existing: roughly 785 passing tests per the 2026-10-13 note (README badge says 456; update it). Package and service unit tests, a replay
+determinism test for the sample service, a no-direct-clock-calls lint test, Temporal integration tests for durability and the trade
+workflow, a frontend test.
+
+- [ ] O-01 `backend/tests/integration/` is empty: services against real Redpanda, Postgres and Redis via testcontainers.
+- [ ] O-02 `backend/tests/property/` is empty at the cross-service level (package-level Hypothesis tests exist for bars, state machine).
+- [ ] O-03 `backend/tests/fault/` is empty: kill services mid-workflow, drop broker connections, flush Redis, lose tenant context.
+- [ ] O-04 `backend/tests/load/` is empty: tick throughput per tier, WebSocket fan-out, many-tenant fairness (locust or k6).
+- [ ] O-05 `backend/tests/replay/`: only the sample service. Needed: a recorded week replaying to identical belief and forecast outputs;
+  calibration regression.
+- [ ] O-06 `backend/tests/security/` and `isolation/` do not exist (A.10).
+- [ ] O-07 Contract tests for API schema (event schema compatibility exists in CI).
+- [ ] O-08 LLM eval tests (F.9).
+- [ ] O-09 Coverage thresholds: `pytest --cov` runs, but no threshold gate is enforced in CI.
+- [ ] O-10 Replace the README test-count badge with a generated value.
+
+---
+
+## 18. Area P: Documentation, ADRs and the verification register
+
+- [x] P-01 README (R-01) — done 2026-11-16 (uncommitted); verified against code: 20 migrations, 778 passed / 7 skipped, PydanticAI and LiteLLM not used, sklearn GBM, Temporal in use: status table, phase badge, "phases 04 to 08 not started", `llm_client is empty`, MinIO versus SeaweedFS,
+  test count, runtime service table (omits auditor, workflows, news scout), and the repository layout section must match the repo.
+- [ ] P-02 Phase docs' outcome-log tables (Phase 04, 05, 06, 07, 08) are blank; fill from real measurements as they become available.
+- [ ] P-03 Phase 01 Part B and Phase 02 Part B acceptance checkboxes remain all unchecked: they are correct, but link each to the tasks above.
+- [ ] P-04 FOLDER-STRUCTURE state table is dated 2026-10-06 and says `llm_client` is empty and `belief_engine`, `auditor`, `sentinel`,
+  `oms` are planned; update to reflect library-versus-service reality.
+- [x] P-05 (done 2026-11-16: ADRs 0013 to 0022 written as proposed; acceptance is the owner's) ADRs 0013 to 0020 unwritten (A-01 to A-08), ADR for skipping Dagster (D-03), ADR for the Kite versus Angel One order path (I-07).
+- [ ] P-06 Verification register: V9, V11, V13 not researched; V12 partial; V15 to V18 and V19, V20 not started; V8 initial pass only;
+  V5 and V7 re-opened by V17; V10 to re-check. Assign a named owner to each (Phase 00's last checkbox is still open).
+- [ ] P-07 Research notes list `[VERIFY]` items that need a dated "verified on" line once checked.
+- [ ] P-08 `docs/compliance.md` Gate B rows B1 to B7 all Blocked or Open.
+- [ ] P-09 Document the hybrid state honestly in `ARCHITECTURE.md`: a "current implementation versus target" section so the doc is not
+  read as a description of the code.
+- [ ] P-10 Annual task: transcribe the next year's NSE holiday calendar into `packages/config` before January (the bundled list covers 2025
+  and 2026; 2027 is missing; entries from aggregators are marked "secondary" until checked against NSE's circular).
+
+---
+
+## 19. Area Q: Smaller items noticed in the code and docs
+
+- [x] Q-01 (done 2026-11-16: removed `backend/workflows/.gitkeep`; the `pipelines/` and `tests/*` keepfiles stay because those directories are intentionally empty) `backend/pipelines/` and `backend/workflows/` contain `.gitkeep` files alongside real content in `workflows/`; remove stale keepfiles.
+- [ ] Q-02 `Claude outputs/` directory in the repo root is not mentioned in any doc; decide whether it belongs in version control.
+- [ ] Q-03 `backend/replay/reports/*.md` are checked in; decide a retention policy.
+- [ ] Q-04 Dev-only default secrets in settings (A-32).
+- [ ] Q-05 `DEFAULT_USER_ID` sentinel appears in the gateway docstring; remove with tenancy.
+- [ ] Q-06 `services/sample` is a convention reference; keep it updated as conventions change.
+- [ ] Q-07 Universe tier is T2 (Nifty 50) per ADR-0009; T3 (Nifty 500) requires multiple feed connections, stream-engine partitioning,
+  an incremental screener and an LLM priority queue.
+- [ ] Q-08 Seven horizons and scenario `k` configurable per horizon: confirm config exposes them.
+- [ ] Q-09 NSE holiday calendar secondary entries need primary verification.
+- [ ] Q-10 `uv` workspace: three majors deliberately deferred in dependency upgrades (`mlflow-skinny` 2 to 3, `pandas` 2 to 3, `protobuf` 6 to 7,
+  `cachetools`, `importlib-metadata`). Schedule a validated upgrade.
+- [ ] Q-11 `hmmlearn` and `properscoring` flagged low-velocity (V12): choose maintained alternatives or vendor the maths.
+- [ ] Q-12 Backlog candidates named in Phase 08 §15 (after launch): enhanced frontend pass, more evidence sources, universe upgrade, options data as
+  evidence, native mobile client, physical isolation for a tenant that needs it, multi-member workspace features.
+- [ ] Q-13 Two things the docs say must **not** be built without their own ADR: automatic no-approval execution, and any cross-tenant aggregate.
+
+---
+
+## 20. Suggested build order (dependency-ordered, free-first)
+
+The docs say phases must not be skipped. Because the code is ahead of the docs in some areas and far behind in others, this order resolves the
+actual dependencies rather than the nominal phase numbers.
+
+### Stage 1: unblock the real-time path (no new features, needs a market session)
+
+1. X-01: get a live tick through Angel One. Record sessions daily (X-02). Everything real-time depends on this.
+2. C-01 to C-10: verify latency, status, minute-bar comparison, dynamic subscription, replay of a recording.
+3. Fix the README and phase-doc status (R-01 / P-01) so the plan reflects reality.
+
+### Stage 2: make the batch product trustworthy
+
+4. D-07, E-36, E-37: improve forecast and belief quality (the central product risk). Add informative evidence before more plumbing.
+5. E-25, E-26 (regime-conditioned LRs and priors), E-30 to E-35 (reliability and tempering), E-38 to E-40 (property and adversarial tests).
+6. Configure a free LLM (X-03, Groq free tier) and measure: F-44 to F-47 (eval set and first report).
+
+### Stage 3: convert the batch job into the event-driven design
+
+7. L-01 topics and schemas, then E-01 belief engine service, E-04 decay tick, E-05 rebuild, E-07 determinism lint, E-43 ranking service.
+8. G-13 Sentinel as a consumer; G-01 ChatTurnWorkflow; G-03 full DeepAnalysis stages; G-02 ReplayWorkflow; G-05 task queues.
+9. F-36 `packages/tools`; F-18 to F-20 analysts; F-24 to F-28 remaining Skeptic checks; F-12 to F-16 scouts, embeddings and clustering.
+
+### Stage 4: multi-tenancy (do before adding more tables, per the doc's own warning)
+
+10. A-01 to A-09 ADRs, then A-17 migration lint, A-10 to A-20 migrations and roles, A-21 to A-27 `packages/tenancy`, A-28 to A-32 `packages/security`.
+11. A-33 to A-41 tenant service, A-42 to A-48 quotas and usage, A-49 to A-52 audit log.
+12. A-62 to A-70 isolation suite as a blocking CI job; A-71 to A-77 gateway changes; C-11 to C-19 tenant-aware feed.
+13. H-02 to H-06 per-tenant trading limits, enablement and kill switches.
+
+### Stage 5: frontend completion
+
+14. J-13 to J-18 WebSocket client, J-19 generated types, J-01 to J-03 Register, Onboarding and Settings tabs, J-08 primitives and Drawer, J-04 Admin.
+15. J-20 to J-29 spec compliance, accessibility and tests.
+
+### Stage 6: paper trading proof
+
+16. H-17 run the paper period once beliefs can clear the policy (X-04). Fill outcome logs (P-02).
+
+### Stage 7: Gate A, live trading for the owner
+
+17. I-01 to I-22 with the free broker path (I-07), L0 to L3 staging, runbooks walked through (B-19, B-20).
+
+### Stage 8: Gate B, only if serving others
+
+18. X-05 to X-08, X-10 answered first, then I-23 to I-36 and the ops items in B-18 to B-25.
+
+---
+
+## 21. Counting
+
+| Area | Open items listed |
+|---|---:|
+| Blockers (X) | 17 |
+| A Multi-tenancy and security | 77 |
+| B Platform and repository | 25 |
+| C Real-time data | 29 |
+| D Uncertainty core | 15 |
+| E Belief layer | 49 |
+| F Agents, LLM, chat | 52 |
+| G Workflows, alerts, deep analysis | 34 |
+| H Risk, OMS, paper trading | 21 |
+| I Live trading and launch | 36 |
+| J Frontend | 31 |
+| K API surface | 10 |
+| L Events | 5 |
+| M Data model | 5 (plus the table) |
+| N Observability | 7 |
+| O Testing | 10 |
+| P Documentation | 10 |
+| Q Misc | 13 |
+| **Total** | **about 446** |
+
+Each line is one checkable unit of work or one decision, not one commit. Several (for example A-25 or G-03) will take multiple sessions.
+
+---
+
+## 22. Maintenance of this file
+
+When an item is finished, tick it and add the commit hash and the date next to it. When a doc is corrected (R-01 and related), delete the
+matching line here. Re-run the audit after Stage 3 and Stage 4, because the structure of the code will have changed enough that the
+"BUILT" claims in sections E, F, G and H need re-checking against the new services.
