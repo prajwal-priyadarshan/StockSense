@@ -11,6 +11,8 @@ dependencies = [
     "stocksense_clock",
     "stocksense_config",
     "stocksense_data_access",
+    "stocksense_events",
+    "stocksense_price_scout",
 ]
 
 [tool.uv.sources]
@@ -20,6 +22,8 @@ stocksense_auditor = { workspace = true }
 stocksense_clock = { workspace = true }
 stocksense_config = { workspace = true }
 stocksense_data_access = { workspace = true }
+stocksense_events = { workspace = true }
+stocksense_price_scout = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

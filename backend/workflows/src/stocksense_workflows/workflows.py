@@ -18,6 +18,7 @@ with workflow.unsafe.imports_passed_through():
         gather_belief_facts,
         narrate_analysis,
         propose_trades_for_day,
+        refresh_daily_bars,
         run_eod_for_day,
         save_analysis_report,
     )
@@ -26,6 +27,15 @@ with workflow.unsafe.imports_passed_through():
 
 TASK_QUEUE = "stocksense"
 RETRY = RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=5)
+# The broker publishes a session's daily candle some time after the close. Waiting for it is the
+# normal case, so the refresh retries patiently (5, 7.5, 11, 17, then every 20 minutes) for roughly
+# four hours before the run is reported as failed.
+REFRESH_RETRY = RetryPolicy(
+    initial_interval=timedelta(minutes=5),
+    backoff_coefficient=1.5,
+    maximum_interval=timedelta(minutes=20),
+    maximum_attempts=12,
+)
 
 
 @workflow.defn(name="DeepAnalysisWorkflow")
@@ -70,6 +80,14 @@ class DeepAnalysisWorkflow:
 class EodWorkflow:
     @workflow.run
     async def run(self, as_of_iso: str | None) -> dict[str, Any]:
+        refreshed: dict[str, Any] = await workflow.execute_activity(
+            refresh_daily_bars,
+            as_of_iso,
+            start_to_close_timeout=timedelta(minutes=15),
+            retry_policy=REFRESH_RETRY,
+        )
+        if refreshed.get("skipped"):
+            return refreshed
         result: dict[str, Any] = await workflow.execute_activity(
             run_eod_for_day,
             as_of_iso,
@@ -95,4 +113,5 @@ class EodWorkflow:
                 parent_close_policy=ParentClosePolicy.ABANDON,
             )
         result["proposals_awaiting_approval"] = len(proposal_ids)
+        result["bars_refreshed"] = refreshed["written"]
         return result

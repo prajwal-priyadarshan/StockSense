@@ -26,6 +26,7 @@ members = [
     "stocksense-alerts",
     "stocksense-auditor",
     "stocksense-belief",
+    "stocksense-belief-engine",
     "stocksense-clock",
     "stocksense-config",
     "stocksense-data-access",
@@ -3007,6 +3008,41 @@ requires-dist = [
 ]
 
 [[package]]
+name = "stocksense-belief-engine"
+version = "0.1.0"
+source = { editable = "services/belief_engine" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "stocksense-agents" },
+    { name = "stocksense-belief" },
+    { name = "stocksense-clock" },
+    { name = "stocksense-config" },
+    { name = "stocksense-data-access" },
+    { name = "stocksense-domain" },
+    { name = "stocksense-events" },
+    { name = "stocksense-observability" },
+    { name = "stocksense-quant" },
+    { name = "stocksense-schemas" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "stocksense-agents", editable = "packages/agents" },
+    { name = "stocksense-belief", editable = "packages/belief" },
+    { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-config", editable = "packages/config" },
+    { name = "stocksense-data-access", editable = "packages/data_access" },
+    { name = "stocksense-domain", editable = "packages/domain" },
+    { name = "stocksense-events", editable = "packages/events" },
+    { name = "stocksense-observability", editable = "packages/observability" },
+    { name = "stocksense-quant", editable = "packages/quant" },
+    { name = "stocksense-schemas", editable = "packages/schemas" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
+]
+
+[[package]]
 name = "stocksense-clock"
 version = "0.1.0"
 source = { editable = "packages/clock" }
@@ -3502,6 +3538,8 @@ dependencies = [
     { name = "stocksense-clock" },
     { name = "stocksense-config" },
     { name = "stocksense-data-access" },
+    { name = "stocksense-events" },
+    { name = "stocksense-price-scout" },
     { name = "stocksense-tenancy" },
     { name = "temporalio" },
 ]
@@ -3513,6 +3551,8 @@ requires-dist = [
     { name = "stocksense-clock", editable = "packages/clock" },
     { name = "stocksense-config", editable = "packages/config" },
     { name = "stocksense-data-access", editable = "packages/data_access" },
+    { name = "stocksense-events", editable = "packages/events" },
+    { name = "stocksense-price-scout", editable = "services/scouts/price" },
     { name = "stocksense-tenancy", editable = "packages/tenancy" },
     { name = "temporalio", specifier = ">=1.7" },
 ]

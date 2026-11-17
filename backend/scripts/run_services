@@ -35,7 +35,7 @@ class Service:
     name: str
     package: str
     module: str
-    port: int
+    port: int | None  # None for a service with no HTTP port (a worker): alive means ready
 
     @property
     def pid_file(self) -> Path:
@@ -50,6 +50,8 @@ class Service:
 SERVICES: tuple[Service, ...] = (
     Service("tick_ingest", "stocksense_tick_ingest", "stocksense_tick_ingest.main", 8002),
     Service("stream_engine", "stocksense_stream_engine", "stocksense_stream_engine.main", 8001),
+    Service("belief_engine", "stocksense_belief_engine", "stocksense_belief_engine.main", 8005),
+    Service("workflows", "stocksense_workflows", "stocksense_workflows.worker", None),
     Service("push", "stocksense_push", "stocksense_push.main", 8003),
     Service("gateway", "stocksense_gateway", "stocksense_gateway.main", 8004),
 )
@@ -76,7 +78,7 @@ def start_all() -> int:
         if _is_running(svc):
             print(f"{svc.name}: already running (pid {_read_pid(svc)})")
             continue
-        if _port_in_use(svc.port):
+        if svc.port is not None and _port_in_use(svc.port):
             print(
                 f"{svc.name}: port {svc.port} is in use by another process. Run `stop` or free it."
             )
@@ -85,7 +87,7 @@ def start_all() -> int:
         proc = _launch(svc)
         svc.pid_file.write_text(str(proc.pid))
         if _wait_ready(svc):
-            print(f"{svc.name}: ready on port {svc.port} (pid {proc.pid})")
+            print(f"{svc.name}: ready{f' on port {svc.port}' if svc.port else ''} (pid {proc.pid})")
         else:
             print(f"{svc.name}: not ready after {READY_TIMEOUT_SECONDS:.0f}s, see {svc.log_file}")
             failed = True
@@ -118,7 +120,7 @@ def status_all() -> int:
         state = "ready" if _is_ready(svc) else "down"
         all_ready &= state == "ready"
         pid = _read_pid(svc)
-        print(f"{svc.name:<14} port {svc.port}  {state:<6} pid {pid if pid else '-'}")
+        print(f"{svc.name:<14} port {svc.port or '-':<5} {state:<6} pid {pid if pid else '-'}")
     return 0 if all_ready else 1
 
 
@@ -143,6 +145,8 @@ def _wait_ready(svc: Service) -> bool:
 
 
 def _is_ready(svc: Service) -> bool:
+    if svc.port is None:
+        return _is_running(svc)
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{svc.port}/readyz", timeout=3) as resp:
             return bool(resp.status == 200)
