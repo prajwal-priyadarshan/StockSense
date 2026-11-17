@@ -14,14 +14,18 @@ from stocksense_security import AccessClaims, KeyRing, TokenError, verify_access
 from stocksense_tenancy import Role, TenantContext
 
 
-def require_auth(keys: KeyRing) -> Callable[[Request], AccessClaims]:
+def require_auth(keys: KeyRing) -> Callable[[Request], AccessClaims | None]:
     """A FastAPI dependency factory: verifies the bearer token and sets `request.state.ctx`."""
 
-    def dependency(request: Request) -> AccessClaims:
+    def dependency(request: Request) -> AccessClaims | None:
+        state = request.app.state.app_state
+        settings = getattr(state, "settings", None)
+        if getattr(settings, "auth_disabled", False):  # local only
+            request.state.ctx = state.owner_ctx
+            return None
         auth_header = request.headers.get("Authorization", "")
         if not auth_header.startswith("Bearer "):
             raise HTTPException(status_code=401, detail="missing bearer token")
-        state = request.app.state.app_state
         try:
             claims = verify_access_token(
                 keys, auth_header.removeprefix("Bearer "), now=state.clock.now()

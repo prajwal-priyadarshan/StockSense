@@ -219,6 +219,29 @@ class _FakeAlertsRepo:
         self.seen.append(ctx)
         return self.alerts[:limit]
 
+    async def list_rules(self, ctx: TenantContext) -> list[dict[str, object]]:
+        return [
+            {
+                "rule_id": r.rule_id,  # type: ignore[attr-defined]
+                "expression": r.expression,  # type: ignore[attr-defined]
+                "severity": r.severity,  # type: ignore[attr-defined]
+                "cooldown_seconds": r.cooldown_seconds,  # type: ignore[attr-defined]
+                "enabled": True,
+            }
+            for r in self.rules
+        ]
+
+    async def set_rule_enabled(self, ctx: TenantContext, rule_id: str, enabled: bool) -> bool:
+        return any(r.rule_id == rule_id for r in self.rules)  # type: ignore[attr-defined]
+
+    async def delete_rule(self, ctx: TenantContext, rule_id: str) -> bool:
+        before = len(self.rules)
+        self.rules = [r for r in self.rules if r.rule_id != rule_id]  # type: ignore[attr-defined]
+        return len(self.rules) < before
+
+    async def acknowledge_alert(self, ctx: TenantContext, alert_id: str) -> bool:
+        return alert_id == "known"
+
 
 class _FakeAnalysisRepo:
     def __init__(self, completed: list[dict[str, object]]) -> None:
@@ -1071,3 +1094,39 @@ def test_ranked_lists_come_from_redis_and_narrow_to_the_watchlist() -> None:
         mine = client.get(url + "?scope=watchlist", headers=_auth_headers()).json()
         assert [i["symbol"] for i in mine["items"]] == ["INFY"]  # the fake watchlist holds INFY
         assert client.get("/v1/screener/lists/nonsense", headers=_auth_headers()).status_code == 404
+
+
+def test_alert_rules_can_be_listed_updated_toggled_deleted_and_alerts_marked_read() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = {"expression": "belief.derate.5 > 0.40", "severity": "warning", "cooldown_hours": 6}
+        put = client.put("/v1/alerts/rules/derate-watch", json=body, headers=_auth_headers())
+        assert put.status_code == 200
+        rules = client.get("/v1/alerts/rules", headers=_auth_headers()).json()
+        assert rules[0]["rule_id"] == "derate-watch" and rules[0]["cooldown_hours"] == 6
+        bad = client.put(
+            "/v1/alerts/rules/x-rule", json={"expression": "nonsense"}, headers=_auth_headers()
+        )
+        assert bad.status_code == 422
+        toggled = client.patch(
+            "/v1/alerts/rules/derate-watch", json={"enabled": False}, headers=_auth_headers()
+        )
+        assert toggled.status_code == 200
+        assert (
+            client.patch(
+                "/v1/alerts/rules/missing", json={"enabled": True}, headers=_auth_headers()
+            ).status_code
+            == 404
+        )
+        assert (
+            client.delete("/v1/alerts/rules/derate-watch", headers=_auth_headers()).status_code
+            == 204
+        )
+        assert (
+            client.delete("/v1/alerts/rules/derate-watch", headers=_auth_headers()).status_code
+            == 404
+        )
+        assert client.post("/v1/alerts/known/read", headers=_auth_headers()).status_code == 204
+        assert client.post("/v1/alerts/nope/read", headers=_auth_headers()).status_code == 404
+        viewer = _auth_headers(role="viewer")
+        assert client.put("/v1/alerts/rules/r1", json=body, headers=viewer).status_code == 403

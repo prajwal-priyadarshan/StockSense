@@ -49,6 +49,87 @@ async def create_rule(body: RuleIn, request: Request) -> dict[str, Any]:
     return {"rule_id": body.rule_id, "expression": body.expression}
 
 
+def _validate(body: RuleIn) -> None:
+    try:
+        Rule.parse(
+            body.rule_id,
+            body.expression,
+            severity=body.severity,  # type: ignore[arg-type]
+            cooldown=timedelta(hours=body.cooldown_hours),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/alerts/rules")
+async def list_rules(request: Request) -> list[dict[str, Any]]:
+    state = request.app.state.app_state
+    return [
+        {
+            "rule_id": r["rule_id"],
+            "expression": r["expression"],
+            "severity": r["severity"],
+            "cooldown_hours": r["cooldown_seconds"] / 3600,
+            "enabled": r["enabled"],
+        }
+        for r in await state.alerts_repo.list_rules(ctx_of(request))
+    ]
+
+
+class RuleUpdate(BaseModel):
+    expression: str = Field(min_length=3, max_length=120)
+    severity: str = Field(default="warning", pattern="^(info|warning|critical)$")
+    cooldown_hours: float = Field(default=24.0, ge=0.0, le=24.0 * 30)
+
+
+@router.put("/alerts/rules/{rule_id}")
+async def put_rule(rule_id: str, body: RuleUpdate, request: Request) -> dict[str, Any]:
+    full = RuleIn(rule_id=rule_id, **body.model_dump())
+    _validate(full)
+    ctx = require_writer(request)
+    await request.app.state.app_state.alerts_repo.save_rule(
+        ctx,
+        RuleRow(
+            rule_id=rule_id,
+            expression=full.expression,
+            severity=full.severity,
+            cooldown_seconds=int(full.cooldown_hours * 3600),
+        ),
+    )
+    return {"rule_id": rule_id, "expression": full.expression}
+
+
+class EnabledIn(BaseModel):
+    enabled: bool
+
+
+@router.patch("/alerts/rules/{rule_id}")
+async def toggle_rule(rule_id: str, body: EnabledIn, request: Request) -> dict[str, Any]:
+    ctx = require_writer(request)
+    found = await request.app.state.app_state.alerts_repo.set_rule_enabled(
+        ctx, rule_id, body.enabled
+    )
+    if not found:
+        raise HTTPException(status_code=404, detail="no such rule")
+    return {"rule_id": rule_id, "enabled": body.enabled}
+
+
+@router.delete("/alerts/rules/{rule_id}", status_code=204)
+async def remove_rule(rule_id: str, request: Request) -> None:
+    ctx = require_writer(request)
+    if not await request.app.state.app_state.alerts_repo.delete_rule(ctx, rule_id):
+        raise HTTPException(status_code=404, detail="no such rule")
+
+
+@router.post("/alerts/{alert_id}/read", status_code=204)
+async def mark_read(alert_id: str, request: Request) -> None:
+    ctx = require_writer(request)
+    if not await request.app.state.app_state.alerts_repo.acknowledge_alert(ctx, alert_id):
+        raise HTTPException(
+            status_code=404, detail="no such alert"
+        )  # 404 also hides other tenants'
+
+
 @router.get("/alerts")
 async def list_alerts(request: Request, limit: int = 50) -> list[dict[str, Any]]:
     state = request.app.state.app_state

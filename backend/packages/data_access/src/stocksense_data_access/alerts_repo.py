@@ -40,7 +40,7 @@ class AlertsRepository:
                 "VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, rule_id) DO UPDATE SET "
                 "expression = "
                 "EXCLUDED.expression, severity = EXCLUDED.severity, cooldown_seconds = "
-                "EXCLUDED.cooldown_seconds",
+                "EXCLUDED.cooldown_seconds, deleted_at = NULL, enabled = TRUE",
                 rule.rule_id,
                 rule.expression,
                 rule.severity,
@@ -51,9 +51,44 @@ class AlertsRepository:
         async with with_tenant(self._pool, ctx) as conn:
             rows = await conn.fetch(
                 "SELECT rule_id, expression, severity, cooldown_seconds FROM app.alert_rules "
-                "WHERE enabled ORDER BY rule_id"
+                "WHERE enabled AND deleted_at IS NULL ORDER BY rule_id"
             )
         return [RuleRow(**dict(row)) for row in rows]
+
+    async def list_rules(self, ctx: TenantContext) -> list[dict[str, Any]]:
+        """Every rule the tenant has that is not deleted, enabled or not."""
+        async with with_tenant(self._pool, ctx) as conn:
+            rows = await conn.fetch(
+                "SELECT rule_id, expression, severity, cooldown_seconds, enabled "
+                "FROM app.alert_rules WHERE deleted_at IS NULL ORDER BY rule_id"
+            )
+        return [dict(row) for row in rows]
+
+    async def set_rule_enabled(self, ctx: TenantContext, rule_id: str, enabled: bool) -> bool:
+        async with with_tenant(self._pool, ctx) as conn:
+            result = await conn.execute(
+                "UPDATE app.alert_rules SET enabled = $2 WHERE rule_id = $1 AND deleted_at IS NULL",
+                rule_id,
+                enabled,
+            )
+        return bool(result.endswith(" 1"))
+
+    async def delete_rule(self, ctx: TenantContext, rule_id: str) -> bool:
+        """Hide a rule and stop it firing. Its past alerts stay."""
+        async with with_tenant(self._pool, ctx) as conn:
+            result = await conn.execute(
+                "UPDATE app.alert_rules SET deleted_at = now(), enabled = FALSE "
+                "WHERE rule_id = $1 AND deleted_at IS NULL",
+                rule_id,
+            )
+        return bool(result.endswith(" 1"))
+
+    async def acknowledge_alert(self, ctx: TenantContext, alert_id: str) -> bool:
+        async with with_tenant(self._pool, ctx) as conn:
+            result = await conn.execute(
+                "UPDATE ledger.alerts SET acknowledged = TRUE WHERE alert_id = $1", alert_id
+            )
+        return bool(result.endswith(" 1"))
 
     async def states(self, ctx: TenantContext) -> dict[tuple[str, str], StateRow]:
         async with with_tenant(self._pool, ctx) as conn:

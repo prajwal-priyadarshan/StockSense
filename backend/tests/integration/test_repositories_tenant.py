@@ -169,3 +169,27 @@ async def _ensure_tenant(pool: PostgresPool, tenant_id: uuid.UUID) -> None:
         )
     finally:
         await admin.close()
+
+
+def test_rule_crud_is_per_tenant_and_deleting_keeps_past_alerts(tenants: str) -> None:
+    async def go(pool: PostgresPool) -> None:
+        repo = AlertsRepository(pool)
+        rule = RuleRow("crud-rule", "belief.derate.5 > 0.40", "warning", 3600)
+        await repo.save_rule(A, rule)
+        assert [r["rule_id"] for r in await repo.list_rules(A) if r["rule_id"] == "crud-rule"]
+        assert not [r for r in await repo.list_rules(B) if r["rule_id"] == "crud-rule"]
+
+        assert await repo.set_rule_enabled(A, "crud-rule", False) is True
+        assert await repo.set_rule_enabled(B, "crud-rule", False) is False  # B cannot touch A's
+        assert "crud-rule" not in [r.rule_id for r in await repo.enabled_rules(A)]
+
+        assert await repo.delete_rule(B, "crud-rule") is False
+        assert await repo.delete_rule(A, "crud-rule") is True
+        assert await repo.delete_rule(A, "crud-rule") is False  # already gone
+        assert "crud-rule" not in [r["rule_id"] for r in await repo.list_rules(A)]
+
+        await repo.save_rule(A, rule)  # the same id comes back enabled
+        assert "crud-rule" in [r.rule_id for r in await repo.enabled_rules(A)]
+        assert await repo.acknowledge_alert(A, "no-such-alert") is False
+
+    _with_pool(tenants, go)
