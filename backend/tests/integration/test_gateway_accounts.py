@@ -149,3 +149,51 @@ def test_register_login_refresh_and_members_over_http(
             ).status_code
             == 401
         )
+
+
+def test_the_audit_trail_is_visible_to_its_owner_only_and_pages_by_cursor(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    app = create_app(_State(logins["tenantsvc"]), jwt_secret=SECRET)  # type: ignore[arg-type]
+    with TestClient(app) as client:
+        owner = client.post(
+            "/v1/auth/register",
+            json={"email": "audit-owner@example.com", "password": PASSWORD, "workspace_name": "A"},
+        ).json()
+        other = client.post(
+            "/v1/auth/register",
+            json={"email": "audit-other@example.com", "password": PASSWORD, "workspace_name": "B"},
+        ).json()
+        client.post(
+            "/v1/auth/register", json={"email": "audit-member@example.com", "password": PASSWORD}
+        )
+        client.post(
+            "/v1/tenant/members",
+            json={"email": "audit-member@example.com", "role": "viewer"},
+            headers=_bearer(owner["access_token"]),
+        )
+        page = client.get("/v1/tenant/audit?limit=1", headers=_bearer(owner["access_token"]))
+        assert page.status_code == 200, page.text
+        first = page.json()
+        assert len(first["entries"]) == 1 and first["next_cursor"] is not None
+        second = client.get(
+            f"/v1/tenant/audit?limit=50&before={first['next_cursor']}",
+            headers=_bearer(owner["access_token"]),
+        ).json()
+        assert second["entries"] and second["next_cursor"] is None
+        assert all(e["audit_id"] < first["next_cursor"] for e in second["entries"])
+        # The other workspace's owner sees none of it, and never an id from this one's chain.
+        theirs = client.get("/v1/tenant/audit", headers=_bearer(other["access_token"])).json()
+        mine = {e["audit_id"] for e in first["entries"] + second["entries"]}
+        assert mine.isdisjoint({e["audit_id"] for e in theirs["entries"]})
+        # A member who is not an owner is refused.
+        member = client.post(
+            "/v1/auth/session", json={"email": "audit-member@example.com", "password": PASSWORD}
+        )
+        switched = client.post(
+            f"/v1/me/tenants/{owner['tenant_id']}/token",
+            headers=_bearer(member.json()["access_token"]),
+        )
+        assert switched.status_code == 201 or switched.status_code == 200
+        denied = client.get("/v1/tenant/audit", headers=_bearer(switched.json()["access_token"]))
+        assert denied.status_code == 403

@@ -479,6 +479,74 @@ class TenantService:
             )
         return [dict(r) for r in rows]
 
+    async def record_action(
+        self,
+        ctx: TenantContext,
+        action: str,
+        *,
+        target: str | None = None,
+        before: Any = None,
+        after: Any = None,
+        request_id: str | None = None,
+        ip: str | None = None,
+    ) -> None:
+        """Audit an action taken outside this service (a trade approval, a kill-switch toggle) in
+        the caller's own tenant chain (A-51). It commits on its own, so callers decide the order:
+        audit before an effect that must never go unrecorded, after one that must never be
+        blocked."""
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            await self._audit.record(
+                conn,
+                tenant_id=ctx.tenant_id,
+                actor_type="user",
+                actor_id=ctx.user_id,
+                action=action,
+                at=self._clock.now(),
+                target=target,
+                before=before,
+                after=after,
+                request_id=request_id,
+                ip=ip,
+            )
+
+    async def audit_entries(
+        self, ctx: TenantContext, *, before: int | None = None, limit: int = 50
+    ) -> dict[str, Any]:
+        """The tenant's own audit trail, newest first, by cursor (A-52). Owners only: the log
+        names who did what, including other members. `next_cursor` is the id to pass as `before`
+        for the next page, or None at the end."""
+        self._require_owner(ctx)
+        limit = max(1, min(limit, 200))
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            rows = await conn.fetch(
+                "SELECT audit_id, actor_id, actor_type, action, target, before, after, "
+                "request_id, known_time FROM platform.audit_log "
+                "WHERE tenant_id = $1 AND ($2::bigint IS NULL OR audit_id < $2) "
+                "ORDER BY audit_id DESC LIMIT $3",
+                ctx.tenant_id,
+                before,
+                limit + 1,
+            )
+        page = rows[:limit]
+        entries = [
+            {
+                "audit_id": r["audit_id"],
+                "actor_id": str(r["actor_id"]) if r["actor_id"] else None,
+                "actor_type": r["actor_type"],
+                "action": r["action"],
+                "target": r["target"],
+                "before": json.loads(r["before"]) if r["before"] is not None else None,
+                "after": json.loads(r["after"]) if r["after"] is not None else None,
+                "request_id": r["request_id"],
+                "at": r["known_time"].isoformat(),
+            }
+            for r in page
+        ]
+        more = len(rows) > limit
+        return {"entries": entries, "next_cursor": page[-1]["audit_id"] if more else None}
+
     async def add_member(
         self, ctx: TenantContext, email: str, role: str, *, request_id: str | None = None
     ) -> uuid.UUID:

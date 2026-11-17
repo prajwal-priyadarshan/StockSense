@@ -224,13 +224,13 @@ the next free numbers (currently `0021` onward) and update the docs.
 
 ### A.7 Audit log
 
-- [ ] A-49 Append-only, hash-chained per tenant, written in the same transaction as the action; helper recording actor, actor type,
+- [x] A-49 (built in an earlier session (services/tenant/audit.py): append-only, hash-chained per tenant, written in the action's transaction, tested including tampering and concurrent writers. Trade decisions and the kill switch are audited in their own transaction (before an approval, after a kill-switch toggle), not the same one as the trade) Append-only, hash-chained per tenant, written in the same transaction as the action; helper recording actor, actor type,
   tenant, action, target, before, after, request ID and IP.
-- [ ] A-50 Chain verification job reporting breaks.
-- [ ] A-51 Audited without exception: authentication, tenant and member changes, broker connect and disconnect, trading enablement,
+- [~] A-50 (verify_chain exists and is tested; a scheduled job that reports breaks is not built) Chain verification job reporting breaks.
+- [~] A-51 (2026-11-17: authentication, tenant and member changes (earlier), plus trade approvals and rejections and kill-switch toggles. Still unaudited: broker connect, limit changes, quota overrides, suspensions, support sessions, exports, deletions (those features do not exist yet)) Audited without exception: authentication, tenant and member changes, broker connect and disconnect, trading enablement,
   limit changes, approvals, rejections, kill-switch toggles, quota overrides, suspensions, support sessions, exports, deletions.
   Today only `trading.killswitch_audit` exists.
-- [ ] A-52 Tenant-visible audit view (`GET /tenant/audit`).
+- [x] A-52 (done 2026-11-17: GET /v1/tenant/audit, owners only, newest first, cursor paged, tested to show nothing from another workspace) Tenant-visible audit view (`GET /tenant/audit`).
 
 ### A.8 Cache, bus and object-store isolation
 
@@ -614,7 +614,7 @@ The package does not exist. Missing read-only, typed functions: `get_belief`, `g
 `get_calibration`, `get_screener`, `search_documents`, `get_holdings` (redacted by default), `compare`. Today `facts.py` builds a
 fact list directly from stored results.
 
-- [ ] F-36 Create `packages/tools` with those nine functions and tests that agents can call nothing else.
+- [~] F-36 (done 2026-11-17: packages/tools with the nine tools and a registry that refuses anything else; not yet wired into the conductor or chat) Create `packages/tools` with those nine functions and tests that agents can call nothing else.
 
 ### F.8 Conductor and Conversation
 
@@ -694,7 +694,7 @@ Existing: rule DSL as `metric op threshold` (for example `belief.derate.5 > 0.40
 - [ ] G-17 Rules indexed by trigger so cost scales with events, not tenants times events.
 - [ ] G-18 Each alert carries `cause_event_ids` (belief version, evidence, challenge) and the UI links to them.
 - [ ] G-19 Per-tenant delivery rate limit and **digest fallback** (alert-fatigue controls), plus an optional daily digest.
-- [ ] G-20 Notification centre API: `GET /v1/alerts`, `POST /v1/alerts/{id}/read`, **rule CRUD** (only `POST /alert-rules` exists; no list,
+- [x] G-20 (done 2026-11-17: GET/PUT/PATCH/DELETE /v1/alerts/rules and POST /v1/alerts/{id}/read; soft delete (migration 0028)) Notification centre API: `GET /v1/alerts`, `POST /v1/alerts/{id}/read`, **rule CRUD** (only `POST /alert-rules` exists; no list,
   update, delete, enable toggle).
 - [ ] G-21 Email delivery (PRD F4 "optionally by email"). Free path: SMTP through a free-tier provider, or skip and record the deviation.
 - [ ] G-22 `alert.triggered` event.
@@ -874,12 +874,12 @@ LoadingBlock. Hand-written API types, `tokens.css`, a copy module, one test file
 
 All pages poll with React Query `refetchInterval`; **there is no WebSocket client in `frontend/`** (only the legacy dev dashboard has one).
 
-- [ ] J-13 `api/socket.ts`: one WebSocket per tab opened after the first snapshot, subscribing to visible symbols plus `alerts` and `orders`.
-- [ ] J-14 `seq` gap handling with `resync_required` triggering a full snapshot refetch; reconnect with backoff and jitter (cap 30 s) and `last_seq`.
-- [ ] J-15 Apply updates to the query cache, never component state.
-- [ ] J-16 Subscribe only to on-screen rows; unsubscribe rows scrolled out of view.
-- [ ] J-17 Close the socket when the tab is hidden more than 60 s; reopen and refetch on focus.
-- [ ] J-18 150 ms value fade (not flash colours) and `prefers-reduced-motion` support.
+- [x] J-13 (done 2026-11-17: frontend/src/api/socket.ts, one socket per tab, opened after the first snapshot; wired to the dashboard watchlist quotes only) `api/socket.ts`: one WebSocket per tab opened after the first snapshot, subscribing to visible symbols plus `alerts` and `orders`.
+- [x] J-14 (done 2026-11-17: sequence gap and resync_required refetch the snapshot; reconnect with backoff and jitter capped at 30 s; subscribe carries last_seq) `seq` gap handling with `resync_required` triggering a full snapshot refetch; reconnect with backoff and jitter (cap 30 s) and `last_seq`.
+- [x] J-15 (done 2026-11-17: updates go into the query cache) Apply updates to the query cache, never component state.
+- [~] J-16 (done for the watchlist rows: channels follow the symbols on screen; rows scrolled out of view are not tracked) Subscribe only to on-screen rows; unsubscribe rows scrolled out of view.
+- [x] J-17 (done 2026-11-17: closes after 60 s hidden, reopens and refetches on focus) Close the socket when the tab is hidden more than 60 s; reopen and refetch on focus.
+- [~] J-18 (the 150 ms fade and reduced-motion rule already existed in base.css; verified present) 150 ms value fade (not flash colours) and `prefers-reduced-motion` support.
 
 ### J.5 Spec compliance
 
@@ -915,9 +915,9 @@ Missing from the spec:
 - [x] K-01 (done 2026-11-17: routes live: /auth/register, /auth/session, /auth/refresh, /auth/logout, /me, /me/tenants, /me/tenants/{id}/token) Account: `/auth/register`, `/auth/refresh`, `/auth/logout`, `/me`, `/me/tenants`, `POST /me/tenants`, `/me/tenants/{id}/token`.
 - [ ] K-02 Tenant: `GET|PATCH /tenant`, `/tenant/members`, `/tenant/broker-connections`, `/tenant/usage`, `/tenant/audit`, `POST /tenant/export`,
   `POST /tenant/delete`.
-- [ ] K-03 `GET /evidence/{id}`, `GET /stocks/{symbol}/forecasts`.
+- [x] K-03 (done 2026-11-17: GET /v1/evidence/{id} and GET /v1/stocks/{symbol}/forecasts) `GET /evidence/{id}`, `GET /stocks/{symbol}/forecasts`.
 - [ ] K-04 `POST /analysis/{symbol}` and `GET /analysis/runs/{run_id}` and `/stream` in the documented shape.
-- [ ] K-05 `GET|POST|PUT|DELETE /alerts/rules` (full CRUD), `POST /alerts/{id}/read`.
+- [x] K-05 (done 2026-11-17: see G-20) `GET|POST|PUT|DELETE /alerts/rules` (full CRUD), `POST /alerts/{id}/read`.
 - [ ] K-06 Platform: `/admin/v1/tenants`, suspend, unsuspend, quota override, support sessions, `killswitch/platform`, `health/detail`.
 - [ ] K-07 SSE event types `stage`, `quota` and `error` across chat and analysis streams (confirm).
 - [ ] K-08 WebSocket: `subscribe {channels, last_seq}`, `unsubscribe`, `ping`; server messages `belief`, `screener`, `order`, `quota`.

@@ -13,6 +13,7 @@ from stocksense_clock import IST
 from stocksense_trading.policy import PolicyProposal, TradingPolicy
 from stocksense_trading.positions import Position, portfolio_pnl
 
+from stocksense_gateway.audit import audit_after, audit_before
 from stocksense_gateway.auth import require_trader
 from stocksense_gateway.auth import tenant_of as ctx_of
 
@@ -112,6 +113,13 @@ async def _decide(request: Request, proposal_id: str, decision: str) -> dict[str
                 status_code=409,
                 detail=f"proposal_sanity blocks approval: {[c['check'] for c in blocking]}",
             )
+    await audit_before(
+        request,
+        ctx,
+        f"proposal.{decision}",
+        target=proposal_id,
+        after={"symbol": row.get("symbol"), "side": row.get("side")},
+    )
     await state.signal_proposal(proposal_id, decision, by)
     return {"proposal_id": proposal_id, "signal": decision, "status": "sent"}
 
@@ -217,5 +225,12 @@ async def set_killswitch(body: KillSwitchIn, request: Request) -> dict[str, Any]
     ctx = require_trader(request)
     cancelled = await state.set_killswitch(
         ctx, active=body.active, reason=body.reason, by=str(ctx.user_id)
+    )
+    await audit_after(
+        request,
+        ctx,
+        "killswitch.on" if body.active else "killswitch.off",
+        target="trading",
+        after={"reason": body.reason, "cancelled_orders": len(cancelled)},
     )
     return {"active": body.active, "cancelled_orders": cancelled}

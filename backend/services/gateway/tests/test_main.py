@@ -1163,3 +1163,32 @@ def test_evidence_by_id_and_forecast_history() -> None:
         assert client.get("/v1/evidence/other", headers=_auth_headers()).status_code == 404
         history = client.get("/v1/stocks/infy/forecasts", headers=_auth_headers()).json()
         assert history[0]["status"] == "resolved" and history[0]["realised_scenario"] == "range"
+
+
+def test_trade_decisions_are_audited_and_a_failed_audit_blocks_the_approval() -> None:
+    calls: list[tuple[str, str]] = []
+
+    class Tenant:
+        fail = False
+
+        async def record_action(self, ctx: TenantContext, action: str, **kw: object) -> None:
+            if Tenant.fail:
+                raise RuntimeError("audit store down")
+            calls.append((action, str(kw["target"])))
+
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
+    state.tenant_service = Tenant()  # type: ignore[attr-defined]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    trader = _auth_headers(role="trader")
+    with TestClient(app) as client:
+        ok = client.post("/v1/proposals/awaiting/approve", headers=trader)
+        assert ok.status_code == 202
+        assert calls == [("proposal.approve", "awaiting")]
+        assert state.signals == [("awaiting", "approve", str(USER))]
+
+        Tenant.fail = True
+        blocked = client.post(
+            "/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader")
+        )
+        assert blocked.status_code == 503
+        assert len(state.signals) == 1  # nothing was done without a record

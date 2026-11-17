@@ -217,6 +217,17 @@ async def list_members(request: Request, ctx: Ctx) -> list[dict[str, Any]]:
     return await _service(request).list_members(ctx)
 
 
+@private.get("/tenant/audit")
+async def tenant_audit(
+    request: Request, ctx: Ctx, before: int | None = None, limit: int = 50
+) -> dict[str, Any]:
+    """The workspace's own audit trail, newest first (A-52). Owners only."""
+    try:
+        return await _service(request).audit_entries(ctx, before=before, limit=limit)
+    except TenantError as exc:
+        raise _fail(exc) from exc
+
+
 @private.post("/tenant/members", status_code=201)
 async def add_member(body: MemberRequest, request: Request, ctx: Ctx) -> dict[str, str]:
     try:
