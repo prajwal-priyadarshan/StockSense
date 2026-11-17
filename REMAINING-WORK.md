@@ -593,7 +593,7 @@ Implemented checks: staleness, look-ahead, concentration, thin sample, conflict 
 proposal sanity, LLM narrative critique).
 
 - [ ] F-24 **Single-source** (event evidence with corroboration = 1 downweights): needs story clustering.
-- [ ] F-25 **Sensitivity** (removing any single item flips the top scenario: widen, and block proposals).
+- [x] F-25 (done 2026-11-17: sensitivity_keys in stocksense_belief.challenges, used by the live engine and the end-of-day job for beliefs dated 2026-11-17 and later; it widens the range by 1.25 and names the keys that carry the flip, skipped above 40 items. Earlier beliefs reproduce exactly. Today's official beliefs were issued just before it landed, so for today the live engine can differ from them on fragile beliefs; it applies from the next run. It widens only, it does not yet block proposals) **Sensitivity** (removing any single item flips the top scenario: widen, and block proposals).
 - [ ] F-26 **Regime mismatch** (evidence type historically unreliable in this regime: downweight).
 - [ ] F-27 **Contradiction** code plus LLM (opposing claims about the same fact: downweight both and flag). A coarse `conflict` check exists.
 - [ ] F-28 Skeptic as a **service** emitting `challenge.raised {target, type, severity, effect, rationale}`; belief engine applies effects.

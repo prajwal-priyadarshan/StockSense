@@ -25,7 +25,14 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from stocksense_agents.skeptic import Challenge, run_skeptic
-from stocksense_belief.challenges import apply_downweights, is_blocked, widen_factor
+from stocksense_belief.challenges import (
+    SENSITIVITY_FROM,
+    SENSITIVITY_WIDEN,
+    apply_downweights,
+    is_blocked,
+    sensitivity_keys,
+    widen_factor,
+)
 from stocksense_belief.engine import WeightedEvidence, compute_belief
 from stocksense_belief.evidence import MIN_HISTORY, EvidenceEvent, events_on_session
 from stocksense_belief.lr import LabelledSession, LRTable, fit_lr_table
@@ -350,6 +357,13 @@ async def run_beliefs_for_day(
                 continue
             items = _items_for(history, idx, horizon, reliability)
             challenges = _skeptic_checks(as_of, history, idx, items, lr, horizon)
+            if as_of >= SENSITIVITY_FROM:
+                # F-25: shared with the live engine, so both paths produce the same belief.
+                fragile = sensitivity_keys(
+                    apply_downweights(items, challenges), lr, horizon, tempering[horizon]
+                )
+                if fragile:
+                    challenges.append(Challenge("sensitivity", "widen", fragile, SENSITIVITY_WIDEN))
             result = compute_belief(
                 apply_downweights(items, challenges),
                 lr,

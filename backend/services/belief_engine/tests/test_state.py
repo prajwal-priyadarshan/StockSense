@@ -253,3 +253,19 @@ def test_challenges_never_raise_confidence() -> None:
     assert (
         after.result.probabilities[Scenario.DERATE] >= before.result.probabilities[Scenario.DERATE]
     )
+
+
+def test_a_belief_resting_on_one_fact_is_challenged_as_fragile_and_a_robust_one_is_not() -> None:
+    from stocksense_belief.challenges import SENSITIVITY_WIDEN
+
+    # One bullish fact against one bearish fact of similar weight: drop either and the leader flips.
+    fragile = _state(_ev(1, BULL, cluster="a"), _ev(2, BEAR, cluster="b")).belief("INFY", 5, AS_OF)
+    assert fragile is not None
+    sensitivity = [c for c in fragile.challenges if c.check == "sensitivity"]
+    assert sensitivity and sensitivity[0].action == "widen"
+    assert sensitivity[0].factor == SENSITIVITY_WIDEN and sensitivity[0].target_keys
+
+    # Ten independent supporting facts: no single one decides it.
+    robust = _state(*[_ev(i, BULL, cluster=f"c{i}") for i in range(10)]).belief("INFY", 5, AS_OF)
+    assert robust is not None
+    assert not [c for c in robust.challenges if c.check == "sensitivity"]

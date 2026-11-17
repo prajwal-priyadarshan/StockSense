@@ -28,7 +28,14 @@ from datetime import date, datetime
 from typing import Final
 
 from stocksense_agents.skeptic import Challenge, run_skeptic
-from stocksense_belief.challenges import apply_downweights, is_blocked, widen_factor
+from stocksense_belief.challenges import (
+    SENSITIVITY_FROM,
+    SENSITIVITY_WIDEN,
+    apply_downweights,
+    is_blocked,
+    sensitivity_keys,
+    widen_factor,
+)
 from stocksense_belief.engine import BeliefResult, WeightedEvidence, compute_belief
 from stocksense_belief.evidence import EVIDENCE_TYPES
 from stocksense_belief.lr import LRTable
@@ -236,6 +243,13 @@ class BeliefState:
         challenges = self._skeptic(as_of, last_bar, usable, items, horizon)
         challenges += [self._raised[symbol][i] for i in sorted(self._raised.get(symbol, {}))]
         tau = config.tau.get(horizon, 1.0)
+        if as_of >= SENSITIVITY_FROM:
+            # F-25, shared with the end-of-day job so both paths produce the same belief.
+            fragile = sensitivity_keys(
+                apply_downweights(items, challenges), config.lr, horizon, tau
+            )
+            if fragile:
+                challenges.append(Challenge("sensitivity", "widen", fragile, SENSITIVITY_WIDEN))
         result = compute_belief(apply_downweights(items, challenges), config.lr, horizon, tau=tau)
         width = self._width80.get((symbol, horizon), 0.0) * widen_factor(challenges)
         reasons = no_edge_reasons(
