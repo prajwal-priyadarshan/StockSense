@@ -109,6 +109,19 @@ class _FakeForecastsRepo:
     async def resolved_rows(self) -> list[ResolvedRow]:
         return list(self._resolved)
 
+    async def history_for_symbol(
+        self, symbol: str, limit: int = 100, horizon: int | None = None
+    ) -> list[dict[str, object]]:
+        return [
+            {
+                "forecast_id": "f1", "model": "ewma_normal", "horizon": 5,
+                "issue_date": date(2026, 9, 1), "maturity_date": date(2026, 9, 8),
+                "issue_close": 100.0, "quantiles": {"0.5": 0.0}, "scenario_probs": {},
+                "status": "resolved", "realised_return": 0.01, "realised_scenario": "range",
+                "metrics": None,
+            }
+        ][:limit]  # fmt: skip
+
 
 class _FakeBeliefsRepo:
     def __init__(self, beliefs: list[dict[str, object]], evidence: list[object]) -> None:
@@ -120,6 +133,16 @@ class _FakeBeliefsRepo:
 
     async def recent_evidence(self, symbol: str, since: object) -> list[object]:
         return [e for e in self._evidence if getattr(e, "symbol", None) == symbol]
+
+    async def evidence_by_id(self, evidence_id: str) -> object | None:
+        from stocksense_data_access.belief_repo import EvidenceRow
+
+        if evidence_id != "ev-1":
+            return None
+        return EvidenceRow(
+            "ev-1", "INFY", "technical.breakout_20d:strong", "technical.breakout_20d", "strong",
+            "technical", "c1", date(2026, 9, 1), NOW, 3.0,
+        )  # fmt: skip
 
 
 class _FakeConversationsRepo:
@@ -1130,3 +1153,13 @@ def test_alert_rules_can_be_listed_updated_toggled_deleted_and_alerts_marked_rea
         assert client.post("/v1/alerts/nope/read", headers=_auth_headers()).status_code == 404
         viewer = _auth_headers(role="viewer")
         assert client.put("/v1/alerts/rules/r1", json=body, headers=viewer).status_code == 403
+
+
+def test_evidence_by_id_and_forecast_history() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        found = client.get("/v1/evidence/ev-1", headers=_auth_headers())
+        assert found.status_code == 200 and found.json()["evidence_key"].endswith(":strong")
+        assert client.get("/v1/evidence/other", headers=_auth_headers()).status_code == 404
+        history = client.get("/v1/stocks/infy/forecasts", headers=_auth_headers()).json()
+        assert history[0]["status"] == "resolved" and history[0]["realised_scenario"] == "range"

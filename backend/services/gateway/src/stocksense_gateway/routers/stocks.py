@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from stocksense_clock import IST
 from stocksense_domain import Symbol
 from stocksense_schemas import (
@@ -105,4 +105,46 @@ async def get_stock_evidence(symbol: str, request: Request, days: int = 30) -> l
             half_life_sessions=row.half_life_sessions,
         )
         for row in rows
+    ]
+
+
+@router.get("/evidence/{evidence_id}")
+async def get_evidence(evidence_id: str, request: Request) -> dict[str, object]:
+    """One piece of evidence with everything the ledger holds about it. Evidence is class S, so
+    any signed-in caller may read it; an unknown id is a 404."""
+    row = await request.app.state.app_state.beliefs_repo.evidence_by_id(evidence_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="no such evidence")
+    return {
+        "evidence_id": row.evidence_id,
+        "symbol": row.symbol,
+        "evidence_key": row.evidence_key,
+        "evidence_type": row.evidence_type,
+        "strength": row.strength,
+        "source": row.source,
+        "cluster_id": row.cluster_id,
+        "valid_date": row.valid_date.isoformat(),
+        "known_time": row.known_time.isoformat(),
+        "half_life_sessions": row.half_life_sessions,
+    }
+
+
+@router.get("/stocks/{symbol}/forecasts")
+async def get_stock_forecasts(
+    symbol: str,
+    request: Request,
+    horizon: int | None = Query(default=None, ge=1, le=20),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[dict[str, object]]:
+    """Forecast history for a symbol: what was issued, and for matured ones what happened."""
+    rows = await request.app.state.app_state.forecasts_repo.history_for_symbol(
+        symbol.upper(), limit, horizon
+    )
+    return [
+        {
+            **r,
+            "issue_date": r["issue_date"].isoformat(),
+            "maturity_date": r["maturity_date"].isoformat(),
+        }
+        for r in rows
     ]

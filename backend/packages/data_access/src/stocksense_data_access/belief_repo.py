@@ -423,3 +423,13 @@ class BeliefRepository:
             }
             for r in rows
         ]
+
+    async def evidence_by_id(self, evidence_id: str) -> EvidenceRow | None:
+        query = (
+            "SELECT evidence_id, symbol, evidence_key, evidence_type, strength, source, "
+            "cluster_id, valid_date, known_time, half_life_sessions FROM ledger.evidence "
+            "WHERE evidence_id = $1"
+        )
+        async with self._pool.connection() as conn:
+            row = await conn.fetchrow(query, evidence_id)
+        return EvidenceRow(**dict(row)) if row is not None else None

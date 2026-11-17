@@ -175,6 +175,40 @@ class ForecastsRepository:
             rows = await conn.fetch(query, symbol, limit)
         return [_stored(row) for row in rows]
 
+    async def history_for_symbol(
+        self, symbol: str, limit: int = 100, horizon: int | None = None
+    ) -> list[dict[str, Any]]:
+        """Issued forecasts, newest first, open or resolved, with the realised outcome when known.
+        Live forecasts only: backfilled ones are scored but are not what the product issued."""
+        query = (
+            "SELECT forecast_id, model, horizon, issue_date, maturity_date, issue_close, "
+            "quantiles, scenario_probs, status, realised_return, realised_scenario, metrics "
+            "FROM ledger.forecasts WHERE symbol = $1 AND origin = 'live' "
+            "AND ($2::int IS NULL OR horizon = $2) "
+            "ORDER BY issue_date DESC, horizon, model LIMIT $3"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query, symbol, horizon, limit)
+        return [
+            {
+                "forecast_id": r["forecast_id"],
+                "model": r["model"],
+                "horizon": r["horizon"],
+                "issue_date": r["issue_date"],
+                "maturity_date": r["maturity_date"],
+                "issue_close": float(r["issue_close"]),
+                "quantiles": {k: float(v) for k, v in _as_dict(r["quantiles"]).items()},
+                "scenario_probs": {k: float(v) for k, v in _as_dict(r["scenario_probs"]).items()},
+                "status": r["status"],
+                "realised_return": None
+                if r["realised_return"] is None
+                else float(r["realised_return"]),
+                "realised_scenario": r["realised_scenario"],
+                "metrics": None if r["metrics"] is None else _as_dict(r["metrics"]),
+            }
+            for r in rows
+        ]
+
 
 def _stored(row: Any) -> StoredForecast:
     return StoredForecast(
