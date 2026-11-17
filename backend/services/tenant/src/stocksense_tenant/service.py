@@ -36,7 +36,7 @@ from stocksense_security import (
     verify_password,
 )
 from stocksense_security.tokens import ACCESS_TTL
-from stocksense_tenancy import NO_TENANT, Role, TenantContext
+from stocksense_tenancy import NO_TENANT, TENANT_TABLES, Role, TenantContext
 
 from stocksense_tenant.audit import AuditLog
 from stocksense_tenant.errors import (
@@ -48,6 +48,8 @@ from stocksense_tenant.errors import (
     ValidationError,
 )
 from stocksense_tenant.events import EventSink, NullEvents
+
+DELETION_RETENTION = timedelta(days=30)  # how long a deletion can still be undone (A-40)
 
 REFRESH_TTL = timedelta(days=30)
 MEMBER_ROLES = ("owner", "trader", "member", "viewer")
@@ -800,6 +802,201 @@ class TenantService:
         await self._after_commit(
             [("tenant.suspended", tenant_id, {"tenant_id": str(tenant_id), "suspended": suspended})]
         )
+
+    # ------------------------------------------------------------------ connections, export, delete
+
+    async def list_broker_connections(self, ctx: TenantContext) -> list[dict[str, Any]]:
+        """The workspace's broker connections. Never the ciphertext, never a credential."""
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            rows = await conn.fetch(
+                "SELECT connection_id, provider, created_known_time, disconnected_at "
+                "FROM tenant.broker_connections ORDER BY created_known_time"
+            )
+        return [
+            {
+                "connection_id": str(r["connection_id"]),
+                "provider": r["provider"],
+                "connected_at": r["created_known_time"].isoformat(),
+                "disconnected_at": r["disconnected_at"].isoformat()
+                if r["disconnected_at"]
+                else None,
+                "active": r["disconnected_at"] is None,
+            }
+            for r in rows
+        ]
+
+    async def tenant_status(self, tenant_id: uuid.UUID) -> str | None:
+        """`active`, `suspended`, `pending_deletion`, `deleted`, or None for no such workspace.
+        The gateway asks this (with a short cache) so a suspension reaches live access tokens."""
+        async with self._pool.transaction() as conn:
+            value = await conn.fetchval(
+                "SELECT status FROM platform.tenants WHERE tenant_id = $1", tenant_id
+            )
+        return None if value is None else str(value)
+
+    async def export_tenant(
+        self, ctx: TenantContext, *, request_id: str | None = None
+    ) -> dict[str, Any]:
+        """Everything the workspace owns, as one machine-readable document (A-39): every row of
+        every tenant table, its members and its audit trail. Broker connections appear as
+        metadata only, never as credentials. Owners only, and the export itself is audited."""
+        self._require_owner(ctx)
+        now = self._clock.now()
+        tables: dict[str, list[Any]] = {}
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            for table in TENANT_TABLES:  # a fixed registry, never user input
+                rows = await conn.fetch(f"SELECT to_jsonb(t) AS row FROM {table} t")  # noqa: S608
+                tables[table] = [
+                    json.loads(r["row"]) if isinstance(r["row"], str) else r["row"] for r in rows
+                ]
+            members = await conn.fetch(
+                "SELECT m.user_id, u.email, m.role, m.created_known_time FROM tenant.members m "
+                "JOIN platform.users u USING (user_id) ORDER BY m.created_known_time"
+            )
+            audit = await conn.fetch(
+                "SELECT audit_id, actor_type, action, target, before, after, known_time "
+                "FROM platform.audit_log WHERE tenant_id = $1 ORDER BY audit_id",
+                ctx.tenant_id,
+            )
+            await self._audit.record(
+                conn, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, actor_type="user",
+                action="tenant.exported", target=str(ctx.tenant_id), at=now, request_id=request_id,
+            )  # fmt: skip
+        connections = await self.list_broker_connections(ctx)
+        return {
+            "tenant_id": str(ctx.tenant_id),
+            "exported_at": now.isoformat(),
+            "tables": tables,
+            "members": [
+                {
+                    "user_id": str(m["user_id"]),
+                    "email": m["email"],
+                    "role": m["role"],
+                    "added_at": m["created_known_time"].isoformat(),
+                }
+                for m in members
+            ],
+            "broker_connections": connections,
+            "audit": [
+                {
+                    "audit_id": a["audit_id"],
+                    "actor_type": a["actor_type"],
+                    "action": a["action"],
+                    "target": a["target"],
+                    "before": json.loads(a["before"]) if a["before"] is not None else None,
+                    "after": json.loads(a["after"]) if a["after"] is not None else None,
+                    "at": a["known_time"].isoformat(),
+                }
+                for a in audit
+            ],
+        }
+
+    async def request_deletion(
+        self, ctx: TenantContext, *, confirm_name: str, request_id: str | None = None
+    ) -> datetime:
+        """Start deleting a workspace (A-40). The owner must type the workspace name. The
+        workspace is suspended at once (sessions end, login is refused) and nothing is destroyed
+        until the retention window has passed, so a mistake can still be undone by the platform."""
+        self._require_owner(ctx)
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            name = await conn.fetchval(
+                "SELECT name FROM platform.tenants WHERE tenant_id = $1 AND status = 'active'",
+                ctx.tenant_id,
+            )
+            if name is None:
+                raise NotFoundError("this workspace is not active")
+            if confirm_name.strip() != name:
+                raise ValidationError("type the workspace name exactly to confirm deletion")
+            await conn.execute(
+                "UPDATE platform.tenants SET status = 'pending_deletion', "
+                "deletion_requested_at = $2, "
+                "status_reason = 'deletion requested by the owner' WHERE tenant_id = $1",
+                ctx.tenant_id,
+                now,
+            )
+            await self._scope(conn, ctx.tenant_id)
+            await conn.execute(
+                "UPDATE tenant.sessions SET revoked_at = $1 WHERE revoked_at IS NULL", now
+            )
+            await self._audit.record(
+                conn, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, actor_type="user",
+                action="tenant.deletion_requested", target=str(ctx.tenant_id), at=now,
+                request_id=request_id,
+            )  # fmt: skip
+        await self._after_commit(
+            [
+                (
+                    "tenant.suspended",
+                    ctx.tenant_id,
+                    {"tenant_id": str(ctx.tenant_id), "suspended": True},
+                )
+            ]
+        )
+        return now
+
+    async def purge_tenant(
+        self,
+        actor: TenantContext,
+        tenant_id: uuid.UUID,
+        *,
+        retention: timedelta = DELETION_RETENTION,
+        request_id: str | None = None,
+    ) -> dict[str, int]:
+        """Hard-delete a workspace whose retention window has passed (A-40): every row of every
+        tenant table, its members and sessions and connections; destroy its data key (so anything
+        that survives in a backup is unreadable); tombstone the tenant row. Then count what is
+        left; any residual row raises, rolling the whole purge back. Platform administrators
+        only. The audit trail is kept: it records actions, not content."""
+        if actor.role is not Role.PLATFORM_ADMIN:
+            raise ForbiddenError("platform administrators only")
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            row = await conn.fetchrow(
+                "SELECT status, deletion_requested_at FROM platform.tenants WHERE tenant_id = $1",
+                tenant_id,
+            )
+            if row is None or row["status"] != "pending_deletion":
+                raise NotFoundError("no workspace is pending deletion with that id")
+            if now - row["deletion_requested_at"] < retention:
+                raise ValidationError("the retention window has not passed yet")
+            await self._scope(conn, tenant_id)
+            for table in reversed(TENANT_TABLES):  # children before the rows they reference
+                await conn.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed registry
+            for table in ("tenant.sessions", "tenant.broker_connections", "tenant.quota_overrides"):
+                await conn.execute(f"DELETE FROM {table}")  # noqa: S608
+            await conn.execute(
+                "UPDATE tenant.data_keys SET wrapped_key = NULL, destroyed_at = $1 "
+                "WHERE destroyed_at IS NULL",
+                now,
+            )
+            await conn.execute("DELETE FROM tenant.members")
+            residual: dict[str, int] = {}
+            for table in (*TENANT_TABLES, "tenant.members", "tenant.sessions",
+                          "tenant.broker_connections", "tenant.quota_overrides"):  # fmt: skip
+                count = int(await conn.fetchval(f"SELECT count(*) FROM {table}"))  # noqa: S608
+                if count:
+                    residual[table] = count
+            live_keys = int(
+                await conn.fetchval(
+                    "SELECT count(*) FROM tenant.data_keys WHERE wrapped_key IS NOT NULL"
+                )
+            )
+            if residual or live_keys:
+                raise RuntimeError(f"purge left data behind: {residual}, live keys {live_keys}")
+            await conn.execute(
+                "UPDATE platform.tenants SET status = 'deleted', name = '[deleted]', "
+                "status_reason = 'purged' WHERE tenant_id = $1",
+                tenant_id,
+            )
+            await self._audit.record(
+                conn, tenant_id=tenant_id, actor_id=actor.user_id, actor_type="platform",
+                action="tenant.deleted", target=str(tenant_id), at=now, request_id=request_id,
+            )  # fmt: skip
+        await self._after_commit([("tenant.deleted", tenant_id, {"tenant_id": str(tenant_id)})])
+        return {"rows_remaining": 0}
 
 
 __all__ = [

@@ -6,7 +6,10 @@ a handler, so no handler can run without a tenant."""
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from fastapi import HTTPException, Request
 from stocksense_quotas import Dimension, QuotaExceeded
@@ -14,10 +17,10 @@ from stocksense_security import AccessClaims, KeyRing, TokenError, verify_access
 from stocksense_tenancy import Role, TenantContext
 
 
-def require_auth(keys: KeyRing) -> Callable[[Request], AccessClaims | None]:
+def require_auth(keys: KeyRing) -> Callable[[Request], Awaitable[AccessClaims | None]]:
     """A FastAPI dependency factory: verifies the bearer token and sets `request.state.ctx`."""
 
-    def dependency(request: Request) -> AccessClaims | None:
+    async def dependency(request: Request) -> AccessClaims | None:
         state = request.app.state.app_state
         settings = getattr(state, "settings", None)
         if getattr(settings, "auth_disabled", False):  # local only
@@ -34,6 +37,7 @@ def require_auth(keys: KeyRing) -> Callable[[Request], AccessClaims | None]:
         except (TokenError, ValueError) as exc:
             raise HTTPException(status_code=401, detail="invalid or expired token") from exc
         request.state.ctx = TenantContext(tenant_id=claims.tid, user_id=claims.sub, role=role)
+        await _refuse_if_unavailable(state, claims.tid)
         return claims
 
     return dependency
@@ -82,3 +86,30 @@ async def enforce_rate_limit(request: Request) -> None:
         ) from exc
     except Exception:  # noqa: BLE001 - a counter outage must not take the API down
         logging.getLogger(__name__).warning("rate_limit_store_unavailable", exc_info=True)
+
+
+TENANT_STATUS_TTL_SECONDS = 30.0  # a suspension reaches live tokens within this long (A-38)
+_status_cache: dict[uuid.UUID, tuple[float, str | None]] = {}
+
+
+async def _refuse_if_unavailable(state: Any, tenant_id: uuid.UUID) -> None:
+    """A suspended or deleted workspace gets no data even while its access token is still valid.
+    The status comes from the tenant service and is cached for a short time; without a tenant
+    service (local development) nothing is checked, and if the lookup fails the request goes
+    through on the cached or unknown status rather than taking the API down."""
+    service = getattr(state, "tenant_service", None)
+    if service is None:
+        return
+    now = time.monotonic()
+    hit = _status_cache.get(tenant_id)
+    if hit is None or now - hit[0] >= TENANT_STATUS_TTL_SECONDS:
+        try:
+            status = await service.tenant_status(tenant_id)
+            _status_cache[tenant_id] = (now, status)
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).warning("tenant_status_unavailable", exc_info=True)
+            status = hit[1] if hit else None
+    else:
+        status = hit[1]
+    if status is not None and status != "active":
+        raise HTTPException(status_code=403, detail=f"this workspace is {status.replace('_', ' ')}")

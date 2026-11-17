@@ -196,17 +196,17 @@ the next free numbers (currently `0021` onward) and update the docs.
   (membership verified; never a client header).
 - [~] A-35 (invite-by-email, role change, removal and the last-owner rule are built and exposed at /tenant/members; platform roles are not) Members: invite, role change, removal; roles `owner`, `trader`, `member`, `viewer`; platform roles `platform_admin`,
   `platform_support`.
-- [ ] A-36 Broker connections: connect (ciphertext only, emits `broker.connected`) and disconnect (deletes ciphertext, emits
+- [~] A-36 (connect, disconnect (ciphertext wiped), list and events existed in the service; HTTP endpoints added 2026-11-17 (GET/POST/DELETE /v1/tenant/broker-connections). The feed dropping a disconnected tenant's contribution waits on the tenant-aware feed (C-12 to C-18)) Broker connections: connect (ciphertext only, emits `broker.connected`) and disconnect (deletes ciphertext, emits
   `broker.disconnected`, drops the tenant's feed contribution within one minute, audited).
 - [ ] A-37 Support sessions: requested by platform role, approved by owner, time-boxed (default 60 min), read-only, visible to the
   tenant, expiry enforced server-side, can never approve a proposal or place an order.
-- [ ] A-38 Suspend and unsuspend: effects within one minute (API suspension error, WebSockets closed, subscriptions dropped,
+- [~] A-38 (2026-11-17: set_suspended existed; the gateway now refuses a suspended, pending-deletion or deleted workspace even with a valid access token (status cached 30 s); platform-admin HTTP routes for suspend are not built) Suspend and unsuspend: effects within one minute (API suspension error, WebSockets closed, subscriptions dropped,
   trading halted, scheduled work skipped, data preserved, tenant told why).
-- [ ] A-39 Export job walking `TENANT_TABLES` and the tenant's object-store prefix, writing a machine-readable archive and a
+- [~] A-39 (done 2026-11-17: POST /v1/tenant/export, owners only, every tenant table plus members, connections (metadata only) and the audit trail, audited; a downloadable archive in the object store with a short-lived link is not built) Export job walking `TENANT_TABLES` and the tenant's object-store prefix, writing a machine-readable archive and a
   short-lived download link; audited.
-- [ ] A-40 Deletion: `pending_deletion`, suspend, retention window (suggested 30 days, a decision), hard delete of rows and objects,
+- [~] A-40 (done 2026-11-17: POST /v1/tenant/delete (typed name, suspends at once), purge_tenant for the platform after a 30 day retention window deletes every row, destroys the data key and fails and rolls back if anything is left; object-store cleanup waits for tenant object prefixes (A-55); no scheduled job runs the purge yet) Deletion: `pending_deletion`, suspend, retention window (suggested 30 days, a decision), hard delete of rows and objects,
   destroy the data key, tombstone the tenant row, run a verification job asserting zero residuals.
-- [ ] A-41 Events: `tenant.created`, `tenant.suspended`, `tenant.deleted`, `member.changed`, `broker.connected`,
+- [~] A-41 (events tenant.created, tenant.suspended, tenant.deleted, broker.connected, broker.disconnected exist; they go to a sink, and are not on topics yet) Events: `tenant.created`, `tenant.suspended`, `tenant.deleted`, `member.changed`, `broker.connected`,
   `broker.disconnected`, `support_session.*`.
 
 ### A.6 `packages/quotas` and `services/usage` (do not exist)
@@ -913,7 +913,7 @@ Existing routes: `POST /auth/login`, `GET /stocks/{symbol}`, `GET /stocks/{symbo
 Missing from the spec:
 
 - [x] K-01 (done 2026-11-17: routes live: /auth/register, /auth/session, /auth/refresh, /auth/logout, /me, /me/tenants, /me/tenants/{id}/token) Account: `/auth/register`, `/auth/refresh`, `/auth/logout`, `/me`, `/me/tenants`, `POST /me/tenants`, `/me/tenants/{id}/token`.
-- [ ] K-02 Tenant: `GET|PATCH /tenant`, `/tenant/members`, `/tenant/broker-connections`, `/tenant/usage`, `/tenant/audit`, `POST /tenant/export`,
+- [~] K-02 (GET /v1/tenant/audit, /tenant/members, /tenant/broker-connections, POST /tenant/export and /tenant/delete exist; GET and PATCH /v1/tenant and /v1/tenant/usage do not) Tenant: `GET|PATCH /tenant`, `/tenant/members`, `/tenant/broker-connections`, `/tenant/usage`, `/tenant/audit`, `POST /tenant/export`,
   `POST /tenant/delete`.
 - [x] K-03 (done 2026-11-17: GET /v1/evidence/{id} and GET /v1/stocks/{symbol}/forecasts) `GET /evidence/{id}`, `GET /stocks/{symbol}/forecasts`.
 - [ ] K-04 `POST /analysis/{symbol}` and `GET /analysis/runs/{run_id}` and `/stream` in the documented shape.

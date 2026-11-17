@@ -542,3 +542,83 @@ def test_service_unit_helpers_do_not_import_rls_bypassing_roles(scratch_dsn: str
 
 
 _ = with_tenant
+
+
+# --------------------------------------------------------------------------- export and deletion
+
+
+def test_export_contains_the_workspaces_data_never_credentials_or_other_tenants(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        mine = await w.svc.register(_email(), PASSWORD, "Mine")
+        other = await w.svc.register(_email(), PASSWORD, "Theirs")
+        ctx = w.ctx(mine.user_id, mine.tenant_id)
+        await w.svc.connect_broker(ctx, "angelone", "super-secret-credential")
+        await w.svc.connect_broker(
+            w.ctx(other.user_id, other.tenant_id), "angelone", "other-secret"
+        )
+
+        with pytest.raises(ForbiddenError):
+            await w.svc.export_tenant(w.ctx(mine.user_id, mine.tenant_id, Role.VIEWER))
+        data = await w.svc.export_tenant(ctx)
+
+        assert data["tenant_id"] == str(mine.tenant_id)
+        assert "app.watchlists" in data["tables"] and data["members"][0]["role"] == "owner"
+        assert data["broker_connections"][0]["provider"] == "angelone"
+        text = str(data)
+        assert "super-secret-credential" not in text and "other-secret" not in text
+        assert str(other.tenant_id) not in text  # nothing of the other workspace
+        assert any(a["action"] == "broker.connected" for a in data["audit"])
+        again = await w.svc.export_tenant(ctx)
+        assert any(
+            a["action"] == "tenant.exported" for a in again["audit"]
+        )  # the export is audited
+
+    _with_world(logins, go)
+
+
+def test_deletion_needs_the_typed_name_then_the_retention_window_then_leaves_nothing(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        email = _email()
+        reg = await w.svc.register(email, PASSWORD, "Doomed Workspace")
+        ctx = w.ctx(reg.user_id, reg.tenant_id)
+        await w.svc.connect_broker(ctx, "angelone", "secret")
+        admin = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_ADMIN
+        )
+
+        with pytest.raises(ValidationError):
+            await w.svc.request_deletion(ctx, confirm_name="wrong name")
+        with pytest.raises(NotFoundError):  # not pending yet
+            await w.svc.purge_tenant(admin, reg.tenant_id)
+
+        await w.svc.request_deletion(ctx, confirm_name="Doomed Workspace")
+        assert await w.svc.tenant_status(reg.tenant_id) == "pending_deletion"
+        with pytest.raises(AuthenticationError):  # the session ended at once
+            await w.svc.refresh(reg.tokens.refresh_token)
+        with pytest.raises(ForbiddenError):  # the owner cannot purge
+            await w.svc.purge_tenant(ctx, reg.tenant_id)
+        with pytest.raises(ValidationError):  # too early
+            await w.svc.purge_tenant(admin, reg.tenant_id)
+
+        w.clock.advance_to(START + timedelta(days=31))
+        result = await w.svc.purge_tenant(admin, reg.tenant_id)
+        assert result == {"rows_remaining": 0}
+        assert await w.svc.tenant_status(reg.tenant_id) == "deleted"
+
+        async with w.pool.transaction() as conn:
+            await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(reg.tenant_id))
+            for table in ("app.watchlists", "tenant.members", "tenant.broker_connections"):
+                assert await conn.fetchval(f"SELECT count(*) FROM {table}") == 0
+            assert (
+                await conn.fetchval(
+                    "SELECT count(*) FROM tenant.data_keys WHERE wrapped_key IS NOT NULL"
+                )
+                == 0
+            )  # the key is destroyed, so any backup copy is unreadable
+            assert await AuditLog().verify_chain(conn, reg.tenant_id) == []  # the record remains
+
+    _with_world(logins, go)
