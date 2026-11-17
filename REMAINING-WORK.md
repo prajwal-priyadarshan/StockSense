@@ -303,7 +303,7 @@ Sources: `docs/FOLDER-STRUCTURE.md`, `docs/TRD.md` §4, `docs/ARCHITECTURE.md` �
 - [x] B-14 (done 2026-11-16: 24 READMEs generated from module docstrings, each test command run) `README.md` for every service and package (the anatomy in FOLDER-STRUCTURE §13 and §14 requires them; only
   `frontend/README.md` exists).
 - [ ] B-15 `settings.py` per service extending `packages/config`, where the service anatomy calls for one.
-- [ ] B-16 Frontend CI exists (lint, test, build); add the generated-types check once OpenAPI types are generated.
+- [x] B-16 (the generated-types check is in CI (see J-19)) Frontend CI exists (lint, test, build); add the generated-types check once OpenAPI types are generated.
 - [ ] B-17 CI currently runs `pytest --cov`, ruff, mypy and the schema check. Missing: integration job with testcontainers, replay
   determinism job as a gate, LLM eval job, load job.
 
@@ -883,7 +883,7 @@ All pages poll with React Query `refetchInterval`; **there is no WebSocket clien
 
 ### J.5 Spec compliance
 
-- [ ] J-19 **Generated API types** from OpenAPI (types are hand-written in `types/api.ts`, which the spec forbids).
+- [~] J-19 (2026-11-17: backend/scripts/export_ts_types writes frontend/src/types/generated.ts (39 types) from the OpenAPI schema and CI checks it is current; the pages still import the hand-written types/api.ts, so migrating them is open) **Generated API types** from OpenAPI (types are hand-written in `types/api.ts`, which the spec forbids).
 - [ ] J-20 Keyboard shortcuts: `/` focuses symbol search, `g d` returns to the dashboard.
 - [ ] J-21 Responsive behaviour at 1280, 1024, 768 and below 768 (dashboard becomes cards; chat becomes single pane with citation sheet;
   approval cards never abridged); usable at 200 percent zoom with no horizontal scroll.
