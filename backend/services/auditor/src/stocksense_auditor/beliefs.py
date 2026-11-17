@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any
@@ -300,6 +300,7 @@ async def run_beliefs_for_day(
     known_time: datetime,
     origin: str,
     hot_copy: BeliefHotCopy | None = None,
+    on_evidence: Callable[[list[EvidenceRow]], Awaitable[None]] | None = None,
 ) -> BeliefDaySummary:
     """Compute and persist every symbol's belief for `as_of`. Idempotent: rerunning a day writes
     the same ids and skips what already exists.
@@ -424,6 +425,8 @@ async def run_beliefs_for_day(
             summary.no_edge += 1 if reasons else 0
 
     await beliefs_repo.insert_evidence(evidence)
+    if on_evidence is not None and evidence:
+        await on_evidence(evidence)  # tell the live engine; ids are the ledger's own
     await beliefs_repo.insert_lr_table(_lr_rows(lr))
     await beliefs_repo.save_reliability(as_of, reliability, reliability_counts)
     await beliefs_repo.save_tempering(as_of, tempering, tempering_counts)

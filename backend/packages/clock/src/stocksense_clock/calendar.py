@@ -86,6 +86,21 @@ def previous_trading_day(d: date, holidays: frozenset[date]) -> date:
     return prev
 
 
+def sessions_between(start: date, end: date, holidays: frozenset[date]) -> int:
+    """Trading sessions after `start` up to and including `end`: 0 when they are the same day or
+    `end` is earlier. This is the "age in sessions" of something that happened on `start`, seen
+    on `end`. Weekends and holidays do not count."""
+    if end <= start:
+        return 0
+    count = 0
+    day = start
+    while day < end:
+        day += timedelta(days=1)
+        if day.weekday() < 5 and day not in holidays:
+            count += 1
+    return count
+
+
 def trading_session_window(d: date, holidays: frozenset[date]) -> tuple[datetime, datetime] | None:
     """The normal session's `(open, close)` as UTC instants for IST calendar day `d`, or `None`
     if `d` is a weekend or holiday.

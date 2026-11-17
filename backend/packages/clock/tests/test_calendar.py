@@ -125,3 +125,17 @@ def test_bundled_calendar_is_sorted_unique_and_covers_known_closures() -> None:
     assert date(2026, 10, 2) in holidays
     # Diwali 2025 had a Muhurat session with bars, so it is not a closure.
     assert date(2025, 10, 21) not in holidays
+
+
+def test_sessions_between_counts_trading_days_after_the_start() -> None:
+    from datetime import date
+
+    from stocksense_clock import sessions_between
+
+    none: frozenset[date] = frozenset()
+    friday, monday, tuesday = date(2026, 11, 13), date(2026, 11, 16), date(2026, 11, 17)
+    assert sessions_between(friday, friday, none) == 0
+    assert sessions_between(tuesday, friday, none) == 0  # backwards is zero, not negative
+    assert sessions_between(friday, monday, none) == 1  # the weekend does not count
+    assert sessions_between(friday, tuesday, none) == 2
+    assert sessions_between(friday, tuesday, frozenset({monday})) == 1  # nor does a holiday

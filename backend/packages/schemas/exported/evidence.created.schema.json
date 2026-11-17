@@ -1,0 +1,59 @@
+{
+  "event_type": "evidence.created",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "cluster_id": {
+        "title": "Cluster Id",
+        "type": "string"
+      },
+      "evidence_id": {
+        "title": "Evidence Id",
+        "type": "string"
+      },
+      "evidence_key": {
+        "title": "Evidence Key",
+        "type": "string"
+      },
+      "evidence_type": {
+        "title": "Evidence Type",
+        "type": "string"
+      },
+      "half_life_sessions": {
+        "title": "Half Life Sessions",
+        "type": "number"
+      },
+      "source": {
+        "title": "Source",
+        "type": "string"
+      },
+      "strength": {
+        "title": "Strength",
+        "type": "string"
+      },
+      "symbol": {
+        "title": "Symbol",
+        "type": "string"
+      },
+      "valid_date": {
+        "format": "date",
+        "title": "Valid Date",
+        "type": "string"
+      }
+    },
+    "required": [
+      "evidence_id",
+      "symbol",
+      "evidence_key",
+      "evidence_type",
+      "strength",
+      "source",
+      "cluster_id",
+      "valid_date",
+      "half_life_sessions"
+    ],
+    "title": "EvidenceCreatedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

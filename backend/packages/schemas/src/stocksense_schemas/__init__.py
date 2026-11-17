@@ -17,6 +17,12 @@ from stocksense_schemas.api_models import (
     WatchlistResponse,
     WatchlistUpdateRequest,
 )
+from stocksense_schemas.belief_events import (
+    BeliefUpdatedPayload,
+    ChallengeRaisedPayload,
+    EvidenceCreatedPayload,
+    ReliabilityUpdatedPayload,
+)
 from stocksense_schemas.config_events import ConfigChangedPayload
 from stocksense_schemas.drift_events import DriftDetectedPayload
 from stocksense_schemas.envelope import EventEnvelope, EventPayload, build_envelope
@@ -35,6 +41,10 @@ from stocksense_schemas.view_events import ViewSubscriptionsPayload
 __version__ = "0.1.0"
 
 __all__ = [
+    "BeliefUpdatedPayload",
+    "ChallengeRaisedPayload",
+    "EvidenceCreatedPayload",
+    "ReliabilityUpdatedPayload",
     "Bar1dPayload",
     "Bar1mPayload",
     "Bar1sPayload",

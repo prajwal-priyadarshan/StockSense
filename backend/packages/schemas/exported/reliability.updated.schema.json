@@ -1,0 +1,40 @@
+{
+  "event_type": "reliability.updated",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "as_of": {
+        "format": "date",
+        "title": "As Of",
+        "type": "string"
+      },
+      "lr_table_version": {
+        "title": "Lr Table Version",
+        "type": "string"
+      },
+      "tau": {
+        "additionalProperties": {
+          "type": "number"
+        },
+        "title": "Tau",
+        "type": "object"
+      },
+      "weights": {
+        "additionalProperties": {
+          "type": "number"
+        },
+        "title": "Weights",
+        "type": "object"
+      }
+    },
+    "required": [
+      "as_of",
+      "weights",
+      "tau",
+      "lr_table_version"
+    ],
+    "title": "ReliabilityUpdatedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

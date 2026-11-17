@@ -69,7 +69,10 @@ def fit_lr_table(
     # Laplace-smoothed base rates: a scenario that never occurred in the sample keeps a small
     # positive prior, so likelihood ratios against it stay defined.
     base_rates: dict[int, dict[Scenario, float]] = {}
-    for horizon, counts in base_counts.items():
+    for (
+        horizon,
+        counts,
+    ) in base_counts.items():  # order-independent: per-horizon values, no cross-key sum
         total = sum(counts.values()) + len(Scenario)
         base_rates[horizon] = {s: (counts[s] + 1) / total for s in Scenario}
 
@@ -88,7 +91,9 @@ def fit_lr_table(
         version=version,
         fitted_through=fitted_through,
         base_rates=base_rates,
-        base_n={h: sum(counts.values()) for h, counts in base_counts.items()},
+        base_n={
+            h: sum(counts.values()) for h, counts in base_counts.items()
+        },  # order-independent: per-horizon values, no cross-key sum
         lr=lr,
         n_obs=n_obs,
     )

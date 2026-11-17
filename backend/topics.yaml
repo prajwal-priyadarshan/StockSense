@@ -85,3 +85,29 @@ topics:
   - name: view.subscriptions.dlq
     partitions: 1
     retention_ms: -1
+
+  # PHASE-04: belief layer (TRD §6.3). Evidence and challenges are durable facts: no expiry.
+  - name: evidence.created
+    partitions: 3
+    retention_ms: -1
+  - name: evidence.created.dlq
+    partitions: 1
+    retention_ms: -1
+  - name: challenge.raised
+    partitions: 3
+    retention_ms: -1
+  - name: challenge.raised.dlq
+    partitions: 1
+    retention_ms: -1
+  - name: reliability.updated
+    partitions: 1
+    retention_ms: -1
+  - name: reliability.updated.dlq
+    partitions: 1
+    retention_ms: -1
+  - name: belief.updated
+    partitions: 3
+    retention_ms: 1209600000 # 2 weeks; the ledger holds the durable record
+  - name: belief.updated.dlq
+    partitions: 1
+    retention_ms: -1
