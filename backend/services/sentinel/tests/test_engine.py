@@ -59,3 +59,35 @@ def test_replacing_rules_drops_the_old_ones() -> None:
     index.replace_rules(A, [])
     assert index.rule_count(A) == 0
     assert index.on_belief("INFY", 5, PROBS_HIGH, T0) == ([], [])
+
+
+def test_the_hourly_cap_holds_back_pushes_but_counts_them_and_never_blocks_on_an_outage() -> None:
+    import asyncio
+
+    from stocksense_quotas import Dimension, QuotaExceeded
+    from stocksense_sentinel.engine import DeliveryLimiter
+
+    class Quota:
+        def __init__(self, allowed: int) -> None:
+            self.allowed, self.used = allowed, 0
+
+        async def consume(self, ctx: object, dim: Dimension) -> int:
+            assert dim is Dimension.ALERTS
+            self.used += 1
+            if self.used > self.allowed:
+                raise QuotaExceeded(dim, self.allowed, self.used, T0)
+            return self.used
+
+    async def go() -> None:
+        limiter = DeliveryLimiter(Quota(2))
+        results = [await limiter.allow(object(), A) for _ in range(4)]
+        assert results == [True, True, False, False]
+        assert limiter.digested == {A: 2}
+
+        class Down:
+            async def consume(self, ctx: object, dim: Dimension) -> int:
+                raise ConnectionError("redis down")
+
+        assert await DeliveryLimiter(Down()).allow(object(), A) is True
+
+    asyncio.run(go())

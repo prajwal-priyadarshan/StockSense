@@ -693,7 +693,7 @@ Existing: rule DSL as `metric op threshold` (for example `belief.derate.5 > 0.40
 - [ ] G-16 Declarative JSON rule form `{scope, condition, threshold, horizon, cooldown, severity}` (today a string DSL).
 - [x] G-17 (done 2026-11-17: rules indexed by tenant and metric) Rules indexed by trigger so cost scales with events, not tenants times events.
 - [ ] G-18 Each alert carries `cause_event_ids` (belief version, evidence, challenge) and the UI links to them.
-- [ ] G-19 Per-tenant delivery rate limit and **digest fallback** (alert-fatigue controls), plus an optional daily digest.
+- [~] G-19 (2026-11-17: the Sentinel pushes at most the plan's alerts per hour per workspace (free plan 20); extra alerts are still written to the ledger and listed, counted in sentinel_alerts_digested, and a counter outage never suppresses an alert. A daily digest message is not built) Per-tenant delivery rate limit and **digest fallback** (alert-fatigue controls), plus an optional daily digest.
 - [x] G-20 (done 2026-11-17: GET/PUT/PATCH/DELETE /v1/alerts/rules and POST /v1/alerts/{id}/read; soft delete (migration 0028)) Notification centre API: `GET /v1/alerts`, `POST /v1/alerts/{id}/read`, **rule CRUD** (only `POST /alert-rules` exists; no list,
   update, delete, enable toggle).
 - [ ] G-21 Email delivery (PRD F4 "optionally by email"). Free path: SMTP through a free-tier provider, or skip and record the deviation.

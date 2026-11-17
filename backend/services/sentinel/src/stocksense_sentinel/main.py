@@ -32,16 +32,20 @@ from stocksense_observability import (
     run_checks,
 )
 from stocksense_observability.metrics import counter
+from stocksense_quotas import QuotaService
 from stocksense_schemas import AlertTriggeredPayload, BeliefUpdatedPayload
 from stocksense_schemas.envelope import EventEnvelope
 from stocksense_tenancy import TenantContext
 
-from stocksense_sentinel.engine import RuleIndex
+from stocksense_sentinel.engine import DeliveryLimiter, RuleIndex
 
 logger = get_logger(__name__)
 
 SERVICE_NAME = "sentinel"
 RULE_REFRESH_SECONDS = 30.0
+alerts_digested_total = counter(
+    "sentinel_alerts_digested", "Alerts recorded but not pushed because the hourly cap was reached"
+)
 alerts_fired_total = counter("sentinel_alerts_fired", "Alerts fired by the Sentinel", ["severity"])
 
 
@@ -56,6 +60,7 @@ class AppState:
         )
         self.alerts = AlertsRepository(self.postgres)
         self.index = RuleIndex()
+        self.limiter = DeliveryLimiter(QuotaService(self.redis, self.clock.now))
         self.tenants: list[TenantContext] = [self.settings.owner_context()]
         self._severity: dict[tuple[str, str], str] = {}
         self._tasks: list[asyncio.Task[None]] = []
@@ -154,6 +159,9 @@ class AppState:
             if not written:
                 continue
             alerts_fired_total.labels(severity=severity).inc()
+            if not await self.limiter.allow(ctx, item.tenant_id):
+                alerts_digested_total.inc()  # recorded and visible, but not pushed (G-19)
+                continue
             await self._announce(ctx, alert, severity)
 
     async def _announce(self, ctx: TenantContext, alert, severity: str) -> None:  # type: ignore[no-untyped-def]

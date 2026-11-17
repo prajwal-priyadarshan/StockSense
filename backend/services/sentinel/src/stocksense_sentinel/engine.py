@@ -80,3 +80,26 @@ class RuleIndex:
                     if alert is not None:
                         alerts.append(TenantAlert(tenant, alert))
         return alerts, changed
+
+
+class DeliveryLimiter:
+    """The alert-fatigue guard (G-19): at most the plan's alerts per hour are pushed to a
+    workspace. An alert over the cap is still written to the ledger and still shows in the alert
+    list, it is just not pushed or announced, and it is counted so a digest can report it. A
+    counter outage never suppresses an alert: if the limit cannot be checked, it is delivered."""
+
+    def __init__(self, quota: object) -> None:
+        self._quota = quota
+        self.digested: dict[uuid.UUID, int] = {}
+
+    async def allow(self, ctx: object, tenant_id: uuid.UUID) -> bool:
+        from stocksense_quotas import Dimension, QuotaExceeded
+
+        try:
+            await self._quota.consume(ctx, Dimension.ALERTS)  # type: ignore[attr-defined]
+        except QuotaExceeded:
+            self.digested[tenant_id] = self.digested.get(tenant_id, 0) + 1
+            return False
+        except Exception:  # noqa: BLE001 - fail open: an alert is worth more than the cap
+            return True
+        return True
