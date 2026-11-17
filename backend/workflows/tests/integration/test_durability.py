@@ -21,7 +21,7 @@ from temporalio.client import Client
 
 TENANT = str(Settings().owner_tenant_id)
 ADDRESS = os.environ.get("TEMPORAL_ADDRESS", Settings().temporal_address)
-NAMESPACE = os.environ.get("TEMPORAL_NAMESPACE", "default")
+NAMESPACE = os.environ.get("TEMPORAL_NAMESPACE", "stocksense-test")
 HERE = Path(__file__).resolve().parent
 
 

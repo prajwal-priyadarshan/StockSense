@@ -24,7 +24,7 @@ from stocksense_workflows.trading_activities import ProposalRef
 from temporalio.client import Client
 
 ADDRESS = os.environ.get("TEMPORAL_ADDRESS", Settings().temporal_address)
-NAMESPACE = os.environ.get("TEMPORAL_NAMESPACE", "default")
+NAMESPACE = os.environ.get("TEMPORAL_NAMESPACE", "stocksense-test")
 CTX = Settings().owner_context()  # the owner workspace, seeded by migration 0022
 TENANT = str(CTX.tenant_id)
 
