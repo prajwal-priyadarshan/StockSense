@@ -367,7 +367,7 @@ Sources: `docs/PHASE-02-realtime-data.md`, `docs/TRD.md` §5.2, §5.6, §5.7, `d
 - [ ] C-22 Intraday nowcast quantiles scaled by live volatility, with adaptive conformal updates (V13 unresearched).
 - [ ] C-23 Technical signals: only `volume_z_score` and `range_expansion` exist in `signals.py`. Docs call for breakouts, trend state,
   and VWAP-deviation extremes as signal types.
-- [ ] C-24 `market.bars.1s` retention and 5m, 15m, 1h continuous aggregates exist (confirm compression policy decision, a `[DECISION]`).
+- [~] C-24 (1s retention and compression decided and applied (see M-02); 5m, 15m and 1h continuous aggregates exist) `market.bars.1s` retention and 5m, 15m, 1h continuous aggregates exist (confirm compression policy decision, a `[DECISION]`).
 - [ ] C-25 Late-tick grace-window amendment of bars (confirm; the spec requires it).
 - [ ] C-26 Optional raw tick archive (an `archive.py` exists; confirm it writes to the object store).
 - [ ] C-27 Instrument-per-connection and connection-per-key limits verified for Angel One (`[VERIFY]` in TRD §5.6; V2 was closed for Kite only).
@@ -971,7 +971,7 @@ view.subscriptions.
 | `market.*` (bars, features, corp_actions, instruments, universes) | Built; `universes` lives in `app.universes` |
 
 - [ ] M-01 Bring the physical layout in line with TRD §8.1, or edit TRD §8.1 to match the deliberate deviations. Pick one and record it.
-- [ ] M-02 Compression and retention policies for hypertables (a `[DECISION]` in TRD §8.4).
+- [~] M-02 (done 2026-11-17 (migration 0031): bars_1s compressed after 1 day and dropped after 7 (one session made 116 MB); bars_1m and features compressed after 14 days and kept forever; tested that a duplicate and a late bar still write into a compressed chunk. features_1m and features_1d compression not added) Compression and retention policies for hypertables (a `[DECISION]` in TRD §8.4).
 - [ ] M-03 `ledger.events` partitioned by month; `app.messages` and `platform.audit_log` partitioned by month at tier C.
 - [ ] M-04 Indexes: class T indexes leading with `tenant_id`; pgvector index verified (V11).
 - [ ] M-05 Redis key catalogue (TRD §8.5): confirm each documented key exists and class T keys are tenant-prefixed.
