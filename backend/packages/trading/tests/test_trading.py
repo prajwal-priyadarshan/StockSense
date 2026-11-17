@@ -123,7 +123,7 @@ def test_a_clean_proposal_passes_every_rule() -> None:
     book = PortfolioContext(position_values={"HDFC": 500_000.0}, sector_values={"BANK": 500_000.0})
     results = evaluate_all(_proposal(), book)
     assert approved(results), _failed(results)
-    assert len(results) == 12
+    assert len(results) == 14
 
 
 @pytest.mark.parametrize(
@@ -157,7 +157,7 @@ def test_each_rule_has_a_failing_case_that_names_the_rule(
 
 def test_every_rule_is_recorded_even_when_an_early_one_fails() -> None:
     results = evaluate_all(_proposal(in_fo_ban=True), PortfolioContext(daily_pnl=-99_999.0))
-    assert len(results) == 12  # no short-circuit: the audit shows every outcome
+    assert len(results) == 14  # no short-circuit: the audit shows every outcome
     assert {"fo_ban", "daily_loss"} <= _failed(results)
 
 
@@ -423,3 +423,77 @@ def test_failed_rules_are_counted_by_rule_name() -> None:
     assert count("fo_ban") == ban_before + 1
     assert count("daily_loss") >= 1
     assert count("max_position_value") == size_before  # a passing rule is not counted
+
+
+# --- tenant policy, platform switch, per-tenant limits (H-02 to H-05) ---------------
+
+
+def test_a_workspace_with_trading_off_or_a_platform_halt_is_rejected() -> None:
+    from stocksense_trading.risk import platform_kill_switch, tenant_trading_enabled
+
+    off = PortfolioContext(trading_enabled=False)
+    assert not tenant_trading_enabled(_proposal(), off, RiskLimits()).passed
+    assert tenant_trading_enabled(_proposal(), PortfolioContext(), RiskLimits()).passed
+
+    halted = PortfolioContext(platform_halted=True, platform_halt_reason="broker outage")
+    result = platform_kill_switch(_proposal(), halted, RiskLimits())
+    assert not result.passed and "broker outage" in result.message
+    assert platform_kill_switch(_proposal(), PortfolioContext(), RiskLimits()).passed
+    assert not approved(evaluate_all(_proposal(), halted))  # the whole warden agrees
+
+
+class _Hash:
+    def __init__(self) -> None:
+        self.data: dict[str, dict[str, str]] = {}
+
+    async def hset(self, key: str, mapping: dict[str, str]) -> None:
+        self.data[key] = dict(mapping)
+
+    async def hgetall(self, key: str) -> dict[str, str]:
+        return dict(self.data.get(key, {}))
+
+
+def test_the_platform_switch_needs_a_reason_and_fails_closed() -> None:
+    import asyncio
+
+    from stocksense_trading.platform_switch import read_platform_switch, set_platform_switch
+
+    store = _Hash()
+    assert asyncio.run(read_platform_switch(store)).active is False  # type: ignore[arg-type]
+    try:
+        asyncio.run(set_platform_switch(store, active=True, reason="  ", by="ops", at=AT))  # type: ignore[arg-type]
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a halt without a reason must be refused")
+    state = asyncio.run(
+        set_platform_switch(store, active=True, reason="broker outage", by="ops", at=AT)  # type: ignore[arg-type]
+    )
+    assert state.active and asyncio.run(read_platform_switch(store)).reason == "broker outage"  # type: ignore[arg-type]
+    asyncio.run(set_platform_switch(store, active=False, reason="", by="ops", at=AT))  # type: ignore[arg-type]
+    assert asyncio.run(read_platform_switch(store)).active is False  # type: ignore[arg-type]
+
+    class Broken:
+        async def hgetall(self, key: str) -> dict[str, str]:
+            raise ConnectionError("redis down")
+
+    unreadable = asyncio.run(read_platform_switch(Broken()))  # type: ignore[arg-type]
+    assert unreadable.active  # an unknown switch must not let an order through
+
+
+def test_a_tenant_may_tighten_its_limits_but_never_loosen_them() -> None:
+    import pytest
+    from stocksense_trading.risk import limits_from_policy
+
+    tight = limits_from_policy({"max_position_value": 50_000, "max_orders_per_minute": 2})
+    assert tight.max_position_value == 50_000 and tight.max_gross_exposure == 1_000_000.0
+    for bad in (
+        {"max_position_value": 300_000},  # above the platform maximum
+        {"max_daily_loss": 0},  # not positive
+        {"nonsense": 1},  # unknown
+        {"max_sector_pct": True},  # a bool is not a number
+        {"circuit_proximity_pct": 0.01},  # a minimum distance may only be raised
+    ):
+        with pytest.raises(ValueError):
+            limits_from_policy(bad)  # type: ignore[arg-type]
+    assert limits_from_policy({"circuit_proximity_pct": 0.05}).circuit_proximity_pct == 0.05

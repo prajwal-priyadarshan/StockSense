@@ -35,6 +35,7 @@ from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
 from stocksense_price_scout.main import build_client, load_universe
 from stocksense_price_scout.refresh import refresh_daily
 from stocksense_tenancy import TenantContext
+from stocksense_trading.platform_switch import read_platform_switch
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
@@ -185,9 +186,12 @@ async def propose_trades_for_day(as_of_iso: str) -> dict[str, Any]:
     ctx = settings.owner_context()
     pool = PostgresPool(settings.postgres_dsn)
     await pool.open()
+    redis = RedisClient(settings.redis_url)
     try:
-        created = await propose_trades(pool, ctx, LiveClock().now())
+        platform = await read_platform_switch(redis)  # unreadable counts as halted
+        created = await propose_trades(pool, ctx, LiveClock().now(), platform=platform)
     finally:
+        await redis.close()
         await pool.close()
     return {"tenant_id": str(ctx.tenant_id), "proposal_ids": [c.proposal_id for c in created]}
 

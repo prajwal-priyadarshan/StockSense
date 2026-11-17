@@ -14,6 +14,7 @@ TENANT_TABLES: tuple[str, ...] = (
     "ledger.conversations",
     "ledger.messages",
     "ledger.analysis_reports",
+    "trading.policies",
     "trading.proposals",
     "trading.orders",
     "trading.order_transitions",

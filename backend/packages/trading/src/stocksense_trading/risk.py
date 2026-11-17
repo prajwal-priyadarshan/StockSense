@@ -66,6 +66,12 @@ class PortfolioContext:
     daily_pnl: float = 0.0
     orders_last_minute: int = 0
     recent_duplicates: int = 0  # matching symbol, side and quantity inside the window
+    # Off unless the tenant's policy turned trading on, and halted while the platform switch is on.
+    # Defaults keep a context built without them behaving as before; the proposal job always sets
+    # both from the real policy and switch.
+    trading_enabled: bool = True
+    platform_halted: bool = False
+    platform_halt_reason: str = ""
 
 
 def _result(
@@ -220,7 +226,34 @@ def belief_consistency(p: Proposal, ctx: PortfolioContext, lim: RiskLimits) -> R
     )
 
 
+def tenant_trading_enabled(p: Proposal, ctx: PortfolioContext, lim: RiskLimits) -> RuleResult:
+    return _result(
+        "tenant_trading_enabled",
+        ctx.trading_enabled,
+        "enabled" if ctx.trading_enabled else "disabled",
+        "enabled with the risk disclosure acknowledged",
+        "trading is enabled for this workspace"
+        if ctx.trading_enabled
+        else "trading is not enabled for this workspace",
+    )
+
+
+def platform_kill_switch(p: Proposal, ctx: PortfolioContext, lim: RiskLimits) -> RuleResult:
+    return _result(
+        "platform_kill_switch",
+        not ctx.platform_halted,
+        "halted" if ctx.platform_halted else "running",
+        "running",
+        "the platform kill switch is off"
+        if not ctx.platform_halted
+        else "the platform has halted all trading: "
+        f"{ctx.platform_halt_reason or 'no reason given'}",
+    )
+
+
 RULES = (
+    tenant_trading_enabled,
+    platform_kill_switch,
     max_position_value,
     max_gross_exposure,
     max_sector_exposure,
@@ -250,3 +283,46 @@ def evaluate_all(
 
 def approved(results: Iterable[RuleResult]) -> bool:
     return all(r.passed for r in results)
+
+
+# The most a tenant may set each limit to. A tenant can tighten any limit and loosen it only up to
+# the platform's own default; the platform can raise a maximum in code, not a tenant in a request.
+PLATFORM_MAXIMA = RiskLimits()
+_FLOORS = frozenset({"circuit_proximity_pct"})
+_NUMERIC_LIMITS = (
+    "max_position_value",
+    "max_gross_exposure",
+    "max_sector_pct",
+    "max_daily_loss",
+    "max_orders_per_minute",
+    "circuit_proximity_pct",
+    "max_participation_pct",
+    "price_band_pct",
+)
+
+
+def limits_from_policy(overrides: Mapping[str, float | int]) -> RiskLimits:
+    """The limits in force for a tenant: the platform defaults, tightened by the tenant's own.
+    Unknown names and values above the platform maximum are refused, not clipped, so a request
+    that asks for too much is told so."""
+    base = RiskLimits()
+    changes: dict[str, float | int] = {}
+    for name, value in overrides.items():
+        if name not in _NUMERIC_LIMITS:
+            raise ValueError(f"unknown limit {name!r}")
+        if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+            raise ValueError(f"limit {name} must be a positive number")
+        platform = getattr(PLATFORM_MAXIMA, name)
+        if name in _FLOORS:
+            # A minimum distance from the circuit: tightening means asking for more distance.
+            if value < platform:
+                raise ValueError(
+                    f"limit {name} may not be below the platform minimum of {platform}"
+                )
+        elif value > platform:
+            # Every other limit is a cap on risk: a tenant may lower it, never raise it.
+            raise ValueError(f"limit {name} may not exceed the platform maximum of {platform}")
+        changes[name] = value
+    from dataclasses import replace
+
+    return replace(base, **changes)  # type: ignore[arg-type]

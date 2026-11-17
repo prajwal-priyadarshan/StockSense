@@ -164,6 +164,20 @@ class _FakeConversationsRepo:
 
 
 class _FakeTradingRepo:
+    policy: dict[str, object] | None = None
+
+    async def get_policy(self, ctx: TenantContext) -> dict[str, object] | None:
+        return self.policy
+
+    async def save_policy(self, ctx: TenantContext, **kw: object) -> int:
+        self.policy = {
+            "trading_enabled": kw["trading_enabled"],
+            "limits": kw["limits"],
+            "disclosure_acknowledged_at": kw["acknowledged_at"],
+            "version": 1,
+        }
+        return 1
+
     def __init__(self) -> None:
         self.proposals: dict[str, dict[str, object]] = {
             "awaiting": {
@@ -1192,3 +1206,40 @@ def test_trade_decisions_are_audited_and_a_failed_audit_blocks_the_approval() ->
         )
         assert blocked.status_code == 503
         assert len(state.signals) == 1  # nothing was done without a record
+
+
+def test_trading_policy_needs_the_disclosure_an_owner_and_limits_within_the_platform_maximum() -> (
+    None
+):
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        off = client.get("/v1/tenant/trading", headers=_auth_headers()).json()
+        assert off["trading_enabled"] is False and off["version"] == 0  # no row: off
+
+        no_ack = client.put(
+            "/v1/tenant/trading", json={"trading_enabled": True}, headers=_auth_headers()
+        )
+        assert no_ack.status_code == 422 and "disclosure" in no_ack.json()["detail"]
+        too_high = client.put(
+            "/v1/tenant/trading",
+            json={"trading_enabled": True, "acknowledge_risk": True,
+                  "limits": {"max_position_value": 9_999_999}},
+            headers=_auth_headers(),
+        )  # fmt: skip
+        assert too_high.status_code == 422 and "platform maximum" in too_high.json()["detail"]
+        trader = client.put(
+            "/v1/tenant/trading",
+            json={"trading_enabled": True, "acknowledge_risk": True},
+            headers=_auth_headers(role="trader"),
+        )
+        assert trader.status_code == 403  # only the owner
+
+        ok = client.put(
+            "/v1/tenant/trading",
+            json={"trading_enabled": True, "acknowledge_risk": True,
+                  "limits": {"max_position_value": 50_000}},
+            headers=_auth_headers(),
+        )  # fmt: skip
+        assert ok.status_code == 200 and ok.json()["version"] == 1
+        on = client.get("/v1/tenant/trading", headers=_auth_headers()).json()
+        assert on["trading_enabled"] is True and on["limits"]["max_position_value"] == 50_000

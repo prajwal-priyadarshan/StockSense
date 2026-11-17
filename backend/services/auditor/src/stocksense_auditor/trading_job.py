@@ -24,9 +24,17 @@ from stocksense_data_access import (
     TradingRepository,
 )
 from stocksense_tenancy import TenantContext
+from stocksense_trading.platform_switch import PlatformSwitch
 from stocksense_trading.policy import PolicyProposal, TradingPolicy, propose
 from stocksense_trading.positions import Position, portfolio_pnl
-from stocksense_trading.risk import PortfolioContext, Proposal, RiskLimits, approved, evaluate_all
+from stocksense_trading.risk import (
+    PortfolioContext,
+    Proposal,
+    RiskLimits,
+    approved,
+    evaluate_all,
+    limits_from_policy,
+)
 from stocksense_trading.state import State
 
 NEXT_SESSION_OPEN = time(9, 30)  # a representative time inside the next session
@@ -63,10 +71,19 @@ async def propose_trades(
     policy: TradingPolicy | None = None,
     limits: RiskLimits | None = None,
     trading_repo: Any = None,
+    platform: PlatformSwitch | None = None,
 ) -> list[CreatedProposal]:
     pol = policy or TradingPolicy()
-    lim = limits or RiskLimits()
     repo: Any = trading_repo if trading_repo is not None else TradingRepository(pool)
+
+    # The tenant's own policy decides whether it trades at all and under which limits (H-03,
+    # H-04). No row means trading is off. The platform switch halts every tenant (H-05).
+    stored = await repo.get_policy(ctx)
+    if stored is None or not stored["trading_enabled"]:
+        return []
+    if platform is not None and platform.active:
+        return []
+    lim = limits or limits_from_policy(stored["limits"])
     forecasts = ForecastsRepository(pool)
     positions = {
         p["symbol"]: Position(

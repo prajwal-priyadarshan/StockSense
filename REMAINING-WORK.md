@@ -685,19 +685,19 @@ Existing: `DeepAnalysisWorkflow` (3 stages: gather facts, narrate, save), `EodWo
 
 Existing: rule DSL as `metric op threshold` (for example `belief.derate.5 > 0.40`), cooldowns, dedup, `ledger.alerts`, a WebSocket alert channel.
 
-- [ ] G-13 `services/sentinel` as an event-driven consumer (today `services/auditor/sentinel_job.py` runs in the EOD batch). Inputs
+- [x] G-13 (done 2026-11-17: services/sentinel consumes belief.updated; verified live with a real rule and event; the rule list refreshes every 30 s (alert_rule.changed is not published yet)) `services/sentinel` as an event-driven consumer (today `services/auditor/sentinel_job.py` runs in the EOD batch). Inputs
   `belief.updated`, `market.signals`, `evidence.created`, `challenge.raised`, `alert_rule.changed`.
 - [ ] G-14 Rule kinds: `belief_prob_above` (exists in effect), `belief_shift` (delta percentage points over a window), `regime_change`,
   `evidence_severity` (event types, minimum severity), `no_edge_change`, `feed_status` (system alerts).
 - [ ] G-15 Rule scope: symbol, **holdings**, watchlist (holdings needs portfolio sync).
 - [ ] G-16 Declarative JSON rule form `{scope, condition, threshold, horizon, cooldown, severity}` (today a string DSL).
-- [ ] G-17 Rules indexed by trigger so cost scales with events, not tenants times events.
+- [x] G-17 (done 2026-11-17: rules indexed by tenant and metric) Rules indexed by trigger so cost scales with events, not tenants times events.
 - [ ] G-18 Each alert carries `cause_event_ids` (belief version, evidence, challenge) and the UI links to them.
 - [ ] G-19 Per-tenant delivery rate limit and **digest fallback** (alert-fatigue controls), plus an optional daily digest.
 - [x] G-20 (done 2026-11-17: GET/PUT/PATCH/DELETE /v1/alerts/rules and POST /v1/alerts/{id}/read; soft delete (migration 0028)) Notification centre API: `GET /v1/alerts`, `POST /v1/alerts/{id}/read`, **rule CRUD** (only `POST /alert-rules` exists; no list,
   update, delete, enable toggle).
 - [ ] G-21 Email delivery (PRD F4 "optionally by email"). Free path: SMTP through a free-tier provider, or skip and record the deviation.
-- [ ] G-22 `alert.triggered` event.
+- [x] G-22 (done 2026-11-17: alert.triggered published with tenant_id) `alert.triggered` event.
 - [ ] G-23 Rule-builder UI generating the sentence preview before saving (confirm `AlertsPage.tsx` does).
 
 ### G.3 Portfolio sync (`services/scouts/portfolio`, NOT BUILT)
@@ -737,21 +737,21 @@ paper report, trading replay, slippage-versus-quotes report.
 ### H.2 Gaps
 
 - [ ] H-01 `services/oms` as a service (today a library plus Temporal activities).
-- [ ] H-02 Risk Warden rules missing from TRD §12: **tenant trading enabled** and **platform kill switch off**. Implemented: max position
+- [x] H-02 (done 2026-11-17: tenant_trading_enabled and platform_kill_switch added; the warden now has 14 rules) Risk Warden rules missing from TRD §12: **tenant trading enabled** and **platform kill switch off**. Implemented: max position
   value, gross exposure, sector exposure, daily loss, order rate, F&O ban, circuit proximity, liquidity, market status, price band,
   duplicate detection, belief consistency.
-- [ ] H-03 Risk limits stored **per tenant** in `trading.policies` (table absent; limits currently come from settings or constants).
-- [ ] H-04 Per-tenant trading enablement (off by default, enabled deliberately with risk-disclosure acknowledgement, connected broker with
+- [x] H-03 (done 2026-11-17: trading.policies (migration 0029, class T, forced RLS) holds per-tenant limits, validated: tighten only, never past the platform maximum; a tenant with no row cannot trade) Risk limits stored **per tenant** in `trading.policies` (table absent; limits currently come from settings or constants).
+- [~] H-04 (done 2026-11-17: PUT /v1/tenant/trading, owners only, needs acknowledge_risk to enable, audited; a broker connection with order permission is not required yet because no live broker exists) Per-tenant trading enablement (off by default, enabled deliberately with risk-disclosure acknowledgement, connected broker with
   order permissions, own limits).
-- [ ] H-05 **Platform kill switch** operable by `platform_admin`, halting all tenants, audited (PRD AC6.7).
-- [ ] H-06 Per-tenant kill switch (the current switch is single-user).
+- [~] H-05 (done 2026-11-17: Redis platform switch read on every proposal job and every order submit, unreadable counts as halted, operated with backend/scripts/platform_killswitch (reason required, audited in the platform chain); there is no platform_admin login yet, so no HTTP admin route) **Platform kill switch** operable by `platform_admin`, halting all tenants, audited (PRD AC6.7).
+- [~] H-06 (the tenant switch already worked per workspace through RLS; the platform switch is added above) Per-tenant kill switch (the current switch is single-user).
 - [ ] H-07 `proposal.created`, `order.*`, `killswitch.toggled`, `approval.given`, `approval.rejected` events and topics.
 - [ ] H-08 WebSocket `orders` channel (protocol defines the message; nothing feeds it).
 - [ ] H-09 Policy as a **versioned file** with entry, exit and sizing rules and a replay-visible version (exists as code with a version;
   confirm it is data-driven config).
 - [ ] H-10 Dedup rule: one active proposal per (symbol, side, horizon).
 - [ ] H-11 Proposal approval timeout default decision (a `[DECISION]` in the doc).
-- [ ] H-12 Kill switch must be checked before `submit_order` and before every retry (confirm in the workflow).
+- [~] H-12 (the platform switch and the tenant switch are both checked before an order is submitted) Kill switch must be checked before `submit_order` and before every retry (confirm in the workflow).
 - [ ] H-13 Daily loss monitor on realised plus unrealised loss feeding an auto kill switch and an alert.
 - [ ] H-14 Scenario tests: market close during approval wait, symbol enters the F&O ban list during the wait, circuit hit, stale quote,
   duplicate approval clicks.

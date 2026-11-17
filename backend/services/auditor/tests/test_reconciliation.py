@@ -81,6 +81,9 @@ def test_the_daily_loss_monitor_switches_the_kill_switch_on() -> None:
         def __init__(self) -> None:
             self.switched: dict[str, Any] | None = None
 
+        async def get_policy(self, ctx: TenantContext) -> dict[str, Any]:
+            return {"trading_enabled": True, "limits": {}}
+
         async def positions(self, ctx: TenantContext) -> list[dict[str, Any]]:
             return [
                 {

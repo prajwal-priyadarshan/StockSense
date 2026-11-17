@@ -193,3 +193,23 @@ def test_rule_crud_is_per_tenant_and_deleting_keeps_past_alerts(tenants: str) ->
         assert await repo.acknowledge_alert(A, "no-such-alert") is False
 
     _with_pool(tenants, go)
+
+
+def test_trading_policy_is_per_tenant_versioned_and_off_without_a_row(tenants: str) -> None:
+    async def go(pool: PostgresPool) -> None:
+        repo = TradingRepository(pool)
+        assert await repo.get_policy(B) is None  # no row means trading is off
+        v1 = await repo.save_policy(
+            A, trading_enabled=True, limits={"max_position_value": 50_000},
+            acknowledged_at=NOW, updated_by=USER, at=NOW,
+        )  # fmt: skip
+        v2 = await repo.save_policy(
+            A, trading_enabled=False, limits={}, acknowledged_at=None, updated_by=USER, at=NOW
+        )
+        assert (v1, v2) == (1, 2)
+        mine = await repo.get_policy(A)
+        assert mine is not None and mine["trading_enabled"] is False and mine["version"] == 2
+        assert mine["disclosure_acknowledged_at"] is not None  # an earlier acknowledgement stays
+        assert await repo.get_policy(B) is None  # A's change never reaches B
+
+    _with_pool(tenants, go)
