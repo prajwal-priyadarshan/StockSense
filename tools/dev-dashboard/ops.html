@@ -1,0 +1,125 @@
+<!doctype html>
+<!--
+  StockSense operations page (PHASE-03 to PHASE-08 dev surfaces): screener, stock beliefs and
+  forecasts, calibration, paper-trading proposals with approval, portfolio and kill switch, alerts
+  and chat. Static, no build step, no framework. It talks to the gateway on port 8004 and renders
+  every value with textContent, so no response is ever treated as markup. Still a dev tool, not a
+  product UI.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StockSense — Operations</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <style>
+      [hidden] { display: none !important; }
+      body { margin: 0; padding: 1.75rem; max-width: 76rem; margin-inline: auto; }
+      h1 {
+        font-size: 1.3rem;
+        margin: 0 0 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+      h1::before {
+        content: "";
+        display: inline-block;
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 50%;
+        background: var(--color-accent);
+        box-shadow: 0 0 10px var(--color-accent);
+      }
+      h2 { font-size: 0.95rem; margin: 1.25rem 0 0.6rem; color: var(--color-fg); }
+      #login {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        margin-bottom: 1rem;
+        padding: var(--space-md);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-card);
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+        margin-bottom: 1rem;
+        padding: 0.3rem;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+      }
+      nav button {
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--color-muted);
+        padding: 0.4rem 0.75rem;
+        border-radius: var(--radius-sm);
+      }
+      nav button:hover { color: var(--color-fg); border-color: var(--color-border); }
+      input, button, select { padding: 0.4rem 0.65rem; }
+      button { cursor: pointer; }
+      button.danger { background: var(--color-danger); color: #fff; border-color: var(--color-danger); }
+      button.good { background: var(--color-good); color: #fff; border-color: var(--color-good); }
+      button.active {
+        background: var(--color-accent-soft);
+        color: var(--color-accent);
+        border-color: var(--color-accent);
+        font-weight: 600;
+      }
+      table { margin-top: 0.5rem; font-size: 0.88rem; }
+      th, td { vertical-align: top; }
+      .muted { color: var(--color-muted); }
+      .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: var(--color-surface-2); border: 1px solid var(--color-border); }
+      .badge.noedge { background: rgba(146, 64, 14, 0.2); color: #f59e0b; border-color: rgba(146, 64, 14, 0.4); }
+      .badge.bad { background: rgba(153, 27, 27, 0.2); color: #f87171; border-color: rgba(153, 27, 27, 0.4); }
+      .badge.good { background: rgba(22, 101, 52, 0.2); color: #4ade80; border-color: rgba(22, 101, 52, 0.4); }
+      #error { min-height: 1.2rem; }
+      #panel {
+        margin-top: 0.5rem;
+        padding: var(--space-lg);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-card);
+      }
+      .bar { display: flex; height: 0.65rem; border-radius: 999px; overflow: hidden; margin: 0.2rem 0 0.5rem; min-width: 14rem; background: var(--color-border-soft); }
+      .bar span { display: block; height: 100%; }
+      .bar .r { background: var(--color-rerate); } .bar .g { background: var(--color-range); } .bar .d { background: var(--color-derate); }
+      .chat-log {
+        background: var(--color-bg);
+        border: 1px solid var(--color-border-soft);
+        padding: var(--space-md);
+        border-radius: var(--radius-sm);
+        min-height: 6rem;
+        white-space: pre-wrap;
+        font-family: var(--font-mono);
+        font-size: 0.85rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>StockSense — Operations</h1>
+    <form id="login" autocomplete="off">
+      <input id="password" type="password" placeholder="gateway password" />
+      <button type="submit">Sign in</button>
+      <span id="who" class="muted"></span>
+    </form>
+    <nav id="tabs" hidden>
+      <button data-tab="screener" class="active">Screener</button>
+      <button data-tab="stock">Stock</button>
+      <button data-tab="calibration">Calibration</button>
+      <button data-tab="proposals">Proposals</button>
+      <button data-tab="portfolio">Portfolio &amp; kill switch</button>
+      <button data-tab="alerts">Alerts <span id="alert-badge" class="badge" hidden>0</span></button>
+      <button data-tab="chat">Chat</button>
+    </nav>
+    <div id="error" role="alert"></div>
+    <div id="panel"></div>
+    <script src="ops.js"></script>
+  </body>
+</html>

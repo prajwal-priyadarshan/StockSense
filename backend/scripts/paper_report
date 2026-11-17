@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Daily paper-trading report (PHASE-07 §6.8): proposals and their outcomes, the risk rules that
+rejected proposals, orders and fills, P&L, the kill-switch state and reconciliation runs. Every
+figure is read from the ledger.
+
+Usage: backend/scripts/paper_report [--date YYYY-MM-DD]
+Writes replay/reports/paper-<date>.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from collections import Counter
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+from stocksense_clock import IST
+from stocksense_config import Settings
+from stocksense_data_access import PostgresPool, TradingRepository
+from stocksense_trading.positions import Position, portfolio_pnl
+
+REPORTS_DIR = Path(__file__).resolve().parent.parent / "replay" / "reports"
+
+
+async def build(pool: PostgresPool) -> list[str]:
+    repo = TradingRepository(pool)
+    proposals = await repo.list_proposals(limit=10_000)
+    orders = await repo.list_orders(limit=10_000)
+    positions = await repo.positions()
+    killswitch = await repo.killswitch()
+    async with pool.connection() as conn:
+        recon = await conn.fetch(
+            "SELECT known_time, trading_allowed, mismatches FROM trading.reconciliations "
+            "ORDER BY known_time DESC LIMIT 20"
+        )
+
+    by_state = Counter(str(p["state"]) for p in proposals)
+    rejected_by = Counter(
+        str(r["rule"])
+        for p in proposals
+        if p["state"] == "rejected"
+        for r in p["risk_results"]
+        if not r["passed"]
+    )
+    fills = sum(int(o["filled_quantity"]) for o in orders)
+    realised = sum(float(p["realised_pnl"]) for p in positions)
+    marks: dict[str, float] = {}
+    pos_objects = [
+        Position(
+            str(p["symbol"]), int(p["quantity"]), float(p["average_cost"]), float(p["realised_pnl"])
+        )
+        for p in positions
+    ]
+    for position in pos_objects:
+        snap = await repo.market_snapshot(position.symbol)
+        if snap is not None:
+            marks[position.symbol] = snap.last_close
+    _, unrealised = portfolio_pnl(pos_objects, marks)
+
+    lines = [
+        f"# StockSense paper trading, {datetime.now(UTC).astimezone(IST).date().isoformat()}",
+        "",
+        "Simulated only. Fills come from a slippage model, not from a broker.",
+        "",
+        "## Proposals",
+        "",
+        f"- Total: {len(proposals)}",
+    ]
+    lines += [f"- {state}: {count}" for state, count in sorted(by_state.items())]
+    lines += ["", "## Rejections by risk rule", ""]
+    lines += [f"- {rule}: {count}" for rule, count in rejected_by.most_common()] or ["- none"]
+    lines += [
+        "",
+        "## Orders and P&L",
+        "",
+        f"- Orders: {len(orders)}",
+        f"- Shares filled: {fills}",
+        f"- Realised P&L: {realised:,.2f}",
+        f"- Unrealised P&L: {unrealised:,.2f}",
+        f"- Open positions: {len(positions)}",
+        "",
+        "## Kill switch",
+        "",
+        f"- Active: {bool(killswitch['active'])}",
+    ]
+    if killswitch["reason"]:
+        lines.append(f"- Reason: {killswitch['reason']}")
+    lines += ["", "## Reconciliation", ""]
+    if not recon:
+        lines.append("- No reconciliation has run yet.")
+    for row in recon[:5]:
+        status = "trading allowed" if row["trading_allowed"] else "trading paused"
+        lines.append(
+            f"- {row['known_time'].isoformat()}: {status}, {len(row['mismatches'])} mismatch(es)"
+        )
+    return lines
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", type=date.fromisoformat, default=None)
+    args = parser.parse_args()
+    pool = PostgresPool(Settings().postgres_dsn)
+    await pool.open()
+    try:
+        lines = await build(pool)
+    finally:
+        await pool.close()
+    day = args.date or datetime.now(UTC).astimezone(IST).date()
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    path = REPORTS_DIR / f"paper-{day.isoformat()}.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"wrote {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

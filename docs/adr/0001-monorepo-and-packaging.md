@@ -26,3 +26,10 @@ registration step.
 Verification notes: `docs/research/tooling.md` confirms `uv` is current, actively maintained, and
 Apache-2.0/MIT; no workspace-glob issues surfaced (the workspace already builds/lints/tests
 cleanly with `members = ["packages/*", "services/*"]`).
+
+Amendment (2026-11-04): the workspace root moved from the repository root to `backend/`, and the
+product web app moved from `web/app` to `frontend/`. `packages/`, `services/`, `workflows/`,
+`pipelines/`, `replay/` and `tests/` now live under `backend/`; the dev dashboard is in
+`tools/dev-dashboard/`; Compose, Grafana, Prometheus and OTel stay in `infra/`. Run `uv`
+commands from `backend/` (the Makefile does this). Path references in older phase documents that
+say `packages/...` mean `backend/packages/...`.

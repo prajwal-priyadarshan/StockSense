@@ -1,0 +1,296 @@
+import { useMemo, useState } from "react";
+import { useParams } from "react-router-dom";
+import { useStockPage, useStockEvidence } from "../queries/useStockPage";
+import { LoadingBlock } from "../components/state/LoadingBlock";
+import { ErrorState } from "../components/state/ErrorState";
+import { EmptyState } from "../components/state/EmptyState";
+import { ScenarioBar } from "../components/data/ScenarioBar";
+import { RegimeChip } from "../components/data/RegimeChip";
+import { formatChange, formatDateIst, formatPrice, MISSING } from "../lib/format";
+import { ApiError } from "../lib/apiClient";
+import { copy } from "../copy";
+import { sseFetch } from "../lib/sseFetch";
+import { GATEWAY_URL } from "../lib/config";
+import { getToken } from "../lib/auth";
+import type { Belief, Forecast } from "../types/api";
+
+const HORIZON_LABELS: Record<number, string> = { 0: "Nowcast", 1: "1 day", 5: "5 days", 20: "20 days" };
+
+function quantileRangeForHorizon(forecasts: Forecast[], horizon: number): { low: number; high: number } | null {
+  // "belief_v1" is the product's own model; §6.4 wants the 80% range this belief implies, not a
+  // benchmark model's, so a benchmark forecast at the same horizon (e.g. "ewma_normal") is
+  // skipped even if belief_v1's forecast for that horizon is missing.
+  const forecast = forecasts.find((f) => f.horizon === horizon && f.model === "belief_v1");
+  if (!forecast) return null;
+  const low = forecast.price_quantiles["0.1"];
+  const high = forecast.price_quantiles["0.9"];
+  if (low === undefined || high === undefined || !forecast.issue_close) return null;
+  return {
+    low: ((low - forecast.issue_close) / forecast.issue_close) * 100,
+    high: ((high - forecast.issue_close) / forecast.issue_close) * 100,
+  };
+}
+
+function BeliefRow({ belief, forecasts }: { belief: Belief; forecasts: Forecast[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const range = quantileRangeForHorizon(forecasts, belief.horizon);
+  const forecast = forecasts.find((f) => f.horizon === belief.horizon && f.model === "belief_v1");
+  const label = HORIZON_LABELS[belief.horizon] ?? `${belief.horizon}d`;
+
+  return (
+    <tr>
+      <td>{label}</td>
+      <td>
+        <ScenarioBar probs={belief.probabilities} />
+      </td>
+      <td className="numeric">
+        {range
+          ? `${range.low >= 0 ? "+" : "−"}${Math.abs(range.low).toFixed(1)}% … ${
+              range.high >= 0 ? "+" : "−"
+            }${Math.abs(range.high).toFixed(1)}%`
+          : MISSING}
+      </td>
+      <td>
+        {belief.no_edge ? (
+          <div>
+            <strong>{copy.noEdgeShort}</strong>
+            {belief.no_edge_reasons.length > 0 && (
+              <ul style={{ margin: "var(--s-1) 0 0", paddingLeft: "var(--s-4)" }}>
+                {belief.no_edge_reasons.map((r) => (
+                  <li key={r} className="muted">
+                    {r}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          ""
+        )}
+      </td>
+      <td>
+        <button
+          type="button"
+          disabled={!forecast}
+          onClick={() => setExpanded((e) => !e)}
+          style={{ background: "none", border: "none", color: "var(--accent)", cursor: forecast ? "pointer" : "default" }}
+        >
+          {forecast ? (expanded ? "Hide quantiles" : "Show quantiles") : MISSING}
+        </button>
+        {expanded && forecast && (
+          <table style={{ marginTop: "var(--s-2)" }}>
+            <thead>
+              <tr>
+                <th scope="col">Quantile</th>
+                <th scope="col" className="numeric">
+                  Price
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(forecast.price_quantiles)
+                .sort((a, b) => Number(a[0]) - Number(b[0]))
+                .map(([level, price]) => (
+                  <tr key={level}>
+                    <td>q{(Number(level) * 100).toFixed(0).padStart(2, "0")}</td>
+                    <td className="numeric">{formatPrice(price)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function DeepAnalysisRunner({ symbol }: { symbol: string }) {
+  const [stages, setStages] = useState<string[]>([]);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [narrative, setNarrative] = useState<string | null>(null);
+
+  async function run() {
+    setRunning(true);
+    setStages([]);
+    setError(null);
+    setNarrative(null);
+    try {
+      const started = await fetch(`${GATEWAY_URL}/v1/analysis?symbol=${symbol}&horizon=5`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+      });
+      if (!started.ok) throw new Error(`could not start analysis (${started.status})`);
+      const body = (await started.json()) as { workflow_id: string };
+      await sseFetch(`/v1/analysis/${body.workflow_id}/stream`, { method: "GET" }, (evt) => {
+        const payload = JSON.parse(evt.data) as { stage?: string; narrative?: string; detail?: string };
+        if (evt.event === "stage" && payload.stage) setStages((s) => [...s, payload.stage!]);
+        if (evt.event === "done") setNarrative(payload.narrative ?? null);
+        if (evt.event === "error") setError(payload.detail ?? "analysis failed");
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : copy.unexpectedError("n/a"));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: "var(--s-3)" }}>
+      <button type="button" onClick={run} disabled={running}>
+        {running ? "Running…" : "Run deep analysis"}
+      </button>
+      {stages.length > 0 && (
+        <ul className="muted" style={{ marginTop: "var(--s-2)" }}>
+          {stages.map((s, i) => (
+            <li key={`${s}-${i}`}>{s}</li>
+          ))}
+        </ul>
+      )}
+      {narrative && <p style={{ marginTop: "var(--s-2)" }}>{narrative}</p>}
+      {error && (
+        <p role="alert" className="down" style={{ marginTop: "var(--s-2)" }}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function StockPage() {
+  const { symbol = "" } = useParams<{ symbol: string }>();
+  const stock = useStockPage(symbol);
+  const evidence = useStockEvidence(symbol);
+
+  const sortedBeliefs = useMemo(
+    () => [...(stock.data?.beliefs ?? [])].sort((a, b) => a.horizon - b.horizon),
+    [stock.data],
+  );
+
+  if (stock.isLoading) return <LoadingBlock height={480} label={`Loading ${symbol}`} />;
+
+  if (stock.isError) {
+    const detail = stock.error instanceof ApiError ? stock.error.detail : copy.unexpectedError("n/a");
+    return <ErrorState detail={detail} onRetry={() => stock.refetch()} />;
+  }
+
+  if (!stock.data) return <EmptyState message={copy.crossTenant404} />;
+
+  const { quote } = stock.data;
+
+  return (
+    <div>
+      <header style={{ marginBottom: "var(--s-5)" }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: "var(--s-3)" }}>
+          <h1 style={{ fontSize: "var(--fs-2xl)", margin: 0 }}>{stock.data.symbol}</h1>
+          <span className="numeric" style={{ fontSize: "var(--fs-lg)" }}>
+            {formatPrice(quote.ltp)}
+          </span>
+          <span className={`numeric ${quote.change >= 0 ? "up" : "down"}`}>
+            {formatChange(quote.change, quote.change_pct)}
+          </span>
+          <RegimeChip value={null} />
+        </div>
+      </header>
+
+      <section style={{ marginBottom: "var(--s-6)" }}>
+        <h2 style={{ fontSize: "var(--fs-lg)" }}>Belief</h2>
+        {sortedBeliefs.length === 0 ? (
+          <EmptyState message={copy.beliefsNotAvailable} />
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Horizon</th>
+                  <th scope="col">5d view</th>
+                  <th scope="col" className="numeric">
+                    80% range
+                  </th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Quantiles</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedBeliefs.map((b) => (
+                  <BeliefRow key={b.horizon} belief={b} forecasts={stock.data!.forecasts} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <DeepAnalysisRunner symbol={stock.data.symbol} />
+      </section>
+
+      <section style={{ marginBottom: "var(--s-6)" }}>
+        <h2 style={{ fontSize: "var(--fs-lg)" }}>Evidence</h2>
+        {evidence.isLoading && <LoadingBlock height={160} label="Loading evidence" />}
+        {evidence.isError && (
+          <ErrorState
+            detail={evidence.error instanceof ApiError ? evidence.error.detail : copy.unexpectedError("n/a")}
+            onRetry={() => evidence.refetch()}
+          />
+        )}
+        {evidence.data && evidence.data.length === 0 && <EmptyState message="No evidence recorded in this window." />}
+        {evidence.data && evidence.data.length > 0 && (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Source</th>
+                  <th scope="col">Claim</th>
+                  <th scope="col">Strength</th>
+                  <th scope="col" className="numeric">
+                    Half-life (sessions)
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {evidence.data.map((e) => {
+                  const [claim, strength] = e.evidence_key.includes(":")
+                    ? e.evidence_key.split(":")
+                    : [e.evidence_key, MISSING];
+                  return (
+                    <tr key={`${e.evidence_key}-${e.valid_date}-${e.cluster_id}`}>
+                      <td>{formatDateIst(e.valid_date)}</td>
+                      <td>{e.source}</td>
+                      <td>{claim}</td>
+                      <td>{strength}</td>
+                      <td className="numeric">{e.half_life_sessions.toFixed(1)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section style={{ marginBottom: "var(--s-6)" }}>
+        <h2 style={{ fontSize: "var(--fs-lg)" }}>Challenges</h2>
+        {sortedBeliefs.every((b) => b.challenges.length === 0) ? (
+          <p className="muted">No active challenges.</p>
+        ) : (
+          <ul>
+            {sortedBeliefs.flatMap((b) =>
+              b.challenges.map((c) => (
+                <li key={`${b.horizon}-${c}`}>
+                  <span className="muted">{HORIZON_LABELS[b.horizon] ?? `${b.horizon}d`}:</span> {c}
+                </li>
+              )),
+            )}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h2 style={{ fontSize: "var(--fs-lg)" }}>Track record</h2>
+        <p className="muted">
+          Per-symbol coverage and CRPS are not exposed by the API yet - `GET /v1/calibration` reports
+          model-wide figures only. See the Calibration page for the model's overall track record.
+        </p>
+      </section>
+    </div>
+  );
+}

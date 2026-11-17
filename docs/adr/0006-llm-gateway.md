@@ -3,6 +3,11 @@
 Status: proposed — revisit once provider/model choice for v1 is finalised
 Date: 2026-09-22
 
+**Implementation note (2026-11-16):** LiteLLM is not used. `packages/llm_client` is a hand-written, in-process
+gateway over an OpenAI-compatible HTTP provider (so the Groq free tier works), with a daily budget hard stop,
+prompt caching, redaction and call recording. It is a library, not a separate egress service. Decide whether to
+accept this design (and amend TRD §5.5) or move to LiteLLM (REMAINING-WORK F-01, F-10, A-09).
+
 Context: All LLM calls need consistent routing, per-day budget enforcement (NFR-11), and caching,
 across agents (PydanticAI, ADR-0005) and the chat surface.
 

@@ -234,12 +234,12 @@ pipelines/jobs/
 ├── build_lr_tables.py
 ├── fit_priors.py
 └── compute_reliability.py
-infra/migrations/
+backend/migrations/
 ├── 0029_evidence.sql
 ├── 0030_belief_versions_and_projections.sql
 ├── 0031_lr_tables_and_priors.sql
 └── 0032_reliability_weights.sql
-web/app/src/
+frontend/src/
 ├── pages/Stock.tsx
 ├── components/data/{ScenarioBar,RangeBar,RegimeChip,QuantileTable,EvidenceRow}.tsx
 └── components/state/NoEdgeBadge.tsx
@@ -363,10 +363,10 @@ Built:
   {horizon}` as a JSON hash, refreshed by the live EOD belief job (`run_beliefs_for_day`'s
   `hot_copy` argument, wired through `run_eod`'s live path only - never the backfill path, since
   backfilled beliefs are historical and must not overwrite what a live run computed for today).
-  Verified against the live database and Redis: reran `infra/scripts/run_eod --date 2026-10-05`
+  Verified against the live database and Redis: reran `backend/scripts/run_eod --date 2026-10-05`
   (a day already in the ledger) and read `belief:ADANIENT:5` back out of Redis with the expected
   probabilities, no-edge reasons and challenges.
-- A belief panel on the old dev dashboard (`web/dev-dashboard/index.html`/`app.js`): a re-rate/
+- A belief panel on the old dev dashboard (`tools/dev-dashboard/index.html`/`app.js`): a re-rate/
   range/de-rate bar per watchlist symbol, horizon 5, sourced from `GET /v1/dashboard`'s new
   `belief` field on each quote (itself read from the hot copy, not the ledger, so the dashboard
   load stays cheap). The operations page already showed beliefs via its Stock tab; this closes
@@ -376,7 +376,7 @@ Still not built: the flow scout and live use of the rate-limited publisher, both
 2026-10-07. On the publisher: `BeliefPublisher` rate-limits by wall-clock elapsed time against an
 in-process `_last_ms`/`_last_probs`, which only means something for a long-running intraday
 process recomputing beliefs on live ticks. The belief job today is a once-a-day batch script
-(`infra/scripts/run_eod`) that starts a fresh process each run, so wiring the publisher into it
+(`backend/scripts/run_eod`) that starts a fresh process each run, so wiring the publisher into it
 would reset its state every call and never actually rate-limit anything - a correctness-theatre
 integration, not a real one. This stays blocked on the same live-tick prerequisite as the online
 HMM regime filter (Phase 03) and is not attempted here.

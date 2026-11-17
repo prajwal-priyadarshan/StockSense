@@ -7,8 +7,8 @@ Context: Phase 01 needs a way to apply versioned SQL migrations (schemas, extens
 Postgres/TimescaleDB, both locally and in CI, per PHASE-01 §6.8. `TRD.md` §2 does not pin a
 migration tool. The options named in the phase plan are Alembic or plain SQL with a runner.
 
-Decision: **Plain numbered SQL files** (`infra/migrations/NNNN_description.sql`) applied in order
-by a small runner script (`infra/scripts/run_migrations`), which tracks applied filenames in a
+Decision: **Plain numbered SQL files** (`backend/migrations/NNNN_description.sql`) applied in order
+by a small runner script (`backend/scripts/run_migrations`), which tracks applied filenames in a
 `ledger.schema_migrations` table and applies whatever hasn't run yet, each inside its own
 transaction. No ORM, no Python migration DSL.
 
@@ -20,7 +20,7 @@ Alternatives considered:
   express as plain SQL than through Alembic's op abstractions, which are Postgres-hypertable-naive.
 
 Consequences: Every schema change is a new numbered `.sql` file, applied by
-`infra/scripts/run_migrations`; `make setup`/CI call it after infra is up. Rollback is
+`backend/scripts/run_migrations`; `make setup`/CI call it after infra is up. Rollback is
 forward-only (write a new migration that reverses the change) — acceptable for a
 single-environment personal project at this stage; revisit if multi-environment migration
 rollback becomes a real need.

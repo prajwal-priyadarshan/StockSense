@@ -703,7 +703,7 @@ Consequences:
 Verification notes:
 ```
 
-ADRs 0001–0012 exist. Additional ADRs required by this version:
+ADRs 0001–0022 exist; 0013–0022 are drafted as `proposed` pending the owner's acceptance. Additional ADRs required by this version:
 
 | ADR | Subject | Needed by |
 |------|-----------------------------------------------------|-----------|
@@ -715,6 +715,8 @@ ADRs 0001–0012 exist. Additional ADRs required by this version:
 | 0018 | Quantile model library choice | Phase 03 |
 | 0019 | Deep-analysis cache sharing across tenants | Phase 06 |
 | 0020 | Production deployment target | Phase 08 |
+| 0021 | Skip Dagster; use Temporal and scripts for pipelines | Phase 03 |
+| 0022 | Live order path: Angel One first, Kite optional | Phase 08 |
 
 ## 19. Verification register
 

@@ -51,7 +51,7 @@ endpoints; a development dashboard; the session recorder.
 
 Watchlists driving the subscription union; dynamic subscribe and unsubscribe as tenants add and
 drop symbols; per-tenant push subscriptions and connection caps; symbol-count quota enforcement;
-broker-disconnect propagation to subscriptions; the `web/app` frontend shell with login,
+broker-disconnect propagation to subscriptions; the `frontend` frontend shell with login,
 registration and a prices-only dashboard.
 
 **Out of scope:** models, beliefs, evidence, agents, alerts, trading.
@@ -167,7 +167,7 @@ permanently growing the union.
 
 ### 6B.4 Frontend shell (ADR-0017)
 
-Create `web/app` per [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) §7 and
+Create `frontend` per [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) §7 and
 [`UI-SPEC.md`](UI-SPEC.md) §14: Vite, router, API client with token refresh, types generated from
 the OpenAPI schema, `tokens.css`, `AppShell` with the top bar (workspace, market status, feed
 status), Login, Register, and a Dashboard showing symbol, last, change and age — with `—`
@@ -185,9 +185,9 @@ and the subscription path are in different services.
 
 See [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) §3 and §7. Part A added `services/tick_ingest`,
 `services/stream_engine`, `services/push`, `services/gateway`, `services/scouts/price`,
-`packages/market_data`, migrations 0005–0012, `web/dev-dashboard` and the Grafana latency
-dashboard. Part B adds `web/app`, subscription-reference-count modules in `tick_ingest`, the
-tenant registry in `push`, and migration `0028_view_subscriptions.sql`.
+`packages/market_data`, migrations 0005–0012, `tools/dev-dashboard` and the Grafana latency
+dashboard. Part B adds `frontend`, subscription-reference-count modules in `tick_ingest`, the
+tenant registry in `push`, and a `view_subscriptions` migration (next free number; `0028` is no longer the next one).
 
 ## 8. Deliverables
 
@@ -278,7 +278,7 @@ object-store 404.
 | Peak stream lag | **Not measured** — no live Redpanda/consumer load to measure against. |
 | Bar discrepancy vs broker | **Not measured** — no live Kite historical API access to compare TimescaleDB bars against. |
 | Sessions recorded | **0** (target: ≥5 before Phase 03 starts) — no live feed to record from. **This blocks Phase 03**, which needs recorded sessions for calibration; resolve before starting Phase 03. |
-| Date completed | 2026-09-23 — **code-complete only**. Built and passing `make lint`/`make typecheck`/`make test` (301 tests): domain types (`Instrument`, `Bar`, `Universe`) with Hypothesis property tests; `packages/schemas` market/view event payloads and REST API models; `packages/data_access` additions (`BarsRepository`, `InstrumentsRepository`, `WatchlistRepository`); migrations 0006–0010 (instruments, universes, bars/features hypertables, continuous aggregates, corp actions, watchlists); `services/stream_engine` (bar builder, all 5 streaming features, signal detection — fully tested pure logic); `services/tick_ingest` (broker auth, connection manager, normaliser, gap detector, tick archive — broker-facing parts unit-tested against mocks only); `services/scouts/price` (instrument sync, daily/minute backfill with the verified 60-day windowing, corp actions); `services/push` (sessions, conflation, WebSocket protocol, connection handling); `services/gateway` (JWT auth incl. a real `/v1/auth/login`, all four v0 REST endpoints); `web/dev-dashboard` (vanilla-JS page); Grafana `realtime-latency.json`. **Known gaps, explicit rather than silent:** (1) no Kite Connect credentials were available, so every broker-facing code path (`connection_manager.py`, `broker_auth.py`, `instruments.py`, `backfill_daily.py`, `backfill_minute.py`) is unverified against a real account; (2) the push gateway's Redis `live:{symbol}` pub/sub → conflation → WebSocket relay loop isn't wired into `main.py` yet (nothing to relay without a live feed); (3) `handlers.py`'s live feature wiring only computes `log_return`/`realized_vol_30m` end-to-end — `vwap_deviation`, `volume_z_score` and `gap_vs_prev_close` have tested pure functions but aren't wired into the live handler pending their prerequisites (a `VolumeProfile` from backfilled history, prior-close tracking across restarts). Run `make up` against real infra and a real Kite account before treating this phase as functionally complete. |
+| Date completed | 2026-09-23 — **code-complete only**. Built and passing `make lint`/`make typecheck`/`make test` (301 tests): domain types (`Instrument`, `Bar`, `Universe`) with Hypothesis property tests; `packages/schemas` market/view event payloads and REST API models; `packages/data_access` additions (`BarsRepository`, `InstrumentsRepository`, `WatchlistRepository`); migrations 0006–0010 (instruments, universes, bars/features hypertables, continuous aggregates, corp actions, watchlists); `services/stream_engine` (bar builder, all 5 streaming features, signal detection — fully tested pure logic); `services/tick_ingest` (broker auth, connection manager, normaliser, gap detector, tick archive — broker-facing parts unit-tested against mocks only); `services/scouts/price` (instrument sync, daily/minute backfill with the verified 60-day windowing, corp actions); `services/push` (sessions, conflation, WebSocket protocol, connection handling); `services/gateway` (JWT auth incl. a real `/v1/auth/login`, all four v0 REST endpoints); `tools/dev-dashboard` (vanilla-JS page); Grafana `realtime-latency.json`. **Known gaps, explicit rather than silent:** (1) no Kite Connect credentials were available, so every broker-facing code path (`connection_manager.py`, `broker_auth.py`, `instruments.py`, `backfill_daily.py`, `backfill_minute.py`) is unverified against a real account; (2) the push gateway's Redis `live:{symbol}` pub/sub → conflation → WebSocket relay loop isn't wired into `main.py` yet (nothing to relay without a live feed); (3) `handlers.py`'s live feature wiring only computes `log_return`/`realized_vol_30m` end-to-end — `vwap_deviation`, `volume_z_score` and `gap_vs_prev_close` have tested pure functions but aren't wired into the live handler pending their prerequisites (a `VolumeProfile` from backfilled history, prior-close tracking across restarts). Run `make up` against real infra and a real Kite account before treating this phase as functionally complete. |
 
 ### 14.1 Follow-up (2026-09-24): free market-data provider
 
@@ -318,7 +318,7 @@ Closed every *code* gap left by §14/§14.1 that didn't require a live broker se
    records `market.ticks`/`market.bars.1s`/`market.bars.1m`/`market.signals` for a fixed
    wall-clock window (not the idle-timeout `record_topic` from Phase 01, which is wrong for a
    trading session's natural gaps) and writes a manifest via the new `player.dump_manifest`.
-   `infra/scripts/record_session` is the daily entry point: it checks `trading_session_window()`
+   `backend/scripts/record_session` is the daily entry point: it checks `trading_session_window()`
    for today, exits cleanly on a non-trading day or after close, and otherwise records until
    close and writes `replay/manifests/sessions/<date>.yaml`. **Installed as a cron job on this
    machine**: `10 9 * * 1-5` (09:10 IST, weekdays — the script itself no-ops on holidays), logging
@@ -334,7 +334,7 @@ Closed every *code* gap left by §14/§14.1 that didn't require a live broker se
   existing `stocksense-{postgres,redis,redpanda}` containers.)
 - Zero sessions recorded; the ≥5-sessions gate for Phase 03 is unchanged.
 - A cron entry (`10 9 * * 1-5`, logging to `logs/record_session.log`) now runs
-  `infra/scripts/record_session` on this machine, but only produces a recording if this machine
+  `backend/scripts/record_session` on this machine, but only produces a recording if this machine
   is actually awake and online at market open on a trading day.
 - `docs/research/angel-one.md`'s six open questions (price scaling, concurrent-session
   invalidation, minute-lookback depth, reconnect behaviour, static-IP enforcement, ToS permission
@@ -367,7 +367,7 @@ Verified today:
   unique `(symbol, bar_start)` indexes; `BarsRepository.write_bar` now uses `ON CONFLICT DO
   NOTHING`. A second backfill run added zero rows.
 - Services start and stop with `make run` / `make stop` / `make status`
-  (`infra/scripts/run_services`). All four report ready.
+  (`backend/scripts/run_services`). All four report ready.
 - `make lint`, `make typecheck` and `make test` pass (456 tests).
 
 Still open (none can be closed outside market hours):
@@ -413,5 +413,5 @@ the time-of-day volume/volatility profiles, and the stream engine extension poin
 - Still open, unchanged: no live tick session has been recorded, so the live feed, tick-to-push
   p95, dynamic subscription and broker-bar comparison remain unverified. The 2026-10-06 session
   check could not run after market hours.
-- The dev page was not exercised against a live feed. The operations page (`web/dev-dashboard/ops.html`)
+- The dev page was not exercised against a live feed. The operations page (`tools/dev-dashboard/ops.html`)
   was checked in Chrome against the database.

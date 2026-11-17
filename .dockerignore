@@ -1,0 +1,18 @@
+# Applies only to builds whose context is the repository root.
+# Backend images use backend/ as the context and read backend/.dockerignore.
+.git
+.github
+.env
+.env.*
+!.env.example
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/.hypothesis
+**/logs
+backend/replay/mlruns
+Claude outputs

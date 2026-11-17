@@ -1,0 +1,18 @@
+[project]
+name = "stocksense_trading"
+version = "0.1.0"
+description = "StockSense trading core: policy, Risk Warden, order state machine, simulated broker, positions, kill switch and reconciliation (PHASE-07, TRD §12-13)"
+requires-python = ">=3.11"
+dependencies = [
+    "stocksense_observability",
+]
+
+[tool.uv.sources]
+stocksense_observability = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stocksense_trading"]

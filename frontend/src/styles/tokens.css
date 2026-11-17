@@ -1,0 +1,55 @@
+/* StockSense design tokens (docs/UI-SPEC.md §4). Copied verbatim; this is the entire design
+   system - every component reads these custom properties and none hard-codes a colour, size or
+   spacing value (see §15 enhancement hook 1). */
+
+:root {
+  /* Surfaces and text — monochrome */
+  --bg:            #ffffff;
+  --bg-subtle:     #f7f7f8;
+  --bg-inset:      #efeff1;
+  --border:        #e2e2e5;
+  --border-strong: #c9c9ce;
+  --text:          #16161a;
+  --text-muted:    #6b6b73;
+  --text-faint:    #9a9aa2;
+
+  /* Meaning — the only colours in the product */
+  --up:      #15803d;   /* price or probability up */
+  --down:    #b91c1c;   /* price or probability down */
+  --warn:    #a16207;   /* stale, degraded, quota */
+  --accent:  #1d4ed8;   /* links and focus only */
+
+  /* Type */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  --fs-xs: 11px;  --fs-sm: 12px;  --fs-md: 13px;
+  --fs-lg: 16px;  --fs-xl: 20px;  --fs-2xl: 26px;
+  --lh-tight: 1.25; --lh-normal: 1.5;
+
+  /* Space — a 4px scale, nothing between */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
+  --s-5: 24px; --s-6: 32px; --s-7: 48px;
+
+  /* Other */
+  --radius: 4px;
+  --border-w: 1px;
+  --transition: 150ms ease-out;
+  --max-content: 1400px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:            #0f0f11;
+    --bg-subtle:     #17171a;
+    --bg-inset:      #1f1f23;
+    --border:        #2a2a30;
+    --border-strong: #3d3d45;
+    --text:          #ececf0;
+    --text-muted:    #9a9aa4;
+    --text-faint:    #6b6b75;
+    --up:     #4ade80;
+    --down:   #f87171;
+    --warn:   #fbbf24;
+    --accent: #7ba2f7;
+  }
+}

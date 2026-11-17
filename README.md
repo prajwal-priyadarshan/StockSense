@@ -7,9 +7,8 @@
 *It tells you what it thinks, how sure it is, why, and how reliable it has been before.*
 
 [![CI](https://github.com/prajwal-priyadarshan/StockSense-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/prajwal-priyadarshan/StockSense-AI/actions/workflows/ci.yml)
-![Phase](https://img.shields.io/badge/Current%20phase-02%20Real--time%20Data-f59e0b?style=flat-square)
+![Phase](https://img.shields.io/badge/Current%20phase-Live%20feed%20and%20multi--tenancy-f59e0b?style=flat-square)
 ![Stage](https://img.shields.io/badge/Stage-Pre--alpha-lightgrey?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-456%20passing-16a34a?style=flat-square)
 ![Market](https://img.shields.io/badge/Market-NSE%20%2F%20BSE-0ea5e9?style=flat-square)
 ![Not investment advice](https://img.shields.io/badge/Not-Investment%20Advice-ef4444?style=flat-square)
 
@@ -123,7 +122,7 @@ flowchart TB
     subgraph STORE["Storage"]
         PG[("TimescaleDB / Postgres<br/>ledger, bars, projections")]:::store
         RD[("Redis<br/>hot state, pub/sub")]:::store
-        S3[("MinIO<br/>raw payloads, replays")]:::store
+        S3[("SeaweedFS (S3 API)<br/>raw payloads, replays")]:::store
         MLF[("MLflow<br/>model registry")]:::store
     end
 
@@ -230,9 +229,9 @@ Versions come from `uv.lock` and the Compose file.
 | **Redpanda** (Kafka protocol) + **aiokafka** | Durable event bus | latest / 0.14 | 01 | In use |
 | **PostgreSQL 16 + TimescaleDB** + **asyncpg** | Event ledger, hypertables, continuous aggregates | ha-pg16 / 0.31 | 01 | In use |
 | **Redis** | Hot state, idempotency keys, pub/sub, locks | 7 / client 8.1 | 01 | In use |
-| **MinIO** (S3 API) + **boto3** | Raw payloads, recorded sessions, artifacts | latest / 1.43 | 01 | Provisioned |
-| **pgvector** | Semantic search over news and filings | n/a | 05 | Planned |
-| SQL migrations | Schema evolution, 12 so far | ADR-0011 | 01 | In use |
+| **SeaweedFS** (S3 API) + **boto3** | Raw payloads, recorded sessions, artifacts (replaced MinIO) | latest / 1.43 | 01 | In use |
+| **pgvector** | Semantic search over news and filings (tables and cosine index exist; the embedder is a placeholder hashing function) | n/a | 05 | In use |
+| SQL migrations | Schema evolution, 20 so far | ADR-0011 | 01 | In use |
 
 ### Market and alternative data
 
@@ -251,19 +250,19 @@ Versions come from `uv.lock` and the Compose file.
 | **arch** | GARCH volatility | 8.0.0 | 03 | In use |
 | **hmmlearn** | Gaussian HMM regimes with online filter | 0.3.3 | 03 | In use |
 | In-house conformal and scoring | Split and adaptive conformal, pinball, CRPS, Brier, ECE | n/a | 03 | In use |
-| **LightGBM or scikit-learn** | Gradient-boosted quantile models | n/a | 03 | Decision |
+| **scikit-learn** | Gradient-boosted quantile models (ADR for the library choice still unwritten) | n/a | 03 | In use |
 | **MLflow** | Experiment tracking, model registry, promotion gate | n/a | 03 | Planned |
-| **Dagster** | Training, backfill and evaluation pipelines | n/a | 03 | Planned |
+| **Dagster** | Training, backfill and evaluation pipelines (Temporal covers orchestration today; an ADR should confirm skipping it) | n/a | 03 | Decision |
 | statsmodels, MAPIE, scoringrules, PyMC | Evaluated or optional per TRD and ADR-0002 | n/a | 03+ | Decision |
 
 ### Agents, LLMs and workflows
 
 | Technology | Role | Version | Phase | Status |
 |---|---|---|:-:|---|
-| **PydanticAI** | Agent framework (ADR-0005) | ~2.x | 05 | Planned |
-| **LiteLLM** | LLM gateway: routing, budgets, caching (ADR-0006 still proposed) | ~1.100 | 05 | Decision |
+| **PydanticAI** | Agent framework named in ADR-0005. Not used: the agents are hand-written | n/a | 05 | Decision |
+| **LiteLLM** | Named in ADR-0006 (still proposed). Not used: `packages/llm_client` is a hand-written OpenAI-compatible client with budgets, caching, redaction and recording | n/a | 05 | Decision |
 | **Langfuse** | LLM traces and cost tracking | n/a | 05 | Planned |
-| **Temporal** (Python SDK) | Durable workflows: deep analysis, chat turn, EOD, trade proposal | latest | 05, 06, 07 | Provisioned |
+| **Temporal** (Python SDK) | Durable workflows: deep analysis, EOD, trade proposal (chat turn and replay not built) | latest | 05, 06, 07 | In use |
 
 ### Observability, quality and delivery
 
@@ -290,14 +289,14 @@ inferred from each phase's scope, so check the phase doc before relying on it.
 | Phase | Release | Builds | Technology it brings in |
 |:-:|:-:|---|---|
 | **00** | R0 | Research, ADRs, repo bootstrap | Python, uv, Ruff, mypy, pytest, GitHub Actions, pre-commit |
-| **01** | R0 | Foundation | Docker Compose, Redpanda, Postgres/TimescaleDB, Redis, MinIO, Pydantic, FastAPI, OpenTelemetry, replay harness |
+| **01** | R0 | Foundation | Docker Compose, Redpanda, Postgres/TimescaleDB, Redis, SeaweedFS, Pydantic, FastAPI, OpenTelemetry, replay harness |
 | **02** | R0 | Real-time data | Angel One / Kite SDKs, WebSockets, stream engine, TimescaleDB hypertables, push and API gateways, Grafana |
 | **03** | R1 | Uncertainty core | NumPy, SciPy, pandas, arch, hmmlearn, conformal prediction, quantile models, MLflow, Dagster |
 | **04** | R1 | Belief layer and live screener | Evidence ledger, belief engine, nselib / jugaad-data flow scouts, reliability weights |
 | **05** | R2 | Agents and chat | PydanticAI, LiteLLM, Langfuse, pgvector, Temporal, SSE streaming |
 | **06** | R2 | Alerts and deep analysis | Temporal workflows, Sentinel, notification centre, portfolio sync |
 | **07** | R3 | Risk, OMS, paper trading | Risk Warden, order state machine, SimBroker, approvals, kill switch |
-| **08** | R4 | Live trading | Kite order adapter, reconciliation, compliance controls, runbooks |
+| **08** | R4 | Live trading | Live order adapter (Angel One free path or Kite), reconciliation, compliance controls, runbooks |
 
 ---
 
@@ -312,18 +311,18 @@ flowchart LR
 
     subgraph R0["R0 - Plumbing"]
         direction LR
-        P00["00<br/>Research and Bootstrap"]:::done --> P01["01<br/>Foundation"]:::done --> P02["02<br/>Real-time Data"]:::current
+        P00["00<br/>Research and Bootstrap"]:::done --> P01["01<br/>Foundation"]:::current --> P02["02<br/>Real-time Data"]:::current
     end
     subgraph R1["R1 - Calibrated Core"]
         direction LR
-        P03["03<br/>Uncertainty Core"]:::planned --> P04["04<br/>Belief Layer"]:::planned
+        P03["03<br/>Uncertainty Core"]:::current --> P04["04<br/>Belief Layer"]:::current
     end
     subgraph R2["R2 - Finance Bot"]
         direction LR
-        P05["05<br/>Agents and Chat"]:::planned --> P06["06<br/>Alerts and Deep Analysis"]:::planned
+        P05["05<br/>Agents and Chat"]:::current --> P06["06<br/>Alerts and Deep Analysis"]:::current
     end
     subgraph R3["R3 - Paper Trading"]
-        P07["07<br/>Risk, OMS, Paper Trading"]:::planned
+        P07["07<br/>Risk, OMS, Paper Trading"]:::current
     end
     subgraph R4["R4 - Live Trading"]
         P08["08<br/>Live Trading"]:::planned
@@ -334,7 +333,7 @@ flowchart LR
     class R0,R1,R2,R3,R4 release
 ```
 
-Green is done, amber is current, grey is planned. Phases are not skippable: each one's output is
+Green is done, amber is partly built (see Project status), grey is not started. Phases are not skippable: each one's output is
 the next one's prerequisite.
 
 | Release | Demo at the end |
@@ -349,31 +348,42 @@ the next one's prerequisite.
 
 ## Project status
 
-*Last reviewed: 2026-10-06.*
+*Last reviewed: 2026-11-16. The full, itemised list of what the docs specify and the code does not
+yet deliver is in [`REMAINING-WORK.md`](REMAINING-WORK.md).*
+
+The code today is a **single-user, end-of-day, batch** system on top of a **real-time ingestion path
+that has never received a live tick**. The docs describe a continuous, event-driven, multi-tenant
+system; most of that target is not built yet.
 
 | Phase | Status | Notes |
 |:-:|---|---|
-| 00 | Done | Constraints verified, ADRs accepted, monorepo, CI |
-| 01 | Code-complete | Shared packages, migrations, event plumbing, replay harness |
-| **02** | **Current** | Code-complete; live feed unverified |
-| 03 | Early, offline | `packages/quant` built (GARCH, HMM, conformal, metrics, walk-forward, 56 tests); blocked on recorded sessions |
-| 04–08 | Not started | `packages/llm_client` is empty; ADR-0006 (LLM gateway) is still proposed |
+| 00 | Done | Constraints verified, ADRs accepted, monorepo, CI. V15 to V18 and V20 still have no named owner |
+| 01 | Part A built, Part B started | Platform code is built. Tenancy foundation started 2026-11-16: platform and tenant schemas, `tenant_id` and forced row-level security on every tenant table, roles, `packages/tenancy`, repositories take a tenant context, and an isolation suite proved against real Postgres. Not built: registration and login, `packages/security` (Argon2, JWT, encryption), quotas, audit-log writer, tenant service. The services still connect as a superuser, which bypasses RLS, so isolation is not yet enforced at runtime |
+| 02 | Built, unverified | The live feed has never delivered a tick, so latency, recorded sessions and dynamic subscription are unverified. Tenant-aware feed not built |
+| 03 | Mostly built (offline) | Features, baselines, GARCH, HMM, conformal, quantile GBM, forecast issue and resolve, Auditor, promotion gate, calibration API and page. The GBM does not beat EWMA-normal, so the gate keeps EWMA-normal. Online regime filter, nowcast, Dagster and an MLflow registry are not built |
+| 04 | Largely built as a batch job | Evidence producers, LR tables, belief update, no-edge, reliability, tempering, screener, evidence endpoint. No event-driven belief engine service, no ranking service, no flow scout, no projection tables. Beliefs are only marginally better than model-only at 1 session and worse at 20 |
+| 05 | Guardrails built, no model ever called | LLM client with budgets, caching, redaction and recording; quote and numeric validation; Conductor rules; Event Analyst and LLM Skeptic (not wired); News Scout (no feed configured); pgvector tables; chat over SSE. No LLM key is configured, no filings scout, no Fundamental or Regime analyst, no agent tools package, no prompts or evals directories |
+| 06 | Partly built | Temporal with DeepAnalysis (3 of 7 stages), Eod and TradeProposal workflows; Sentinel in the EOD batch; WebSocket alert channel. No ChatTurn or Replay workflow, no portfolio sync, no notification centre CRUD |
+| 07 | Built for paper, single user | Policy, Risk Warden (12 rules), OMS state machine, SimBroker, kill switch, reconciliation, paper and replay reports. The 20-session paper period has not run: no proposal clears the entry threshold |
+| 08 | Guards and docs only | Live guards, an order adapter that avoids duplicates, update ledger, pre-session checklist, compliance register, 5 runbooks. Nothing is connected to a live account; all of Gate B is open |
 
-**Verified:** lint, typecheck and 456 tests pass (as of 2026-10-05); Docker infra, migrations 0001 to
-0012 and topics apply cleanly; all four runtime services start and report ready; Angel One login and
-historical data work over REST; the Nifty 50 backfill holds 12,550 daily and 451,800 one-minute bars.
+**Verified:** lint, typecheck and the test suite pass (778 passed and 7 skipped on 2026-11-16; the skips are Temporal integration tests that need a local server); Docker infra,
+migrations 0001 to 0020 and topics apply cleanly; Angel One login and historical data work over REST;
+the Nifty 50 backfill holds 12,550 daily and 451,800 one-minute bars; the EOD cycle, calibration,
+Sentinel, trading replay and paper reports have been run against stored bars; a worker killed
+mid-analysis resumes on a real Temporal server.
 
 **Not yet verified:**
 
-- **Live tick feed.** The Angel One WebSocket connects and is then closed by the server. The first
-  live-session check on 2026-10-06 failed the same way. Cause unknown.
+- **Live tick feed.** The Angel One WebSocket connects and is then closed by the server. Cause unknown.
 - Dev dashboard, dynamic subscription, tick-to-push latency and feed-status behaviour against real ticks.
 - Minute bars against an independent broker source.
-- **Zero market sessions recorded.** Phase 03 needs five; the earliest date is about 2026-10-12,
-  and only if the feed works.
+- **Zero market sessions recorded.** Phase 03 intraday work needs five.
+- **Any real LLM call.** No model key is configured; answer quality, extraction accuracy and cost are unmeasured.
+- **Any live order.** No live broker account has been used.
 
 Itemised checklists: [`PHASE-02`](docs/PHASE-02-realtime-data.md) §9 and §14,
-[`PHASE-03`](docs/PHASE-03-uncertainty-core.md) §14.
+[`PHASE-03`](docs/PHASE-03-uncertainty-core.md) §14, and [`REMAINING-WORK.md`](REMAINING-WORK.md).
 
 ### Runtime services
 
@@ -384,21 +394,34 @@ Itemised checklists: [`PHASE-02`](docs/PHASE-02-realtime-data.md) §9 and §14,
 | Push gateway | `services/push` | 8003 | Sessions, conflation, WebSocket fan-out | Written, tested |
 | API gateway | `services/gateway` | 8004 | JWT auth, `/v1` REST API | Written, tested |
 | Price scout | `services/scouts/price` | n/a | Instrument sync, backfill, corporate actions | Run against live REST |
+| Auditor | `services/auditor` | n/a | EOD cycle: features, forecasts, beliefs, resolution, Sentinel, trading jobs | Written, run against stored bars |
+| News scout | `services/scouts/news` | n/a | RSS ingest, dedup, tagging, chunking, embedding | Written; no feed configured |
+| Temporal worker | `backend/workflows` | n/a | DeepAnalysis, Eod and TradeProposal workflows | Run against a real Temporal server |
 
 ---
 
 ## Repository layout
 
+The repository is split into a Python **backend** and a React **frontend**. The root holds only
+the shared entry points (`Makefile`, docs, deployment infra).
+
 | Path | Contents |
 |---|---|
-| `docs/` | PRD, architecture, TRD, phase guides, ADRs, research notes |
-| `packages/` | `schemas`, `domain`, `clock`, `events`, `data_access`, `config`, `observability`, `market_data`, `quant`, `llm_client` (empty) |
-| `services/` | `tick_ingest`, `stream_engine`, `push`, `gateway`, `scouts/price`, `sample` |
-| `replay/` | Deterministic replay and backtest harness, session recorder |
-| `infra/` | Docker Compose, SQL migrations, topics, Grafana, Prometheus, OTel, scripts |
-| `web/` | Browser client (currently a vanilla-JS dev dashboard) |
-| `workflows/`, `pipelines/` | Temporal and Dagster definitions (empty until later phases) |
-| `tests/` | Unit, integration, replay, property, fault and load suites |
+| `backend/` | Everything Python, one uv workspace (`backend/pyproject.toml`, `backend/uv.lock`) |
+| `backend/packages/` | Shared libraries: `schemas`, `domain`, `clock`, `events`, `data_access`, `config`, `observability`, `market_data`, `quant`, `belief`, `agents`, `alerts`, `trading`, `documents`, `llm_client`, `tenancy` |
+| `backend/services/` | Runtime services: `gateway` (REST/SSE API), `push` (WebSocket), `tick_ingest`, `stream_engine`, `auditor`, `scouts/*`, `sample` |
+| `backend/workflows/`, `backend/pipelines/` | Temporal workflows; `pipelines/` (Dagster) is empty and may be skipped in favour of Temporal |
+| `backend/replay/` | Deterministic replay and backtest harness, reports, model registry |
+| `backend/migrations/`, `backend/scripts/`, `backend/topics.yaml`, `backend/universes/` | SQL migrations, operator scripts, Kafka topics, universe lists |
+| `backend/tests/` | Cross-service unit, replay, integration, property, fault and load suites |
+| `frontend/` | The product web app (React + Vite + TypeScript) |
+| `tools/dev-dashboard/` | Plain-JS feed-debugging dashboard (not the product UI) |
+| `infra/` | Docker Compose, Grafana, Prometheus, OTel collector configs |
+| `docs/` | PRD, architecture, TRD, phase guides, ADRs, runbooks |
+
+Common commands (run from the repository root): `make setup` / `make test` / `make run` for the
+backend, `make fe-install` / `make fe-dev` / `make fe-build` for the frontend, `make check` for
+everything CI runs. Docker images for backend services build with `backend/` as the build context.
 
 ---
 

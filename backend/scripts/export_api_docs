@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Generate docs/API.md from the gateway's OpenAPI schema (TRD §7.1).
+
+Usage:
+    uv run scripts/export_api_docs           # rewrite docs/API.md
+    uv run scripts/export_api_docs --check   # exit 1 if docs/API.md is out of date (CI)
+
+Needs no running services: the schema is built from the route definitions only.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock
+
+from stocksense_gateway.main import create_app  # type: ignore[import-untyped]
+
+OUT = Path(__file__).resolve().parent.parent.parent / "docs" / "API.md"
+METHODS = ("get", "post", "put", "patch", "delete")
+
+
+def _schema_name(schema: dict[str, Any] | None) -> str:
+    if not schema:
+        return ""
+    if "$ref" in schema:
+        return str(schema["$ref"]).rsplit("/", 1)[-1]
+    if schema.get("type") == "array":
+        return f"{_schema_name(schema.get('items'))}[]"
+    return str(schema.get("type", ""))
+
+
+def render(spec: dict[str, Any]) -> str:
+    lines = [
+        "# StockSense API",
+        "",
+        "Generated from the gateway's OpenAPI schema by `backend/scripts/export_api_docs`.",
+        "Do not edit by hand; CI runs `export_api_docs --check`.",
+        "Every route except `/v1/auth/login` requires a bearer token.",
+        "",
+        f"Title: {spec['info']['title']}",
+        "",
+        "| Method | Path | Summary | Request body | Response |",
+        "|---|---|---|---|---|",
+    ]
+    for path in sorted(spec["paths"]):
+        for method in METHODS:
+            op: dict[str, Any] | None = spec["paths"][path].get(method)
+            if not op:
+                continue
+            req_content: dict[str, Any] = op.get("requestBody", {}).get("content", {})
+            body = _schema_name(req_content.get("application/json", {}).get("schema"))
+            responses: dict[str, Any] = op["responses"]
+            ok: str = next((c for c in responses if c.startswith("2")), "")
+            ok_resp: dict[str, Any] = responses.get(ok) or {}
+            content: dict[str, Any] = ok_resp.get("content") or {}
+            first: dict[str, Any] = next(iter(content.values()), {})
+            resp = _schema_name(first.get("schema")) or (
+                "event stream" if "text/event-stream" in content else ""
+            )
+            summary = (op.get("summary") or "").replace("|", "\\|")
+            lines.append(f"| {method.upper()} | `{path}` | {summary} | {body} | {ok} {resp} |")
+    lines += ["", "## Schemas", ""]
+    for name in sorted(spec.get("components", {}).get("schemas", {})):
+        schema = spec["components"]["schemas"][name]
+        props = schema.get("properties", {})
+        required = set(schema.get("required", []))
+        lines += [f"### {name}", "", "| Field | Type | Required |", "|---|---|---|"]
+        for field, fs in props.items():
+            t = _schema_name(fs) or "/".join(_schema_name(x) for x in fs.get("anyOf", [])) or "any"
+            lines.append(f"| `{field}` | {t} | {'yes' if field in required else 'no'} |")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main() -> int:
+    spec = create_app(MagicMock()).openapi()
+    text = render(spec)
+    if "--check" in sys.argv:
+        if not OUT.exists() or OUT.read_text() != text:
+            print("docs/API.md is out of date: run scripts/export_api_docs", file=sys.stderr)
+            return 1
+        return 0
+    OUT.write_text(text)
+    print(f"wrote {OUT}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

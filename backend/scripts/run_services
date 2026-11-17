@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Start, stop and inspect the StockSense application services.
+
+Each service runs as its own process group, with its PID in `logs/services/<name>.pid` and its
+output in `logs/services/<name>.log`. `start` refuses to run over a port that is already taken,
+and waits for each service's `/readyz` before moving on.
+
+Usage:
+    backend/scripts/run_services start
+    backend/scripts/run_services status
+    backend/scripts/run_services stop
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE_DIR = ROOT / "logs" / "services"
+READY_TIMEOUT_SECONDS = 60.0
+
+
+@dataclass(frozen=True)
+class Service:
+    name: str
+    package: str
+    module: str
+    port: int
+
+    @property
+    def pid_file(self) -> Path:
+        return STATE_DIR / f"{self.name}.pid"
+
+    @property
+    def log_file(self) -> Path:
+        return STATE_DIR / f"{self.name}.log"
+
+
+# Start order matters: the stream engine and tick ingest feed the push gateway and API.
+SERVICES: tuple[Service, ...] = (
+    Service("tick_ingest", "stocksense_tick_ingest", "stocksense_tick_ingest.main", 8002),
+    Service("stream_engine", "stocksense_stream_engine", "stocksense_stream_engine.main", 8001),
+    Service("push", "stocksense_push", "stocksense_push.main", 8003),
+    Service("gateway", "stocksense_gateway", "stocksense_gateway.main", 8004),
+)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    parser.add_argument("command", choices=["start", "status", "stop"])
+    args = parser.parse_args()
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+
+    if args.command == "start":
+        return start_all()
+    if args.command == "stop":
+        return stop_all()
+    return status_all()
+
+
+def start_all() -> int:
+    failed = False
+    for svc in SERVICES:
+        if _is_running(svc):
+            print(f"{svc.name}: already running (pid {_read_pid(svc)})")
+            continue
+        if _port_in_use(svc.port):
+            print(
+                f"{svc.name}: port {svc.port} is in use by another process. Run `stop` or free it."
+            )
+            failed = True
+            break
+        proc = _launch(svc)
+        svc.pid_file.write_text(str(proc.pid))
+        if _wait_ready(svc):
+            print(f"{svc.name}: ready on port {svc.port} (pid {proc.pid})")
+        else:
+            print(f"{svc.name}: not ready after {READY_TIMEOUT_SECONDS:.0f}s, see {svc.log_file}")
+            failed = True
+            break
+    return 1 if failed else 0
+
+
+def stop_all() -> int:
+    for svc in reversed(SERVICES):
+        pid = _read_pid(svc)
+        if pid is None or not _alive(pid):
+            svc.pid_file.unlink(missing_ok=True)
+            print(f"{svc.name}: not running")
+            continue
+        os.killpg(pid, signal.SIGTERM)
+        for _ in range(50):
+            if not _alive(pid):
+                break
+            time.sleep(0.2)
+        else:
+            os.killpg(pid, signal.SIGKILL)
+        svc.pid_file.unlink(missing_ok=True)
+        print(f"{svc.name}: stopped")
+    return 0
+
+
+def status_all() -> int:
+    all_ready = True
+    for svc in SERVICES:
+        state = "ready" if _is_ready(svc) else "down"
+        all_ready &= state == "ready"
+        pid = _read_pid(svc)
+        print(f"{svc.name:<14} port {svc.port}  {state:<6} pid {pid if pid else '-'}")
+    return 0 if all_ready else 1
+
+
+def _launch(svc: Service) -> subprocess.Popen[bytes]:
+    with svc.log_file.open("ab") as log:
+        return subprocess.Popen(
+            ["uv", "run", "--package", svc.package, "python", "-m", svc.module],
+            cwd=ROOT,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,  # own process group, so `stop` takes down uv and its child
+        )
+
+
+def _wait_ready(svc: Service) -> bool:
+    deadline = time.monotonic() + READY_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        if _is_ready(svc):
+            return True
+        time.sleep(1.0)
+    return False
+
+
+def _is_ready(svc: Service) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{svc.port}/readyz", timeout=3) as resp:
+            return bool(resp.status == 200)
+    except (urllib.error.URLError, OSError):
+        return False
+
+
+def _port_in_use(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _read_pid(svc: Service) -> int | None:
+    try:
+        return int(svc.pid_file.read_text().strip())
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _is_running(svc: Service) -> bool:
+    pid = _read_pid(svc)
+    return pid is not None and _alive(pid)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

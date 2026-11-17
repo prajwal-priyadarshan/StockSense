@@ -5,7 +5,7 @@ A step-by-step guide to start the project on your machine, check that it works, 
 Run every command from the project root:
 
 ```bash
-cd /Users/gprajwalpriyadarshan/Desktop/Projects/Tier1/StockSense-AI
+cd /Users/gprajwalpriyadarshan/Desktop/Projects/Tier1/StockSense-AI   # repository root; make targets run backend commands from backend/
 ```
 
 ---
@@ -37,6 +37,22 @@ open -e .env
 - Never commit `.env` to git. It is already in `.gitignore`.
 - If you ever need to start from scratch, copy the template: `cp .env.example .env`.
 
+### 2.1b Runtime database logins (row-level security)
+
+Tenant isolation only works when services connect as a role that is **not a superuser**, because
+a superuser bypasses row-level security. After `make migrate`, create the two runtime logins once:
+
+```bash
+STOCKSENSE_API_PASSWORD='<12+ chars>' STOCKSENSE_WORKER_PASSWORD='<12+ chars>' \
+POSTGRES_DSN="postgresql://stocksense:<admin password>@localhost:5432/stocksense" \
+  backend/scripts/create_login_roles        # or: make login-roles
+```
+
+Then set `POSTGRES_RUNTIME_USER` and `POSTGRES_RUNTIME_PASSWORD` in `.env`: `stocksense_api` for the
+gateway and push, `stocksense_worker` for everything else. `POSTGRES_USER` stays the admin login,
+used only for migrations. In `paper` and `live` the services refuse to start without them. In
+`local` they are optional, and without them the services run as the admin login (RLS bypassed).
+
 ### 2.2 Install the Python workspace
 
 ```bash
@@ -50,7 +66,7 @@ This runs `uv sync --all-packages` and installs every package in the project.
 Only needed if you plan to commit code:
 
 ```bash
-uv run pre-commit install
+(cd backend && uv run pre-commit install)
 ```
 
 ---
@@ -108,7 +124,7 @@ tail -f logs/services/gateway.log
 The dashboard is a plain HTML page. Nothing serves it automatically, so start a small web server in a **separate terminal**:
 
 ```bash
-cd web/dev-dashboard
+cd tools/dev-dashboard
 python3 -m http.server 5500
 ```
 
@@ -144,6 +160,7 @@ Your data is kept when you stop. To delete all local data and start fresh, run `
 | `make typecheck` | Check types (mypy) |
 | `make test` | Run the full test suite (pytest) |
 | `make migrate` | Apply database migrations only |
+| `make login-roles` | Create or rotate the runtime database logins (needs the two password variables) |
 | `make topics` | Create Kafka topics only |
 
 ---

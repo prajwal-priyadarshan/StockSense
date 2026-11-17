@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Apply pending SQL migrations from backend/migrations/ in order (ADR-0011).
+
+Tracks applied filenames in `ledger.schema_migrations`; each migration runs in its own
+transaction. Safe to re-run — already-applied migrations are skipped.
+
+Usage: POSTGRES_DSN=postgresql://... backend/scripts/run_migrations
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+import asyncpg
+
+MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
+
+_BOOTSTRAP_SQL = """
+CREATE SCHEMA IF NOT EXISTS ledger;
+CREATE TABLE IF NOT EXISTS ledger.schema_migrations (
+    filename TEXT PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+"""
+
+
+async def run_migrations(dsn: str) -> list[str]:
+    conn = await asyncpg.connect(dsn)
+    applied: list[str] = []
+    try:
+        await conn.execute(_BOOTSTRAP_SQL)
+        rows = await conn.fetch("SELECT filename FROM ledger.schema_migrations")
+        already_applied = {row["filename"] for row in rows}
+
+        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+            if path.name in already_applied:
+                continue
+            sql = path.read_text()
+            async with conn.transaction():
+                await conn.execute(sql)
+                await conn.execute(
+                    "INSERT INTO ledger.schema_migrations (filename) VALUES ($1)", path.name
+                )
+            applied.append(path.name)
+            print(f"applied {path.name}")
+    finally:
+        await conn.close()
+    return applied
+
+
+def main() -> int:
+    dsn = os.environ.get("POSTGRES_DSN")
+    if not dsn:
+        try:
+            from stocksense_config import Settings
+
+            dsn = Settings().postgres_dsn
+        except Exception:
+            pass
+    if not dsn:
+        print("POSTGRES_DSN environment variable is required", file=sys.stderr)
+        return 1
+
+    applied = asyncio.run(run_migrations(dsn))
+    if not applied:
+        print("no pending migrations")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

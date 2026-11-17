@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Create any Kafka/Redpanda topics from backend/topics.yaml that don't already exist.
+
+Idempotent - safe to re-run after adding new topics to the catalogue.
+
+Usage: KAFKA_BOOTSTRAP_SERVERS=localhost:9092 backend/scripts/create_topics
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from pathlib import Path
+
+import yaml
+from aiokafka.admin import AIOKafkaAdminClient, NewTopic
+
+TOPICS_FILE = Path(__file__).resolve().parent.parent / "topics.yaml"
+
+
+async def create_topics(brokers: str) -> list[str]:
+    doc = yaml.safe_load(TOPICS_FILE.read_text())
+    admin = AIOKafkaAdminClient(bootstrap_servers=brokers)
+    await admin.start()
+    try:
+        existing = set(await admin.list_topics())
+        new_topics = [
+            NewTopic(
+                name=entry["name"],
+                num_partitions=entry["partitions"],
+                replication_factor=1,
+                topic_configs={"retention.ms": str(entry["retention_ms"])},
+            )
+            for entry in doc["topics"]
+            if entry["name"] not in existing
+        ]
+        if new_topics:
+            await admin.create_topics(new_topics)
+        return [t.name for t in new_topics]
+    finally:
+        await admin.close()
+
+
+def main() -> int:
+    brokers = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+    created = asyncio.run(create_topics(brokers))
+    print(f"created topics: {', '.join(created)}" if created else "no new topics to create")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

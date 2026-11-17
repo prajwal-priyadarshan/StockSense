@@ -3,6 +3,10 @@
 Status: accepted
 Date: 2026-09-22 (accepted 2026-09-23)
 
+**Implementation note (2026-11-16):** `packages/agents` does not use PydanticAI. The agents are hand-written
+with Pydantic models, quote and numeric validation, and a deterministic fallback. Decide whether to adopt
+PydanticAI or to supersede this ADR with the hand-written design (tracked as REMAINING-WORK F-10).
+
 Context: Phase 05 introduces LLM agents (Conductor, Analysts, Skeptic, Narrator) that run inside
 Temporal activities and must produce structured, validated output — never raw text used as a
 number.

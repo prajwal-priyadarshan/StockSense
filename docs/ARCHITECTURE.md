@@ -5,13 +5,14 @@
 | Document     | Architecture |
 | Version      | v2 — multi-tenant |
 | Status       | Draft |
-| Last updated | 2026-10-06 |
+| Last updated | 2026-11-16 |
 | Related      | [`PRD.md`](PRD.md), [`TRD.md`](TRD.md), [`MULTI-TENANCY.md`](MULTI-TENANCY.md), [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md), [`UI-SPEC.md`](UI-SPEC.md) |
 
 ---
 
 ## Contents
 
+0. [Current implementation versus target](#current-implementation-versus-target)
 1. [Overview](#1-overview)
 2. [Architectural principles](#2-architectural-principles)
 3. [Cross-cutting concepts](#3-cross-cutting-concepts)
@@ -26,6 +27,24 @@
 12. [Observability](#12-observability)
 13. [Security](#13-security)
 14. [Failure modes](#14-failure-modes)
+
+---
+
+## Current implementation versus target
+
+This document describes the **target** system. The code is a **single-user, end-of-day, batch** system
+on top of a real-time ingestion path that has never received a live tick. Do not read the diagrams below as a
+description of what runs today. The itemised gap list is [`REMAINING-WORK.md`](../REMAINING-WORK.md).
+
+| Target (this document) | Today |
+|---|---|
+| Continuous, event-driven flow over the Redpanda bus | Market topics exist; belief, evidence, challenge and order events do not. Beliefs, forecasts and alerts are computed once a day by the Auditor's EOD job |
+| Belief engine, Skeptic, Narrator, Sentinel, OMS as services | Libraries (`packages/belief`, `agents`, `alerts`, `trading`) invoked by the EOD job, the gateway or Temporal activities |
+| Multi-tenant with row-level security | Single user; no `tenant_id` anywhere (ADR-0013 to 0016 proposed) |
+| Live ticks drive screener and push updates | Ingestion code is written and tested against mocks; the broker WebSocket has never delivered a tick |
+| LLM agents extract evidence and explain | Guardrails and tests exist; no model key has been configured, so no live model call has been made |
+| Live trading through a broker adapter | Paper only (SimBroker); the live adapter is not connected to anything |
+| Dagster pipelines | Not used; scripts and Temporal instead (ADR-0021 proposed) |
 
 ---
 
