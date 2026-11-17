@@ -167,3 +167,39 @@ def test_handler_failure_exceeding_max_retries_goes_to_dlq() -> None:
         assert fake_kafka_consumer.commit.await_count == 1
 
     asyncio.run(run())
+
+
+def test_a_tenant_scoped_event_without_a_tenant_is_refused_not_handled() -> None:
+    from stocksense_schemas import AlertTriggeredPayload
+
+    def alert(tenant_id: str) -> bytes:
+        payload = AlertTriggeredPayload(
+            alert_id="a", rule_id="r", subject="INFY", severity="info", value=0.5,
+            fired_at=START, causes=[], tenant_id=tenant_id,
+        )  # fmt: skip
+        return build_envelope(payload, producer="t", known_time=START).model_dump_json().encode()
+
+    async def run(raw: bytes) -> tuple[list[object], int]:
+        fake = _FakeAIOKafkaConsumer([_FakeRecord(raw)])
+        idempotency = AsyncMock(spec=IdempotencyGuard)
+        idempotency.is_new.return_value = True
+        dlq_producer = AsyncMock()
+        consumer: EventConsumer[AlertTriggeredPayload] = EventConsumer(
+            brokers="x", topic="alert.triggered", group_id="g", payload_type=AlertTriggeredPayload,
+            idempotency=idempotency, dlq=DlqPublisher(dlq_producer),
+            clock=ReplayClock(START, holidays=frozenset()), base_backoff_seconds=0.001,
+        )  # fmt: skip
+        handled: list[object] = []
+
+        async def handler(envelope) -> None:  # noqa: ANN001
+            handled.append(envelope)
+
+        with patch("stocksense_events.consumer.AIOKafkaConsumer", return_value=fake):
+            await consumer.start()
+            await consumer.run(handler)
+        return handled, dlq_producer.send_and_wait.await_count
+
+    handled, dead = asyncio.run(run(alert("")))
+    assert handled == [] and dead == 1  # no tenant: refused
+    handled, dead = asyncio.run(run(alert("11111111-1111-1111-1111-111111111111")))
+    assert len(handled) == 1 and dead == 0

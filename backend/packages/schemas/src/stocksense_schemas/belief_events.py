@@ -88,6 +88,7 @@ class ScreenerUpdatedPayload(EventPayload):
 @register_payload
 class AlertTriggeredPayload(EventPayload):
     EVENT_TYPE: ClassVar[str] = "alert.triggered"
+    TENANT_SCOPED: ClassVar[bool] = True
 
     alert_id: str
     rule_id: str

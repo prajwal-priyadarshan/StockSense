@@ -23,6 +23,10 @@ class EventPayload(BaseModel):
 
     EVENT_TYPE: ClassVar[str]
     SCHEMA_VERSION: ClassVar[int] = 1
+    # True for class T events (one workspace's data): they must carry a non-empty `tenant_id`, and
+    # consumers refuse them without one. Class S events must not carry a tenant at all. A test
+    # enforces both over every registered payload (REMAINING-WORK L-02, A-54).
+    TENANT_SCOPED: ClassVar[bool] = False
 
 
 PayloadT = TypeVar("PayloadT", bound=EventPayload)

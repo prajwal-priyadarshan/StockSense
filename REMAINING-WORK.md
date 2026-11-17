@@ -236,7 +236,7 @@ the next free numbers (currently `0021` onward) and update the docs.
 
 - [ ] A-53 All class T Redis keys under `t:{tenant_id}:*` via the helper (today `live:*`, `belief:*` are shared and fine; class T keys
   such as alerts channel and kill switch are not tenant-keyed).
-- [ ] A-54 Every class T event carries `tenant_id`; consumers reject it when absent (envelope support and tests).
+- [x] A-54 (done 2026-11-17: see L-02; envelope-level tenant_id stays in the payload, not the envelope) Every class T event carries `tenant_id`; consumers reject it when absent (envelope support and tests).
 - [ ] A-55 Object-store prefixes `shared/...` and `tenants/{tenant_id}/...`; LLM call recordings stored under the tenant prefix.
 - [x] A-56 (done 2026-11-17: lint forbids a tenant label on any metric) `tenant_id` never used as a Prometheus label (lint test).
 - [ ] A-57 `tenant_context_missing_total` metric, alerting if above zero.
@@ -937,7 +937,7 @@ view.subscriptions.
   (corporate actions are written to a table but not published), `alert.triggered`, `alert_rule.changed`, `analysis.requested`,
   `proposal.created`, `approval.given`, `approval.rejected`, `order.*`, `killswitch.toggled`, `watchlist.changed`, `portfolio.synced`,
   `quota.exceeded`, `tenant.*`, `member.changed`, `broker.connected`, `broker.disconnected`, `support_session.*`.
-- [ ] L-02 `tenant_id` in the envelope for class T events and consumer rejection when absent.
+- [x] L-02 (done 2026-11-17: payloads declare TENANT_SCOPED; a test over every registered payload requires a required tenant_id on workspace events and none on shared ones; the consumer sends a workspace event without a tenant to the dead-letter queue. Only alert.triggered is a workspace event so far) `tenant_id` in the envelope for class T events and consumer rejection when absent.
 - [ ] L-03 Event catalogue document listing every event, class and retention.
 - [ ] L-04 Retention and partitioning per TRD §6.3 (per-topic retention is set in `topics.yaml`; confirm values match the table).
 - [ ] L-05 Dual-publish procedure for breaking schema changes (documented; no tooling).

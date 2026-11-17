@@ -93,6 +93,18 @@ class EventConsumer(Generic[PayloadT]):
             await self._commit()
             return
 
+        if payload_type.TENANT_SCOPED and not getattr(envelope.payload, "tenant_id", None):
+            # A workspace's event without its workspace cannot be routed safely: refuse it.
+            logger.error("tenant_event_without_tenant", extra={"topic": self._topic})
+            await self._dlq.send(
+                self._topic,
+                record.value,
+                reason="tenant_scoped event has no tenant_id",
+                failed_at=self._clock.now(),
+            )
+            await self._commit()
+            return
+
         if not await self._idempotency.is_new(str(envelope.event_id)):
             logger.info("duplicate_event_skipped", extra={"event_id": str(envelope.event_id)})
             await self._commit()
