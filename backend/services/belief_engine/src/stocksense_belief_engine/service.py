@@ -22,7 +22,7 @@ from stocksense_agents.skeptic import Challenge
 from stocksense_belief.publisher import BeliefPublisher
 from stocksense_clock import IST, Clock
 from stocksense_observability import get_logger
-from stocksense_observability.metrics import counter, histogram
+from stocksense_observability.metrics import counter, gauge, histogram
 
 from stocksense_belief_engine.state import BeliefState, LiveBelief, LiveEvidence
 
@@ -32,6 +32,7 @@ belief_updates_total = counter("belief_updates", "Beliefs published by the engin
 belief_suppressed_total = counter(
     "belief_updates_suppressed", "Belief changes held back by the rate limiter"
 )
+no_edge_ratio = gauge("no_edge_ratio", "Share of the engine's current beliefs that have no edge")
 event_to_belief_seconds = histogram(
     "event_to_belief_seconds", "Seconds from evidence receipt to its belief being published"
 )
@@ -183,4 +184,10 @@ class BeliefEngineService:
             await self._offer(belief, trigger)
             offered += 1
         await self._outputs.sync_evidence(self.state.all_evidence())
+        self._update_no_edge_ratio()
         return offered
+
+    def _update_no_edge_ratio(self) -> None:
+        beliefs = [b for s in self.state.symbols for b in self.state.beliefs_for(s, self.today())]
+        if beliefs:
+            no_edge_ratio.set(sum(1 for b in beliefs if b.no_edge) / len(beliefs))

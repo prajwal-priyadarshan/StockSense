@@ -20,6 +20,7 @@ from stocksense_observability import (
     HealthCheck,
     configure_logging,
     configure_tracing,
+    gauge,
     render_latest,
     run_checks,
 )
@@ -30,6 +31,7 @@ from stocksense_push.relay import AlertRelay, QuoteRelay
 from stocksense_push.sessions import SessionRegistry
 
 SERVICE_NAME = "push-gateway"
+ws_connections = gauge("ws_connections", "Open WebSocket connections")
 
 
 class _EventProducerViewPublisher:
@@ -117,6 +119,7 @@ def create_app(app_state: AppStateProtocol) -> FastAPI:
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.accept()
+        ws_connections.inc()
         session_id = str(uuid.uuid4())
         session = app_state.registry.create(session_id)
         session.sender = websocket
@@ -127,6 +130,7 @@ def create_app(app_state: AppStateProtocol) -> FastAPI:
         except WebSocketDisconnect:
             pass
         finally:
+            ws_connections.dec()
             app_state.registry.remove(session_id)
 
     return app

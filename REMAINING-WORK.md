@@ -983,7 +983,7 @@ view.subscriptions.
 Defined metrics found: `bars_emitted_total`, `ticks_ingested_total`, and five `calibration_*` gauges. Health, readiness and metrics endpoints
 exist per service. Dashboards that exist: `calibration`, `platform`, `realtime-latency`.
 
-- [~] N-01 (done 2026-11-16: LLM metrics, `risk_rejections_total{rule}`, `challenges_total{check}`; still open: tick_to_screen, event_to_belief, consumer_lag, ws_connections, ws_conflated_drops, belief_updates, no_edge_ratio, evidence_rejected, orders_total, coverage_80, quota_*, active_tenants, tenant_context_missing) Metrics from TRD §17 not found: `tick_to_screen_seconds` (histogram; the latency dashboard exists, confirm its metric),
+- [~] N-01 (2026-11-17: added ws_connections, no_edge_ratio, orders_total{state}, evidence_rejected_total, event_to_belief_seconds, belief_updates_total, sentinel_alerts_fired_total and sentinel_alerts_digested_total on top of the LLM, risk and challenge metrics; still open: tick_to_screen, consumer_lag, ws_conflated_drops, coverage_80 by regime, quota_rejections, active_tenants, tenant_context_missing) Metrics from TRD §17 not found: `tick_to_screen_seconds` (histogram; the latency dashboard exists, confirm its metric),
   `event_to_belief_seconds`, `consumer_lag{group,topic}`, `ws_connections`, `ws_conflated_drops_total`, `belief_updates_total`,
   `no_edge_ratio`, `llm_tokens_total{task}`, `llm_cost_total`, `llm_latency_seconds`, `evidence_rejected_total{reason}`,
   `challenges_total{check}`, `orders_total{state}`, `risk_rejections_total{rule}`, `coverage_80{horizon,regime}`,

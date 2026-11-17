@@ -497,3 +497,18 @@ def test_a_tenant_may_tighten_its_limits_but_never_loosen_them() -> None:
         with pytest.raises(ValueError):
             limits_from_policy(bad)  # type: ignore[arg-type]
     assert limits_from_policy({"circuit_proximity_pct": 0.05}).circuit_proximity_pct == 0.05
+
+
+def test_every_order_transition_is_counted_by_the_state_it_enters() -> None:
+    from stocksense_trading.oms import orders_total
+
+    def count(state: str) -> float:
+        return orders_total.labels(state=state)._value.get()  # type: ignore[attr-defined]
+
+    book = OrderBook()
+    order = book.create(
+        proposal_id="p-metric", symbol="INFY", side="buy", quantity=1, limit_price=None
+    )
+    before = count("risk_checked")
+    book.apply(order.client_order_id, Event.RISK_PASSED)
+    assert count("risk_checked") == before + 1

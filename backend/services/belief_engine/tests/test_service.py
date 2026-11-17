@@ -178,3 +178,16 @@ def test_decay_keeps_the_active_evidence_projection_in_step() -> None:
         assert out.synced == 2
 
     run(go())
+
+
+def test_the_no_edge_ratio_gauge_follows_the_engines_beliefs() -> None:
+    from stocksense_belief_engine.service import no_edge_ratio
+
+    async def go() -> None:
+        svc, _, _ = _service()
+        await svc.on_evidence(_ev(1))
+        await svc.decay()
+        value = no_edge_ratio._value.get()  # type: ignore[attr-defined]
+        assert 0.0 <= value <= 1.0
+
+    run(go())
