@@ -111,3 +111,9 @@ topics:
   - name: belief.updated.dlq
     partitions: 1
     retention_ms: -1
+  - name: screener.updated
+    partitions: 1
+    retention_ms: 86400000 # 1 day; a recomputable view, not a durable fact
+  - name: screener.updated.dlq
+    partitions: 1
+    retention_ms: -1

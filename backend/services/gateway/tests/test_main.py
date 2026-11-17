@@ -1045,3 +1045,29 @@ def test_a_trader_can_approve_and_the_decision_names_them() -> None:
         )
     assert response.status_code == 202
     assert state.signals == [("awaiting", "approve", str(USER))]
+
+
+def test_ranked_lists_come_from_redis_and_narrow_to_the_watchlist() -> None:
+    state = _FakeAppState()
+
+    async def zrange(
+        key: str, start: int, stop: int, *, desc: bool = False
+    ) -> list[tuple[str, float]]:
+        assert key == "screener:strongest_calibrated_setups:5"
+        return [("TCS", 0.9), ("INFY", 0.5)]
+
+    async def hmget(key: str, fields: list[str]) -> list[str | None]:
+        known = {"TCS": '{"score": 0.9, "reasons": ["re-rating lead of 0.90"]}'}
+        return [known.get(field) for field in fields]
+
+    state.redis.zrange_with_scores = zrange  # type: ignore[attr-defined]
+    state.redis.hmget = hmget  # type: ignore[attr-defined]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        url = "/v1/screener/lists/strongest_calibrated_setups"
+        everyone = client.get(url, headers=_auth_headers()).json()
+        assert [i["symbol"] for i in everyone["items"]] == ["TCS", "INFY"]
+        assert everyone["items"][0]["reasons"] == ["re-rating lead of 0.90"]
+        mine = client.get(url + "?scope=watchlist", headers=_auth_headers()).json()
+        assert [i["symbol"] for i in mine["items"]] == ["INFY"]  # the fake watchlist holds INFY
+        assert client.get("/v1/screener/lists/nonsense", headers=_auth_headers()).status_code == 404

@@ -51,6 +51,7 @@ SERVICES: tuple[Service, ...] = (
     Service("tick_ingest", "stocksense_tick_ingest", "stocksense_tick_ingest.main", 8002),
     Service("stream_engine", "stocksense_stream_engine", "stocksense_stream_engine.main", 8001),
     Service("belief_engine", "stocksense_belief_engine", "stocksense_belief_engine.main", 8005),
+    Service("ranking", "stocksense_ranking", "stocksense_ranking.main", 8006),
     Service("workflows", "stocksense_workflows", "stocksense_workflows.worker", None),
     Service("push", "stocksense_push", "stocksense_push.main", 8003),
     Service("gateway", "stocksense_gateway", "stocksense_gateway.main", 8004),

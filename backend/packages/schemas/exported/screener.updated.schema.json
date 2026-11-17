@@ -1,0 +1,37 @@
+{
+  "event_type": "screener.updated",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "computed_at": {
+        "format": "date-time",
+        "title": "Computed At",
+        "type": "string"
+      },
+      "horizon": {
+        "title": "Horizon",
+        "type": "integer"
+      },
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Items",
+        "type": "array"
+      },
+      "list_name": {
+        "title": "List Name",
+        "type": "string"
+      }
+    },
+    "required": [
+      "list_name",
+      "horizon",
+      "items",
+      "computed_at"
+    ],
+    "title": "ScreenerUpdatedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

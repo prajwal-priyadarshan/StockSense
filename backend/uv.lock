@@ -42,6 +42,7 @@ members = [
     "stocksense-push",
     "stocksense-quant",
     "stocksense-quotas",
+    "stocksense-ranking",
     "stocksense-replay",
     "stocksense-sample",
     "stocksense-schemas",
@@ -3332,6 +3333,35 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "stocksense-tenancy", editable = "packages/tenancy" }]
+
+[[package]]
+name = "stocksense-ranking"
+version = "0.1.0"
+source = { editable = "services/ranking" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "stocksense-agents" },
+    { name = "stocksense-clock" },
+    { name = "stocksense-config" },
+    { name = "stocksense-data-access" },
+    { name = "stocksense-events" },
+    { name = "stocksense-observability" },
+    { name = "stocksense-schemas" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "stocksense-agents", editable = "packages/agents" },
+    { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-config", editable = "packages/config" },
+    { name = "stocksense-data-access", editable = "packages/data_access" },
+    { name = "stocksense-events", editable = "packages/events" },
+    { name = "stocksense-observability", editable = "packages/observability" },
+    { name = "stocksense-schemas", editable = "packages/schemas" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
+]
 
 [[package]]
 name = "stocksense-replay"

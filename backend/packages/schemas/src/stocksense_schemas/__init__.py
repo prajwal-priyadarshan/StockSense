@@ -22,6 +22,7 @@ from stocksense_schemas.belief_events import (
     ChallengeRaisedPayload,
     EvidenceCreatedPayload,
     ReliabilityUpdatedPayload,
+    ScreenerUpdatedPayload,
 )
 from stocksense_schemas.config_events import ConfigChangedPayload
 from stocksense_schemas.drift_events import DriftDetectedPayload
@@ -45,6 +46,7 @@ __all__ = [
     "ChallengeRaisedPayload",
     "EvidenceCreatedPayload",
     "ReliabilityUpdatedPayload",
+    "ScreenerUpdatedPayload",
     "Bar1dPayload",
     "Bar1mPayload",
     "Bar1sPayload",

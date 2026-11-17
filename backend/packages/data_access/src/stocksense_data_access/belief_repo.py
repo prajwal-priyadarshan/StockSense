@@ -400,3 +400,26 @@ class BeliefRepository:
                         for r in rows
                     ],
                 )
+
+    async def current_belief_states(self) -> list[dict[str, Any]]:
+        """The projection's current belief for every (symbol, horizon), to seed a reader."""
+        query = (
+            "SELECT symbol, horizon, probabilities, total_weight, top_keys, no_edge, "
+            "no_edge_reasons, computed_at FROM projection.belief_state_current "
+            "ORDER BY symbol, horizon"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query)
+        return [
+            {
+                "symbol": r["symbol"],
+                "horizon": int(r["horizon"]),
+                "probabilities": {k: float(v) for k, v in _json(r["probabilities"]).items()},
+                "total_weight": float(r["total_weight"]),
+                "top_keys": _json(r["top_keys"]),
+                "no_edge": bool(r["no_edge"]),
+                "no_edge_reasons": _json(r["no_edge_reasons"]),
+                "computed_at": r["computed_at"],
+            }
+            for r in rows
+        ]

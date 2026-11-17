@@ -7,10 +7,13 @@ that trips a no-edge condition stays in the list but is marked, and only counts 
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from stocksense_schemas import ScreenerItem, ScreenerResponse
+
+from stocksense_gateway.auth import tenant_of
 
 router = APIRouter()
 DEFAULT_LIMIT = 20
@@ -58,3 +61,41 @@ async def get_screener(
         derate=[_item(r) for r in derate[:limit]],
         no_edge=len(rows) - len(actionable),
     )
+
+
+LIST_NAMES = (
+    "strongest_calibrated_setups",
+    "belief_shift_15m",
+    "regime_unusual_activity",
+    "evidence_trend_conflict",
+    "no_edge_universe",
+)
+
+
+@router.get("/screener/lists/{name}")
+async def get_ranked_list(
+    request: Request,
+    name: str,
+    horizon: int = Query(default=5, ge=1, le=20),
+    scope: str = Query(default="universe", pattern="^(universe|watchlist)$"),
+    limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=200),
+) -> dict[str, Any]:
+    """One of the five ranked lists, each item with the reasons it ranks there. The lists are
+    computed over the whole universe; `scope=watchlist` narrows one to the caller's own symbols,
+    the only per-tenant step (E-46)."""
+    if name not in LIST_NAMES:
+        raise HTTPException(status_code=404, detail=f"no such list: {name}")
+    state = request.app.state.app_state
+    key = f"screener:{name}:{horizon}"
+    ranked = await state.redis.zrange_with_scores(key, 0, -1, desc=True)
+    if scope == "watchlist":
+        ctx = tenant_of(request)
+        wanted = set(await state.watchlist_repo.current(ctx, ctx.user_id, state.clock.now()))
+        ranked = [(s, sc) for s, sc in ranked if s in wanted]
+    ranked = ranked[:limit]
+    raw = await state.redis.hmget(f"{key}:reasons", [s for s, _ in ranked]) if ranked else []
+    items = []
+    for (symbol, score), blob in zip(ranked, raw, strict=True):
+        detail = json.loads(blob) if blob else {"reasons": []}
+        items.append({"symbol": symbol, "score": score, "reasons": detail["reasons"]})
+    return {"list": name, "horizon": horizon, "scope": scope, "items": items}

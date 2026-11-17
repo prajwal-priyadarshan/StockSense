@@ -72,3 +72,14 @@ class BeliefUpdatedPayload(EventPayload):
     tau: float
     version: str  # digest of the exact inputs; the same inputs always give the same version
     computed_at: datetime
+    challenge_checks: list[str] = []  # names of the Skeptic checks that fired, e.g. "conflict"
+
+
+@register_payload
+class ScreenerUpdatedPayload(EventPayload):
+    EVENT_TYPE: ClassVar[str] = "screener.updated"
+
+    list_name: str  # one of the five ranked lists
+    horizon: int
+    items: list[str]  # symbols, best first
+    computed_at: datetime

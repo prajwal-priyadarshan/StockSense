@@ -8,6 +8,14 @@
         "title": "As Of",
         "type": "string"
       },
+      "challenge_checks": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "title": "Challenge Checks",
+        "type": "array"
+      },
       "computed_at": {
         "format": "date-time",
         "title": "Computed At",

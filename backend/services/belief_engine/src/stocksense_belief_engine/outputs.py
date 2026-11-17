@@ -117,6 +117,7 @@ class LedgerOutputs:
                 tau=result.tau,
                 version=belief.version,
                 computed_at=computed_at,
+                challenge_checks=sorted({c.check for c in belief.challenges}),
             ),
             symbol=belief.symbol,
         )
