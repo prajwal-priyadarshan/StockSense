@@ -570,7 +570,7 @@ Narrator with numeric post-validation and a deterministic fallback, quote valida
 - [ ] F-14 Symbol tagging: rule-based exists; **LLM fallback for ambiguous items** missing.
 - [ ] F-15 **Real embeddings**: the current embedder is a deterministic hashing-trick placeholder; a real embedding model is a planned
   migration (free path: a local sentence-transformers model, no API key).
-- [ ] F-16 **Story clustering** (near-duplicate detection by embedding similarity plus a time window, `story_cluster_id`, corroboration =
+- [~] F-16 (2026-11-17: packages/documents/clustering.py: embedding similarity plus a 48 hour window and shared symbols, deterministic, with size and independent-source counts per story; not yet run over stored documents or wired to set evidence cluster ids (no event evidence exists yet)) **Story clustering** (near-duplicate detection by embedding similarity plus a time window, `story_cluster_id`, corroboration =
   independent sources in the cluster). Not built; this feeds the single-source Skeptic check.
 - [ ] F-17 pgvector index type decision (V11 unresearched; an ivfflat cosine index exists).
 
@@ -592,7 +592,7 @@ Narrator with numeric post-validation and a deterministic fallback, quote valida
 Implemented checks: staleness, look-ahead, concentration, thin sample, conflict (plus quote validation in `quotes.py`,
 proposal sanity, LLM narrative critique).
 
-- [ ] F-24 **Single-source** (event evidence with corroboration = 1 downweights): needs story clustering.
+- [~] F-24 (2026-11-17: the Skeptic downweights (x0.7) an event claim whose story has one independent source, given a cluster-to-sources map; nothing supplies that map until the Event Analyst feeds the engine (F-18)) **Single-source** (event evidence with corroboration = 1 downweights): needs story clustering.
 - [x] F-25 (done 2026-11-17: sensitivity_keys in stocksense_belief.challenges, used by the live engine and the end-of-day job for beliefs dated 2026-11-17 and later; it widens the range by 1.25 and names the keys that carry the flip, skipped above 40 items. Earlier beliefs reproduce exactly. Today's official beliefs were issued just before it landed, so for today the live engine can differ from them on fragile beliefs; it applies from the next run. It widens only, it does not yet block proposals) **Sensitivity** (removing any single item flips the top scenario: widen, and block proposals).
 - [ ] F-26 **Regime mismatch** (evidence type historically unreliable in this regime: downweight).
 - [ ] F-27 **Contradiction** code plus LLM (opposing claims about the same fact: downweight both and flag). A coarse `conflict` check exists.
