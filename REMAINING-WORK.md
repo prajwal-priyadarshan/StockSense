@@ -296,7 +296,7 @@ Sources: `docs/FOLDER-STRUCTURE.md`, `docs/TRD.md` ยง4, `docs/ARCHITECTURE.md` ย
 
 ### B.2 CI and repository files
 
-- [ ] B-10 `.github/workflows/isolation.yml`, `migrations.yml`, `evals.yml`, `release.yml`.
+- [~] B-10 (2026-11-17: isolation.yml exists as a job in ci.yml; migrations.yml, evals.yml and release.yml added and validated as YAML with their commands run locally, but never run on GitHub; no workflow runs the Temporal or load tests) `.github/workflows/isolation.yml`, `migrations.yml`, `evals.yml`, `release.yml`.
 - [x] B-11 (done 2026-11-16) `.github/ISSUE_TEMPLATE/` and `pull_request_template.md`.
 - [ ] B-12 `SECURITY.md` and `CHANGELOG.md` done 2026-11-16. **`LICENSE` still open: owner decision (which license, or keep all rights reserved).**
 - [x] B-13 (done 2026-11-16; backend images still use backend/.dockerignore) `.dockerignore` at repo root (backend has one).

@@ -1,0 +1,52 @@
+name: Evals
+
+# The model-free guardrail evaluation (routing, clarification, numeric and citation checks) runs
+# whenever the agents, the labelled sets or the prompts change. A run against a live model needs a
+# key and is done on a developer machine with backend/scripts/run_llm_eval; its report is committed
+# under backend/replay/reports.
+on:
+  pull_request:
+    paths:
+      - "backend/packages/agents/**"
+      - "backend/packages/llm_client/**"
+      - "backend/replay/evals/**"
+  workflow_dispatch:
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+      - run: uv python install 3.11
+      - run: uv sync --all-packages
+      - name: Labelled routing, adversarial narration and numeric grounding
+        run: uv run pytest packages/agents packages/tools -q
+
+  eval-set-shape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every labelled line is valid JSON with its required fields
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          required = {
+              "backend/replay/evals/chat_routing.jsonl": {"message", "intent", "symbol", "clarify"},
+              "backend/replay/evals/narration_adversarial.jsonl": {"facts", "model_answer", "expect_model"},
+              "backend/replay/evals/datasets/event_extraction_v1.jsonl": {"text", "expected", "kind"},
+          }
+          for path, fields in required.items():
+              for n, line in enumerate(pathlib.Path(path).read_text().splitlines(), 1):
+                  if not line.strip():
+                      continue
+                  row = json.loads(line)
+                  missing = fields - row.keys()
+                  assert not missing, f"{path}:{n} is missing {sorted(missing)}"
+          print("eval sets are well formed")
+          PY

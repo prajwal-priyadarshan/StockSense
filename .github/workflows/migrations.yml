@@ -1,0 +1,63 @@
+name: Migrations
+
+# Runs when a migration, the migration runner or the table registry changes. It applies every
+# migration to an empty TimescaleDB, applies them again (which must be a no-op), and runs the
+# tenancy lint, so a migration that forgets row-level security, a class comment or the right
+# grants fails here and not in production.
+on:
+  pull_request:
+    paths:
+      - "backend/migrations/**"
+      - "backend/scripts/run_migrations"
+      - "backend/packages/tenancy/**"
+  push:
+    branches: [main]
+    paths:
+      - "backend/migrations/**"
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: timescale/timescaledb-ha:pg16
+        env:
+          POSTGRES_USER: stocksense
+          POSTGRES_PASSWORD: stocksense
+          POSTGRES_DB: stocksense
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stocksense"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      POSTGRES_DSN: postgresql://stocksense:stocksense@localhost:5432/stocksense
+      TEST_POSTGRES_ADMIN_DSN: postgresql://stocksense:stocksense@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+      - run: uv python install 3.11
+      - run: uv sync --all-packages
+
+      - name: Apply every migration to an empty database
+        run: uv run scripts/run_migrations
+
+      - name: Applying again changes nothing
+        shell: bash
+        run: |
+          out=$(uv run scripts/run_migrations)
+          echo "$out"
+          echo "$out" | grep -q "no pending migrations"
+
+      - name: Tenancy lint and runtime-role privileges (must not skip)
+        shell: bash
+        run: |
+          uv run pytest tests/integration/test_tenancy_schema.py tests/integration/test_runtime_roles.py -q -rs | tee /tmp/m.log
+          if grep -q "SKIPPED" /tmp/m.log; then echo "the migration gate was skipped"; exit 1; fi
