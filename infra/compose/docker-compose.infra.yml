@@ -1,3 +1,8 @@
+# Images are pinned by digest where this machine has them pulled (REMAINING-WORK B-06), so a fresh
+# `docker compose up` cannot silently move to a newer build. The tag stays in front of the digest
+# for readability. temporalio/ui, otel-collector, prometheus and grafana are still on `latest`:
+# they were not pulled here, and a digest cannot be verified without downloading them. To update a
+# pin: `docker compose pull <service>` then replace the digest with `docker image inspect`.
 # Local development infrastructure (PHASE-01 §6.1). `make up` starts the default profile only
 # (Postgres/TimescaleDB+pgvector, Redis, Redpanda+console, SeaweedFS as the S3 store); add `--profile observability`
 # and/or `--profile workflows` to also bring up the OTel/Prometheus/Grafana stack and Temporal.
@@ -22,7 +27,7 @@ services:
   postgres:
     # timescaledb-ha bundles both TimescaleDB and pgvector in one image (TRD §4.8: they share one
     # Postgres cluster in v1) - confirmed available together per docs/research/tooling.md.
-    image: timescale/timescaledb-ha:pg16
+    image: timescale/timescaledb-ha:pg16@sha256:4f288c0a521362cad799f265bc0ebd60c3f8f98596b850172cc2da72883420ff
     container_name: stocksense-postgres
     restart: unless-stopped
     environment:
@@ -41,7 +46,7 @@ services:
       retries: 20
 
   redis:
-    image: redis:7
+    image: redis:7@sha256:c6eabf748fc7a61dbb5a705c78bcf3d6377b1127a97d0ce965c11c44ba46896f
     container_name: stocksense-redis
     restart: unless-stopped
     ports:
@@ -56,7 +61,7 @@ services:
       retries: 20
 
   redpanda:
-    image: docker.redpanda.com/redpandadata/redpanda:latest
+    image: docker.redpanda.com/redpandadata/redpanda:latest@sha256:9e83cfa99278f30d0133271c26bf670cd69c94ffa6ba0b42830dd0c3bd9dcfd9
     container_name: stocksense-redpanda
     restart: unless-stopped
     command:
@@ -88,7 +93,7 @@ services:
       retries: 30
 
   redpanda-console:
-    image: docker.redpanda.com/redpandadata/console:latest
+    image: docker.redpanda.com/redpandadata/console:latest@sha256:9dc0cd55db172c6be9c2ff8a51f33a14395f7675fa7fbc002c277f3b96115c27
     container_name: stocksense-redpanda-console
     restart: unless-stopped
     environment:
@@ -104,7 +109,7 @@ services:
   # longer pullable anonymously, so SeaweedFS's S3 gateway stands in. Port 8333 avoids 9000, which
   # other local containers commonly hold.
   seaweedfs:
-    image: chrislusf/seaweedfs:latest
+    image: chrislusf/seaweedfs:latest@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
     container_name: stocksense-seaweedfs
     restart: unless-stopped
     command: server -s3 -s3.port=8333 -dir=/data
@@ -115,7 +120,7 @@ services:
     networks: [stocksense]
 
   temporal:
-    image: temporalio/auto-setup:latest
+    image: temporalio/auto-setup:latest@sha256:9be7b8d98f60d00f4f2ff74731c071a17848d8182bbc8429e314a24c94ea105b
     container_name: stocksense-temporal
     restart: unless-stopped
     profiles: ["workflows"]
