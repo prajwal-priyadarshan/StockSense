@@ -43,3 +43,16 @@ class WatchlistRepository:
             return []
         symbols = row["symbols"]
         return list(json.loads(symbols)) if isinstance(symbols, str) else list(symbols)
+
+    async def active_symbols_by_tenant(self, as_of: datetime) -> dict[uuid.UUID, set[str]]:
+        """Every active workspace's watched symbols, for the tick ingestor's union. Uses the one
+        function that crosses tenants (`platform.active_watchlist_symbols`), which returns only
+        workspace and symbol, so no tenant can learn more than that from another."""
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(
+                "SELECT tenant_id, symbol FROM platform.active_watchlist_symbols($1)", as_of
+            )
+        out: dict[uuid.UUID, set[str]] = {}
+        for row in rows:
+            out.setdefault(row["tenant_id"], set()).add(str(row["symbol"]))
+        return out

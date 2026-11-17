@@ -213,3 +213,42 @@ def test_trading_policy_is_per_tenant_versioned_and_off_without_a_row(tenants: s
         assert await repo.get_policy(B) is None  # A's change never reaches B
 
     _with_pool(tenants, go)
+
+
+def test_the_cross_tenant_watchlist_function_returns_only_active_workspaces_symbols(
+    tenants: str, scratch_dsn: str
+) -> None:
+    import asyncio
+
+    import asyncpg
+    from stocksense_data_access import WatchlistRepository as Repo
+
+    async def go() -> None:
+        admin = await asyncpg.connect(scratch_dsn)
+        try:
+            pool = PostgresPool(scratch_dsn)
+            await pool.open()
+            try:
+                repo = WatchlistRepository(pool)
+                await repo.set_watchlist(A, USER, ["INFY", "TCS"], NOW.replace(hour=13))
+                await repo.set_watchlist(B, USER, ["TCS", "SBIN"], NOW.replace(hour=13))
+                got = await Repo(pool).active_symbols_by_tenant(NOW.replace(hour=14))
+                assert got[TENANT_A] == {"INFY", "TCS"} and got[TENANT_B] == {"TCS", "SBIN"}
+
+                await admin.execute(
+                    "UPDATE platform.tenants SET status = 'suspended' WHERE tenant_id = $1",
+                    TENANT_B,
+                )
+                again = await Repo(pool).active_symbols_by_tenant(NOW.replace(hour=14))
+                assert (
+                    TENANT_B not in again and TENANT_A in again
+                )  # a suspended workspace drops out
+                await admin.execute(
+                    "UPDATE platform.tenants SET status = 'active' WHERE tenant_id = $1", TENANT_B
+                )
+            finally:
+                await pool.close()
+        finally:
+            await admin.close()
+
+    asyncio.run(go())

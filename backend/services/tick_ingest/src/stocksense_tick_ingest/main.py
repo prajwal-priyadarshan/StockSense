@@ -136,6 +136,7 @@ class AppState:
             universe_name=UNIVERSE_NAMES.get(self.settings.universe_tier, "nifty50"),
             user_id=self.settings.owner_user_id,
             ctx=self.settings.owner_context(),
+            all_watchlists=WatchlistRepository(self.postgres),
         )
         self._connection.start()
         self._tasks.append(asyncio.create_task(self._periodic_subscription_refresh()))

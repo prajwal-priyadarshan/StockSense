@@ -286,7 +286,7 @@ Sources: `docs/FOLDER-STRUCTURE.md`, `docs/TRD.md` §4, `docs/ARCHITECTURE.md` �
 - [ ] B-03 `docker-compose.workflows.yml` (Temporal workers; today Temporal is only a profile in the infra file).
 - [ ] B-04 `docker-compose.live.yml` (live-trading profile with guards).
 - [ ] B-05 `docker-compose.observability.yml` as a separate file (today it is a profile).
-- [ ] B-06 Container images pinned (README says images use `latest` and must be pinned before any deployment).
+- [~] B-06 (2026-11-17: the six images pulled on this machine are pinned by digest; temporalio/ui, otel-collector, prometheus and grafana are still latest because they were not pulled and a digest cannot be verified without downloading) Container images pinned (README says images use `latest` and must be pinned before any deployment).
 - [ ] B-07 Missing infra components named in the docs and absent from compose: MinIO is replaced by SeaweedFS (README still says
   MinIO; reconcile); **MLflow server** (only a local file store via `mlflow-skinny`); **Langfuse**; **Dagster**; a pooler if one is chosen.
 - [ ] B-08 `infra/k8s/` base and overlays (staging, production), or an ADR-0020 decision to stay on single-host Compose. Free path:
@@ -346,16 +346,16 @@ Sources: `docs/PHASE-02-realtime-data.md`, `docs/TRD.md` §5.2, §5.6, §5.7, `d
 ### C.2 Part B: tenant-aware feed (NOT BUILT or PARTIAL)
 
 - [ ] C-11 `watchlist.changed` event published on every watchlist write (topic does not exist).
-- [ ] C-12 Tick ingestor in-memory **reference count per symbol** (number of active tenants plus a universe flag); subscribe at 0 to 1,
+- [x] C-12 (done 2026-11-17: SubscriptionManager keeps per-workspace watchlists and reference counts; the ingestor reads every active workspace's symbols through platform.active_watchlist_symbols (migration 0030, returns only workspace and symbol)) Tick ingestor in-memory **reference count per symbol** (number of active tenants plus a universe flag); subscribe at 0 to 1,
   unsubscribe at 1 to 0. Today `SubscriptionManager` computes universe plus watchlist plus viewed symbols, with no per-tenant count.
-- [ ] C-13 Rebuild reference counts from the database on start (no double-counting after a replay).
-- [ ] C-14 Universe tier as a floor that stays subscribed with no tenants online.
-- [ ] C-15 Invariant test: broker subscriptions equal distinct wanted symbols, never (tenant, symbol) pairs.
+- [x] C-13 (done 2026-11-17: counts are rebuilt from the sources on every refresh, so a restart or replay cannot double count (tested)) Rebuild reference counts from the database on start (no double-counting after a replay).
+- [x] C-14 (done 2026-11-17: the universe is a floor that stays subscribed with no workspace online (tested)) Universe tier as a floor that stays subscribed with no tenants online.
+- [x] C-15 (done 2026-11-17: a Hypothesis test checks the desired set is the distinct union and never workspace and symbol pairs) Invariant test: broker subscriptions equal distinct wanted symbols, never (tenant, symbol) pairs.
 - [ ] C-16 Short-lived view subscriptions with expiry unless renewed (`view.subscriptions` exists; confirm expiry semantics).
 - [ ] C-17 Push gateway: tenant registry; per-tenant connection cap with a typed close code; entitlement check on symbol channels;
   implicit `alerts` and `orders` channels resolved from the token; one Redis subscription per shared channel per push process (with a
   test); symbol-count quota enforced on watchlist writes.
-- [ ] C-18 Broker-disconnect propagation: stop that tenant's contribution, drop zero-count symbols, stop portfolio sync, within one minute, audited.
+- [~] C-18 (a suspended or deleted workspace drops out of the union on the next refresh (within 60 s) because the function returns only active workspaces; a broker disconnect does not feed this yet and nothing is audited for it) Broker-disconnect propagation: stop that tenant's contribution, drop zero-count symbols, stop portfolio sync, within one minute, audited.
 - [ ] C-19 Migration `view_subscriptions` (named `0028` in docs; renumber).
 
 ### C.3 Stream engine gaps (TRD §5.7, §9.2, §9.3)
