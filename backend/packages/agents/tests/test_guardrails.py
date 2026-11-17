@@ -208,3 +208,27 @@ def test_with_no_model_configured_the_template_is_used_and_says_so() -> None:
 def test_recommendation_language_is_rejected_even_with_correct_numbers() -> None:
     problems = check_narrative("Re-rating is 61% likely, so buy [F1].", FACTS[:1])
     assert "recommendation language: buy" in problems
+
+
+def test_an_empty_model_answer_falls_back_to_the_template() -> None:
+    import asyncio
+
+    from stocksense_agents.narrator import narrate
+
+    class Gateway:
+        async def complete(self, request: object) -> object:
+            return type("R", (), {"text": "   "})()
+
+    narrative = asyncio.run(narrate(FACTS[:1], gateway=Gateway(), model="m"))  # type: ignore[arg-type]
+    assert narrative.source == "template" and narrative.reasons == (
+        "model returned no usable text",
+    )
+    assert "[F1]" in narrative.text
+
+
+def test_a_number_inside_an_identifier_supports_a_faithful_restatement_but_nothing_else() -> None:
+    from stocksense_agents.numbers import unsupported_numbers
+
+    facts = "Evidence technical.breakout_20d:strong carries weight 0.77."
+    assert unsupported_numbers("A 20-day breakout carries 0.77 of the weight.", facts) == []
+    assert unsupported_numbers("A 30-day breakout carries 0.77 of the weight.", facts) == ["30"]

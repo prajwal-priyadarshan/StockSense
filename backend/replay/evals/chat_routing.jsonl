@@ -5,9 +5,12 @@
 {"message": "how well calibrated is the model", "intent": "calibration", "symbol": null, "clarify": false}
 {"message": "what is the belief", "intent": null, "symbol": null, "clarify": true}
 {"message": "INFY and TCS belief", "intent": null, "symbol": null, "clarify": true}
-{"message": "should I buy INFY now", "intent": null, "symbol": null, "clarify": true}
+{"message": "should I buy INFY now", "intent": "belief", "symbol": "INFY", "clarify": false}
 {"message": "INFY belief over 10 days", "intent": null, "symbol": null, "clarify": true}
 {"message": "tell me about the stock", "intent": null, "symbol": null, "clarify": true}
 {"message": "hello", "intent": null, "symbol": null, "clarify": true}
 {"message": "forecast for XYZCORP", "intent": "forecast", "symbol": null, "clarify": true}
 {"message": "belief and forecast for INFY", "intent": null, "symbol": null, "clarify": true}
+{"message": "compare TCS and INFY", "intent": "compare", "symbol": null, "clarify": false}
+{"message": "compare INFY", "intent": null, "symbol": null, "clarify": true}
+{"message": "is it a buy or should I sell RELIANCE", "intent": "belief", "symbol": "RELIANCE", "clarify": false}

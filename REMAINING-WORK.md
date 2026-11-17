@@ -606,7 +606,7 @@ proposal sanity, LLM narrative critique).
 - [ ] F-32 Narrator as a service or confirm the in-process library is accepted (TRD §5.13).
 - [ ] F-33 Freshness line ("as of 14:32 IST, snapshot ...") and disclaimer when recommendations are implied (confirm both present).
 - [ ] F-34 Citation markers resolving to evidence IDs in the answer text and in the UI.
-- [~] F-35 (2026-11-17: 6 of 7 fact sets passed the numeric guardrail on a real model; the miss is a sign-format strictness that safely falls back to the template; target 100 percent not yet shown) Measured numeric grounding rate on a real model (target 100 percent) (X-03).
+- [~] F-35 (2026-11-17: live chat answers from gpt-oss-120b pass the numeric and citation guardrail after two fixes (an empty answer now falls back to the template; digits inside identifiers such as breakout_20d count as supported); a measured rate over a larger set is still open) (2026-11-17: 6 of 7 fact sets passed the numeric guardrail on a real model; the miss is a sign-format strictness that safely falls back to the template; target 100 percent not yet shown) Measured numeric grounding rate on a real model (target 100 percent) (X-03).
 
 ### F.7 Agent tools (`packages/tools`, NOT BUILT)
 
@@ -618,7 +618,7 @@ fact list directly from stored results.
 
 ### F.8 Conductor and Conversation
 
-- [ ] F-37 Conductor intents: rules exist; the **LLM classify fallback** for free text, `needs_clarification`, entity resolution of
+- [~] F-37 (2026-11-17: compare is its own intent (two to five stocks) and a buy or sell question is routed to the belief with a plain not-advice statement; the LLM classify fallback for free text and sector or holdings entities are still open) Conductor intents: rules exist; the **LLM classify fallback** for free text, `needs_clarification`, entity resolution of
   sectors and "my holdings" are missing. Intents `chat.question`, `analysis.deep`, `scan`, `trade.proposal`, `settings`: confirm which are routed.
 - [ ] F-38 Conductor responsibilities beyond routing: pin a **content-hashed snapshot** (today a snapshot is just a date), assign a
   budget, per-tenant admission control.
@@ -646,7 +646,7 @@ Present: `replay/evals/chat_routing.jsonl` (13 lines) and `narration_adversarial
 - [ ] F-48 A new filing or news item becomes validated evidence and updates beliefs within the NFR-2 target (10 s p95).
 - [ ] F-49 Evidence with fabricated quotes rejected (adversarial fixtures, end to end).
 - [ ] F-50 100 percent of numbers in chat answers trace to tool outputs on the eval set.
-- [ ] F-51 Ambiguous prompts receive a clarifying question on the eval set.
+- [~] F-51 (the labelled routing set has 16 cases including comparisons and advice questions and passes in full; clarification appropriateness on a real model is not measured) Ambiguous prompts receive a clarifying question on the eval set.
 - [ ] F-52 Deterministic replay with recorded LLM calls reproduces identical **beliefs** (replay of the Event Analyst extraction is proven;
   through the belief pipeline is not).
 

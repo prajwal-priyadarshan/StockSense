@@ -103,7 +103,14 @@ async def _answer(state: Any, routed: Route) -> tuple[str, list[Fact], str, tupl
             )
         return (message, [], "unavailable", staleness)
     narrative = await narrate(facts, gateway=state.llm, model=state.settings.llm_model or "")
-    return (narrative.text, facts, narrative.source, narrative.reasons + staleness)
+    text = narrative.text
+    if routed.advice:
+        # Never a call: say so first, then show what the model believes.
+        text = (
+            "I can't tell you whether to buy or sell, and this is not investment advice. "
+            "Here is what the model shows: " + text
+        )
+    return (text, facts, narrative.source, narrative.reasons + staleness)
 
 
 async def _stale_belief_reasons(state: Any, routed: Route) -> tuple[str, ...]:
@@ -124,6 +131,17 @@ async def _stale_belief_reasons(state: Any, routed: Route) -> tuple[str, ...]:
 
 
 async def _facts(state: Any, routed: Route) -> list[Fact]:
+    if routed.intent == "compare":
+        facts: list[Fact] = []
+        for symbol in routed.symbols:
+            rows = await state.beliefs_repo.latest_beliefs(symbol)
+            matching = [r for r in rows if r["horizon"] == routed.horizon]
+            if matching:
+                one = belief_facts(matching[0], horizon=routed.horizon, symbol=symbol)
+                facts += [
+                    Fact(fact_id=f"F{len(facts) + i + 1}", text=f.text) for i, f in enumerate(one)
+                ]
+        return facts
     if routed.intent == "belief" and routed.symbol:
         rows = await state.beliefs_repo.latest_beliefs(routed.symbol)
         matching = [r for r in rows if r["horizon"] == routed.horizon]
