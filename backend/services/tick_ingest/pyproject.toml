@@ -4,8 +4,9 @@ version = "0.1.0"
 description = "StockSense tick ingestor - market-data feed (Angel One default, Kite optional), normalisation, gap detection (PHASE-02 §6.4)"
 requires-python = ">=3.11"
 dependencies = [
+    "stocksense_security",
+    "stocksense_tenancy",
     "kiteconnect>=5.2",
-    "cryptography>=43",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "stocksense_clock",
@@ -19,6 +20,8 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+stocksense_security = { workspace = true }
+stocksense_tenancy = { workspace = true }
 stocksense_clock = { workspace = true }
 stocksense_config = { workspace = true }
 stocksense_data_access = { workspace = true }

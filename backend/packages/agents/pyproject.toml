@@ -7,10 +7,12 @@ dependencies = [
     "stocksense_belief",
     "stocksense_llm_client",
     "stocksense_trading",
+    "stocksense_observability",
 ]
 
 [tool.uv.sources]
 stocksense_belief = { workspace = true }
+stocksense_observability = { workspace = true }
 stocksense_llm_client = { workspace = true }
 stocksense_trading = { workspace = true }
 

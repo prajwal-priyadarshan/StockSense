@@ -9,6 +9,10 @@ from dataclasses import dataclass, field
 from datetime import time
 from typing import Literal
 
+from stocksense_observability.metrics import counter
+
+risk_rejections_total = counter("risk_rejections", "Risk Warden rule failures, by rule", ["rule"])
+
 Side = Literal["buy", "sell"]
 
 
@@ -237,7 +241,11 @@ def evaluate_all(
 ) -> list[RuleResult]:
     """Every rule, every time. A rejection never short-circuits, so the audit shows all failures."""
     lim = limits or RiskLimits()
-    return [rule(proposal, ctx, lim) for rule in RULES]
+    results = [rule(proposal, ctx, lim) for rule in RULES]
+    for result in results:
+        if not result.passed:
+            risk_rejections_total.labels(result.rule).inc()
+    return results
 
 
 def approved(results: Iterable[RuleResult]) -> bool:

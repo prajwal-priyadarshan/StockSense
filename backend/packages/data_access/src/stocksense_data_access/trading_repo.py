@@ -1,4 +1,6 @@
-"""Paper-trading persistence (`trading.*`, PHASE-07). Writes are idempotent where a retry could
+"""Paper-trading persistence (`trading.*`, PHASE-07). Class T: every method except
+`market_snapshot` (shared market data) takes the `TenantContext` first and runs inside
+`with_tenant`. Writes are idempotent where a retry could
 repeat them: proposals and orders are keyed by deterministic ids, and transitions by sequence."""
 
 from __future__ import annotations
@@ -7,6 +9,8 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+
+from stocksense_tenancy import TenantContext, with_tenant
 
 from stocksense_data_access.postgres import PostgresPool
 
@@ -25,9 +29,9 @@ class TradingRepository:
 
     # --- proposals ----------------------------------------------------------------------------
 
-    async def insert_proposal(self, row: dict[str, Any]) -> bool:
+    async def insert_proposal(self, ctx: TenantContext, row: dict[str, Any]) -> bool:
         """False when the id exists or another live proposal already holds this key."""
-        async with self._pool.connection() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             found = await conn.fetchrow(
                 "INSERT INTO trading.proposals (proposal_id, proposal_key, symbol, side, horizon, "
                 "quantity, limit_price, notional, state, policy_version, rationale, "
@@ -51,17 +55,17 @@ class TradingRepository:
             )
         return found is not None
 
-    async def get_proposal(self, proposal_id: str) -> dict[str, Any] | None:
-        async with self._pool.connection() as conn:
+    async def get_proposal(self, ctx: TenantContext, proposal_id: str) -> dict[str, Any] | None:
+        async with with_tenant(self._pool, ctx) as conn:
             row = await conn.fetchrow(
                 "SELECT * FROM trading.proposals WHERE proposal_id = $1", proposal_id
             )
         return _plain(row) if row else None
 
     async def list_proposals(
-        self, state: str | None = None, limit: int = 50
+        self, ctx: TenantContext, state: str | None = None, limit: int = 50
     ) -> list[dict[str, Any]]:
-        async with self._pool.connection() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             if state:
                 rows = await conn.fetch(
                     "SELECT * FROM trading.proposals WHERE state = $1 ORDER BY created_known_time "
@@ -78,6 +82,7 @@ class TradingRepository:
 
     async def set_proposal_state(
         self,
+        ctx: TenantContext,
         proposal_id: str,
         state: str,
         *,
@@ -85,7 +90,7 @@ class TradingRepository:
         decided_by: str | None = None,
         decided_at: datetime | None = None,
     ) -> None:
-        async with self._pool.connection() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             await conn.execute(
                 "UPDATE trading.proposals SET state = $2, "
                 "risk_results = COALESCE($3::jsonb, risk_results), "
@@ -100,8 +105,8 @@ class TradingRepository:
 
     # --- orders -------------------------------------------------------------------------------
 
-    async def insert_order(self, order: dict[str, Any]) -> None:
-        async with self._pool.connection() as conn:
+    async def insert_order(self, ctx: TenantContext, order: dict[str, Any]) -> None:
+        async with with_tenant(self._pool, ctx) as conn:
             await conn.execute(
                 "INSERT INTO trading.orders (client_order_id, proposal_id, symbol, side, quantity, "
                 "limit_price, state) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING",
@@ -114,15 +119,15 @@ class TradingRepository:
                 order["state"],
             )
 
-    async def get_order(self, client_order_id: str) -> dict[str, Any] | None:
-        async with self._pool.connection() as conn:
+    async def get_order(self, ctx: TenantContext, client_order_id: str) -> dict[str, Any] | None:
+        async with with_tenant(self._pool, ctx) as conn:
             row = await conn.fetchrow(
                 "SELECT * FROM trading.orders WHERE client_order_id = $1", client_order_id
             )
         return _plain(row) if row else None
 
-    async def list_orders(self, limit: int = 50) -> list[dict[str, Any]]:
-        async with self._pool.connection() as conn:
+    async def list_orders(self, ctx: TenantContext, limit: int = 50) -> list[dict[str, Any]]:
+        async with with_tenant(self._pool, ctx) as conn:
             rows = await conn.fetch(
                 "SELECT * FROM trading.orders ORDER BY updated_known_time DESC LIMIT $1", limit
             )
@@ -130,6 +135,7 @@ class TradingRepository:
 
     async def record_order_change(
         self,
+        ctx: TenantContext,
         client_order_id: str,
         *,
         transitions: list[tuple[str, str, str]],
@@ -141,7 +147,7 @@ class TradingRepository:
     ) -> None:
         """Write the new transitions, the state and the fills in one transaction. Transitions are
         appended by sequence number, so replaying the same change adds nothing new."""
-        async with self._pool.transaction() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             current = await conn.fetchval(
                 "SELECT COALESCE(MAX(seq), 0) FROM trading.order_transitions WHERE "
                 "client_order_id = $1",
@@ -181,8 +187,10 @@ class TradingRepository:
                     known_time,
                 )
 
-    async def transitions_of(self, client_order_id: str) -> list[dict[str, Any]]:
-        async with self._pool.connection() as conn:
+    async def transitions_of(
+        self, ctx: TenantContext, client_order_id: str
+    ) -> list[dict[str, Any]]:
+        async with with_tenant(self._pool, ctx) as conn:
             rows = await conn.fetch(
                 "SELECT seq, from_state, event, to_state, known_time FROM "
                 "trading.order_transitions "
@@ -193,31 +201,38 @@ class TradingRepository:
 
     # --- positions ----------------------------------------------------------------------------
 
-    async def positions(self) -> list[dict[str, Any]]:
-        async with self._pool.connection() as conn:
+    async def positions(self, ctx: TenantContext) -> list[dict[str, Any]]:
+        async with with_tenant(self._pool, ctx) as conn:
             rows = await conn.fetch(
                 "SELECT * FROM trading.positions WHERE quantity <> 0 OR realised_pnl <> 0 ORDER "
                 "BY symbol"
             )
         return [_plain(r) for r in rows]
 
-    async def fills_with_sides(self) -> list[dict[str, Any]]:
+    async def fills_with_sides(self, ctx: TenantContext) -> list[dict[str, Any]]:
         """Every fill with its order's symbol and side, in the order they happened."""
-        async with self._pool.connection() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             rows = await conn.fetch(
                 "SELECT f.fill_id, f.quantity, f.price, f.known_time, o.symbol, o.side "
-                "FROM trading.fills f JOIN trading.orders o USING (client_order_id) "
+                "FROM trading.fills f JOIN trading.orders o USING (tenant_id, client_order_id) "
                 "ORDER BY f.known_time, f.fill_id"
             )
         return [_plain(r) for r in rows]
 
     async def save_position(
-        self, symbol: str, quantity: int, average_cost: float, realised: float, at: datetime
+        self,
+        ctx: TenantContext,
+        symbol: str,
+        quantity: int,
+        average_cost: float,
+        realised: float,
+        at: datetime,
     ) -> None:
-        async with self._pool.connection() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             await conn.execute(
                 "INSERT INTO trading.positions (symbol, quantity, average_cost, realised_pnl, "
-                "updated_known_time) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (symbol) DO UPDATE "
+                "updated_known_time) VALUES ($1, $2, $3, $4, $5) "
+                "ON CONFLICT (tenant_id, symbol) DO UPDATE "
                 "SET "
                 "quantity = EXCLUDED.quantity, average_cost = EXCLUDED.average_cost, "
                 "realised_pnl = EXCLUDED.realised_pnl, updated_known_time = "
@@ -231,8 +246,8 @@ class TradingRepository:
 
     # --- kill switch --------------------------------------------------------------------------
 
-    async def killswitch(self) -> dict[str, Any]:
-        async with self._pool.connection() as conn:
+    async def killswitch(self, ctx: TenantContext) -> dict[str, Any]:
+        async with with_tenant(self._pool, ctx) as conn:
             row = await conn.fetchrow(
                 "SELECT active, reason, changed_by, changed_known_time FROM trading.killswitch "
                 "WHERE id = 1"
@@ -243,12 +258,17 @@ class TradingRepository:
             else {"active": False, "reason": "", "changed_by": "", "changed_known_time": None}
         )
 
-    async def set_killswitch(self, *, active: bool, reason: str, by: str, at: datetime) -> None:
+    async def set_killswitch(
+        self, ctx: TenantContext, *, active: bool, reason: str, by: str, at: datetime
+    ) -> None:
         """Set the switch and append to its audit trail in one transaction."""
-        async with self._pool.transaction() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             await conn.execute(
-                "UPDATE trading.killswitch SET active = $1, reason = $2, changed_by = $3, "
-                "changed_known_time = $4 WHERE id = 1",
+                "INSERT INTO trading.killswitch (id, active, reason, changed_by, "
+                "changed_known_time) VALUES (1, $1, $2, $3, $4) ON CONFLICT (tenant_id, id) "
+                "DO UPDATE SET active = EXCLUDED.active, reason = EXCLUDED.reason, "
+                "changed_by = EXCLUDED.changed_by, "
+                "changed_known_time = EXCLUDED.changed_known_time",
                 active,
                 reason,
                 by,
@@ -266,13 +286,13 @@ class TradingRepository:
     # --- reconciliation and market data -------------------------------------------------------
 
     async def record_reconciliation(
-        self, run_id: str, at: datetime, mismatches: list[dict[str, Any]]
+        self, ctx: TenantContext, run_id: str, at: datetime, mismatches: list[dict[str, Any]]
     ) -> None:
-        async with self._pool.connection() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             await conn.execute(
                 "INSERT INTO trading.reconciliations (run_id, known_time, mismatches, "
                 "trading_allowed) "
-                "VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (run_id) DO NOTHING",
+                "VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (tenant_id, run_id) DO NOTHING",
                 run_id,
                 at,
                 json.dumps(mismatches),

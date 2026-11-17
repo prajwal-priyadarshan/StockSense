@@ -5,6 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from stocksense_schemas import BeliefSummaryModel, DashboardResponse, QuoteModel
 
+from stocksense_gateway.auth import tenant_of as ctx_of
+
 router = APIRouter()
 
 # PHASE-04 §16 (2026-10-13): the dashboard's belief panel shows one horizon per symbol, read from
@@ -32,7 +34,8 @@ def _belief_summary(cached: dict[str, object] | None) -> BeliefSummaryModel | No
 @router.get("/dashboard", response_model=DashboardResponse)
 async def get_dashboard(request: Request) -> DashboardResponse:
     state = request.app.state.app_state
-    symbols = await state.watchlist_repo.current(state.default_user_id, state.clock.now())
+    ctx = ctx_of(request)
+    symbols = await state.watchlist_repo.current(ctx, ctx.user_id, state.clock.now())
 
     quotes = []
     for symbol in symbols:

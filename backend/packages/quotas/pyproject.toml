@@ -1,0 +1,16 @@
+[project]
+name = "stocksense_quotas"
+version = "0.1.0"
+description = "StockSense quotas: plan limits, atomic per-tenant window counters, the QuotaExceeded error and an enforcement decorator (ADR-0016)"
+requires-python = ">=3.11"
+dependencies = ["stocksense_tenancy"]
+
+[tool.uv.sources]
+stocksense_tenancy = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stocksense_quotas"]

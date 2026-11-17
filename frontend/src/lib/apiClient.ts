@@ -2,6 +2,18 @@ import { GATEWAY_URL } from "./config";
 import { clearToken, getToken } from "./auth";
 import type { ApiErrorBody } from "../types/api";
 
+const EFFECTFUL_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * A fresh `Idempotency-Key` for requests that change data. The gateway requires it, and replays the
+ * stored response if the same key is sent again, so a retried request cannot act twice.
+ */
+export function withIdempotencyKey(method: string | undefined, headers: Headers): void {
+  if (EFFECTFUL_METHODS.has((method ?? "GET").toUpperCase()) && !headers.has("Idempotency-Key")) {
+    headers.set("Idempotency-Key", crypto.randomUUID());
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -24,6 +36,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
+  withIdempotencyKey(init.method, headers);
 
   const response = await fetch(`${GATEWAY_URL}${path}`, { ...init, headers });
 

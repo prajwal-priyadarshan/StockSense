@@ -17,10 +17,25 @@ from typing import Any, Protocol
 
 import httpx
 from stocksense_clock import Clock
+from stocksense_observability.metrics import counter, histogram
 
 from stocksense_llm_client.redact import redact
 
 CHARS_PER_TOKEN = 4  # rough English estimate; the budget check is conservative because of it
+
+
+# Metrics (TRD §17). `task` is the request's `purpose` (classify, extract, critique, narrate, chat).
+llm_calls_total = counter(
+    "llm_calls", "LLM requests by task and outcome", ["task", "outcome"]
+)  # outcome: model, cache, budget_blocked, error
+llm_tokens_total = counter("llm_tokens", "LLM tokens by task and direction", ["task", "direction"])
+llm_cost_total = counter("llm_cost", "LLM spend in USD by task", ["task"])
+llm_latency_seconds = histogram(
+    "llm_latency_seconds",
+    "Provider round-trip time per model call (cache hits excluded)",
+    ["task"],
+    buckets=(0.1, 0.5, 1, 2, 5, 10, 30, 60),
+)
 
 
 class BudgetExceeded(RuntimeError):
@@ -202,15 +217,31 @@ class LLMGateway:
             temperature=request.temperature,
         )
         key = redacted.cache_key()
+        task = request.purpose
         if key in self._cache:
+            llm_calls_total.labels(task, "cache").inc()
             return replace(self._cache[key], cached=True)
         if self._replay:
             raise LookupError(f"replay mode has no recorded response for {request.purpose!r}")
 
         day = self._clock.now().date()
         estimate = self._estimate_cost(redacted)
-        self._budget.check(day, estimate)
-        response = await self._provider.complete(redacted)
+        try:
+            self._budget.check(day, estimate)
+        except BudgetExceeded:
+            llm_calls_total.labels(task, "budget_blocked").inc()
+            raise
+        started = self._clock.now()
+        try:
+            response = await self._provider.complete(redacted)
+        except Exception:
+            llm_calls_total.labels(task, "error").inc()
+            raise
+        llm_latency_seconds.labels(task).observe((self._clock.now() - started).total_seconds())
+        llm_calls_total.labels(task, "model").inc()
+        llm_tokens_total.labels(task, "input").inc(response.input_tokens)
+        llm_tokens_total.labels(task, "output").inc(response.output_tokens)
+        llm_cost_total.labels(task).inc(response.cost_usd)
         self._budget.record(day, response.cost_usd)
         self._cache[key] = response
         if self._recorder is not None:

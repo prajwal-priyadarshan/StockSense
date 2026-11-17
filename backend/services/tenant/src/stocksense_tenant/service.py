@@ -1,0 +1,742 @@
+"""The tenant service (REMAINING-WORK A-33 to A-41): accounts, workspaces, members, broker
+connections and suspension. It runs as the `stocksense_tenantsvc` database login, the only one that
+may create tenants and users.
+
+Rules this file keeps:
+- Every state change writes its audit entry in the same transaction.
+- Errors never reveal whether an email exists or which half of a credential was wrong.
+- A tenant is always chosen from verified membership, never from a client-supplied value alone.
+- Events are published only after the transaction commits, so a rolled-back action emits nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+import asyncpg
+from stocksense_clock import Clock
+from stocksense_data_access import PostgresPool
+from stocksense_security import (
+    KeyCustodian,
+    KeyRing,
+    SealedCredential,
+    WrappedKey,
+    hash_password,
+    hash_refresh_token,
+    issue_access_token,
+    needs_rehash,
+    new_refresh_token,
+    open_credential,
+    seal_credential,
+    verify_password,
+)
+from stocksense_security.tokens import ACCESS_TTL
+from stocksense_tenancy import NO_TENANT, Role, TenantContext
+
+from stocksense_tenant.audit import AuditLog
+from stocksense_tenant.errors import (
+    AuthenticationError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    SuspendedError,
+    ValidationError,
+)
+from stocksense_tenant.events import EventSink, NullEvents
+
+REFRESH_TTL = timedelta(days=30)
+MEMBER_ROLES = ("owner", "trader", "member", "viewer")
+_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$")
+# Verified against for unknown emails, so a missing account costs the same time as a wrong password.
+_TIMING_HASH = hash_password("a-password-nobody-will-ever-use")
+
+
+@dataclass(frozen=True)
+class Tokens:
+    access_token: str
+    refresh_token: str
+    expires_in: int
+    tenant_id: uuid.UUID
+    role: str
+
+
+@dataclass(frozen=True)
+class Membership:
+    tenant_id: uuid.UUID
+    name: str
+    role: str
+    status: str
+
+
+@dataclass(frozen=True)
+class Registered:
+    user_id: uuid.UUID
+    tenant_id: uuid.UUID
+    tokens: Tokens
+
+
+def _normalise_email(email: str) -> str:
+    cleaned = email.strip().lower()
+    if len(cleaned) > 254 or not _EMAIL.match(cleaned):
+        raise ValidationError("enter a valid email address")
+    return cleaned
+
+
+def _pack_refresh(tenant_id: uuid.UUID, token: str) -> str:
+    """The tenant id is not secret; it only tells us which tenant's sessions to look in."""
+    return f"{tenant_id.hex}.{token}"
+
+
+def _unpack_refresh(packed: str) -> tuple[uuid.UUID, str]:
+    head, _, rest = packed.partition(".")
+    try:
+        return uuid.UUID(hex=head), packed
+    except ValueError as exc:
+        raise AuthenticationError("invalid or expired session") from exc
+
+
+class TenantService:
+    def __init__(
+        self,
+        pool: PostgresPool,
+        *,
+        keys: KeyRing,
+        custodian: KeyCustodian,
+        clock: Clock,
+        events: EventSink | None = None,
+        audit: AuditLog | None = None,
+    ) -> None:
+        self._pool = pool
+        self._keys = keys
+        self._custodian = custodian
+        self._clock = clock
+        self._events: EventSink = events or NullEvents()
+        self._audit = audit or AuditLog()
+
+    @classmethod
+    def from_secrets(
+        cls,
+        pool: PostgresPool,
+        *,
+        master_key_b64: str,
+        signing_secret: str,
+        retired_signing_secrets: tuple[str, ...] = (),
+        clock: Clock,
+    ) -> TenantService:
+        """Build the service from configuration values, so composition roots never touch the key
+        custodian themselves (only this package may unwrap tenant keys)."""
+        return cls(
+            pool,
+            keys=KeyRing.from_secrets(signing_secret, retired_signing_secrets),
+            custodian=KeyCustodian.from_base64(master_key_b64),
+            clock=clock,
+        )
+
+    # ------------------------------------------------------------------ helpers
+
+    @staticmethod
+    async def _scope(
+        conn: Any, tenant_id: uuid.UUID | None = None, user_id: uuid.UUID | None = None
+    ) -> None:
+        if tenant_id is not None:
+            await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(tenant_id))
+        if user_id is not None:
+            await conn.execute("SELECT set_config('app.user_id', $1, true)", str(user_id))
+
+    async def _after_commit(
+        self, events: list[tuple[str, uuid.UUID | None, dict[str, Any]]]
+    ) -> None:
+        for event_type, tenant_id, payload in events:
+            await self._events.publish(event_type, tenant_id, payload)
+
+    async def _issue_tokens(
+        self, conn: Any, *, user_id: uuid.UUID, tenant_id: uuid.UUID, role: str, now: datetime
+    ) -> Tokens:
+        await self._scope(conn, tenant_id)
+        refresh = new_refresh_token()
+        packed = _pack_refresh(tenant_id, refresh.token)
+        await conn.execute(
+            "INSERT INTO tenant.sessions (user_id, refresh_token_hash, expires_at) "
+            "VALUES ($1, $2, $3)",
+            user_id,
+            hash_refresh_token(packed),
+            now + REFRESH_TTL,
+        )
+        access = issue_access_token(
+            self._keys, user_id=user_id, tenant_id=tenant_id, role=role, now=now
+        )
+        return Tokens(
+            access_token=access,
+            refresh_token=packed,
+            expires_in=int(ACCESS_TTL.total_seconds()),
+            tenant_id=tenant_id,
+            role=role,
+        )
+
+    async def _create_workspace(
+        self,
+        conn: Any,
+        *,
+        user_id: uuid.UUID,
+        name: str,
+        plan: str,
+        now: datetime,
+        request_id: str | None,
+        ip: str | None,
+    ) -> uuid.UUID:
+        """Tenant, owner membership, data key, default settings and watchlist, in the caller's
+        transaction: a partially created workspace cannot exist."""
+        tenant_id = await conn.fetchval(
+            "INSERT INTO platform.tenants (name, plan_id) VALUES ($1, $2) RETURNING tenant_id",
+            name,
+            plan,
+        )
+        await self._scope(conn, tenant_id, user_id)
+        await conn.execute(
+            "INSERT INTO tenant.members (tenant_id, user_id, role) VALUES ($1, $2, 'owner')",
+            tenant_id,
+            user_id,
+        )
+        wrapped = self._custodian.new_tenant_key(tenant_id)
+        await conn.execute(
+            "INSERT INTO tenant.data_keys (tenant_id, key_version, wrapped_key) "
+            "VALUES ($1, $2, $3)",
+            tenant_id,
+            wrapped.version,
+            wrapped.blob,
+        )
+        await conn.execute(
+            "INSERT INTO app.settings (user_id, key, value) VALUES ($1, 'onboarding', $2::jsonb)",
+            user_id,
+            json.dumps({"complete": False}),
+        )
+        await conn.execute(
+            "INSERT INTO app.watchlists (user_id, symbols) VALUES ($1, '[]'::jsonb)", user_id
+        )
+        await self._audit.record(
+            conn,
+            tenant_id=tenant_id,
+            actor_id=user_id,
+            actor_type="user",
+            action="tenant.created",
+            target=str(tenant_id),
+            after={"name": name, "plan": plan},
+            request_id=request_id,
+            ip=ip,
+            at=now,
+        )
+        return uuid.UUID(str(tenant_id))
+
+    # ------------------------------------------------------------------ accounts
+
+    async def register(
+        self,
+        email: str,
+        password: str,
+        workspace_name: str | None = None,
+        *,
+        request_id: str | None = None,
+        ip: str | None = None,
+    ) -> Registered:
+        address = _normalise_email(email)
+        try:
+            password_hash = hash_password(password)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        name = (workspace_name or "").strip() or f"{address.split('@')[0]}'s workspace"
+        if len(name) > 80:
+            raise ValidationError("workspace name is too long")
+        now = self._clock.now()
+        try:
+            async with self._pool.transaction() as conn:
+                user_id = await conn.fetchval(
+                    "INSERT INTO platform.users (email, password_hash) VALUES ($1, $2) "
+                    "RETURNING user_id",
+                    address,
+                    password_hash,
+                )
+                tenant_id = await self._create_workspace(
+                    conn, user_id=user_id, name=name, plan="free", now=now,
+                    request_id=request_id, ip=ip,
+                )  # fmt: skip
+                await self._audit.record(
+                    conn, tenant_id=tenant_id, actor_id=user_id, actor_type="user",
+                    action="user.registered", target=str(user_id), at=now,
+                    request_id=request_id, ip=ip,
+                )  # fmt: skip
+                tokens = await self._issue_tokens(
+                    conn, user_id=user_id, tenant_id=tenant_id, role="owner", now=now
+                )
+        except asyncpg.UniqueViolationError as exc:
+            raise ConflictError("an account with this email already exists") from exc
+        await self._after_commit(
+            [("tenant.created", tenant_id, {"tenant_id": str(tenant_id), "owner": str(user_id)})]
+        )
+        return Registered(user_id=user_id, tenant_id=tenant_id, tokens=tokens)
+
+    async def login(
+        self,
+        email: str,
+        password: str,
+        tenant_id: uuid.UUID | None = None,
+        *,
+        request_id: str | None = None,
+        ip: str | None = None,
+    ) -> Tokens:
+        try:
+            address = _normalise_email(email)
+        except ValidationError as exc:
+            verify_password(_TIMING_HASH, password)
+            raise AuthenticationError("invalid email or password") from exc
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            row = await conn.fetchrow(
+                "SELECT user_id, password_hash FROM platform.users WHERE lower(email) = $1", address
+            )
+            stored = row["password_hash"] if row and row["password_hash"] else _TIMING_HASH
+            ok = verify_password(stored, password) and row is not None
+            if not ok:
+                await self._audit.record(
+                    conn, tenant_id=None, actor_type="user", action="auth.login_failed",
+                    target=address, at=now, request_id=request_id, ip=ip,
+                )  # fmt: skip
+                raise_after = True
+            else:
+                raise_after = False
+                user_id = row["user_id"]
+                if needs_rehash(stored):
+                    await conn.execute(
+                        "UPDATE platform.users SET password_hash = $2 WHERE user_id = $1",
+                        user_id,
+                        hash_password(password),
+                    )
+                memberships = await self._memberships(conn, user_id)
+                chosen = self._choose(memberships, tenant_id)
+                tokens = await self._issue_tokens(
+                    conn, user_id=user_id, tenant_id=chosen.tenant_id, role=chosen.role, now=now
+                )
+                await self._audit.record(
+                    conn, tenant_id=chosen.tenant_id, actor_id=user_id, actor_type="user",
+                    action="auth.login", at=now, request_id=request_id, ip=ip,
+                )  # fmt: skip
+        if raise_after:  # raised after the failed-login audit entry committed
+            raise AuthenticationError("invalid email or password")
+        return tokens
+
+    @staticmethod
+    def _choose(memberships: list[Membership], wanted: uuid.UUID | None) -> Membership:
+        if not memberships:
+            raise AuthenticationError("this account has no workspace")
+        if wanted is not None:
+            match = next((m for m in memberships if m.tenant_id == wanted), None)
+            if match is None:
+                raise AuthenticationError("invalid email or password")  # same message: no probing
+        else:
+            match = memberships[0]
+        if match.status == "suspended":
+            raise SuspendedError("this workspace is suspended")
+        if match.status != "active":
+            raise AuthenticationError("invalid email or password")
+        return match
+
+    async def _memberships(self, conn: Any, user_id: uuid.UUID) -> list[Membership]:
+        # Scoped by user, not tenant: the nil tenant makes the strict policy match nothing, and the
+        # read-only user_membership policy returns this user's own rows.
+        await self._scope(conn, NO_TENANT, user_id)
+        rows = await conn.fetch(
+            "SELECT m.tenant_id, t.name, m.role, t.status FROM tenant.members m "
+            "JOIN platform.tenants t USING (tenant_id) WHERE m.user_id = $1 "
+            "ORDER BY m.created_known_time, m.tenant_id",
+            user_id,
+        )
+        return [Membership(r["tenant_id"], r["name"], r["role"], r["status"]) for r in rows]
+
+    async def memberships(self, user_id: uuid.UUID) -> list[Membership]:
+        async with self._pool.transaction() as conn:
+            return await self._memberships(conn, user_id)
+
+    async def refresh(self, refresh_token: str) -> Tokens:
+        """Rotate: the presented token is retired and a new pair issued. Presenting an already
+        retired token means it was copied, so every session of that user in that tenant ends."""
+        tenant_id, packed = _unpack_refresh(refresh_token)
+        now = self._clock.now()
+        reuse = False
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, tenant_id)
+            session = await conn.fetchrow(
+                "SELECT session_id, user_id, expires_at, revoked_at FROM tenant.sessions "
+                "WHERE refresh_token_hash = $1 FOR UPDATE",
+                hash_refresh_token(packed),
+            )
+            if session is None:
+                raise AuthenticationError("invalid or expired session")
+            if session["revoked_at"] is not None:
+                await conn.execute(
+                    "UPDATE tenant.sessions SET revoked_at = $2 WHERE user_id = $1 "
+                    "AND revoked_at IS NULL",
+                    session["user_id"],
+                    now,
+                )
+                await self._audit.record(
+                    conn, tenant_id=tenant_id, actor_id=session["user_id"], actor_type="system",
+                    action="auth.refresh_reuse", target=str(session["session_id"]), at=now,
+                )  # fmt: skip
+                reuse = True
+            elif session["expires_at"] <= now:
+                raise AuthenticationError("invalid or expired session")
+            else:
+                member = await conn.fetchrow(
+                    "SELECT m.role, t.status FROM tenant.members m JOIN platform.tenants t "
+                    "USING (tenant_id) WHERE m.user_id = $1",
+                    session["user_id"],
+                )
+                if member is None or member["status"] != "active":
+                    raise AuthenticationError("invalid or expired session")  # removed or suspended
+                await conn.execute(
+                    "UPDATE tenant.sessions SET revoked_at = $2 WHERE session_id = $1",
+                    session["session_id"],
+                    now,
+                )
+                tokens = await self._issue_tokens(
+                    conn, user_id=session["user_id"], tenant_id=tenant_id,
+                    role=member["role"], now=now,
+                )  # fmt: skip
+        if reuse:  # the revocation above committed; the caller still gets a refusal
+            raise AuthenticationError("invalid or expired session")
+        return tokens
+
+    async def logout(self, refresh_token: str) -> None:
+        try:
+            tenant_id, packed = _unpack_refresh(refresh_token)
+        except AuthenticationError:
+            return
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, tenant_id)
+            await conn.execute(
+                "UPDATE tenant.sessions SET revoked_at = $2 WHERE refresh_token_hash = $1 "
+                "AND revoked_at IS NULL",
+                hash_refresh_token(packed),
+                now,
+            )
+
+    async def create_workspace(
+        self, user_id: uuid.UUID, name: str, *, request_id: str | None = None, ip: str | None = None
+    ) -> Tokens:
+        cleaned = name.strip()
+        if not cleaned or len(cleaned) > 80:
+            raise ValidationError("workspace name must be 1 to 80 characters")
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            exists = await conn.fetchval("SELECT 1 FROM platform.users WHERE user_id = $1", user_id)
+            if not exists:
+                raise NotFoundError("unknown user")
+            tenant_id = await self._create_workspace(
+                conn, user_id=user_id, name=cleaned, plan="free", now=now,
+                request_id=request_id, ip=ip,
+            )  # fmt: skip
+            tokens = await self._issue_tokens(
+                conn, user_id=user_id, tenant_id=tenant_id, role="owner", now=now
+            )
+        await self._after_commit([("tenant.created", tenant_id, {"tenant_id": str(tenant_id)})])
+        return tokens
+
+    async def switch_tenant(
+        self, user_id: uuid.UUID, tenant_id: uuid.UUID, *, request_id: str | None = None
+    ) -> Tokens:
+        """Exchange for a token for another workspace, only if the user is a member. The tenant a
+        client asks for is never trusted by itself."""
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            chosen = self._choose(await self._memberships(conn, user_id), tenant_id)
+            tokens = await self._issue_tokens(
+                conn, user_id=user_id, tenant_id=chosen.tenant_id, role=chosen.role, now=now
+            )
+            await self._audit.record(
+                conn, tenant_id=chosen.tenant_id, actor_id=user_id, actor_type="user",
+                action="auth.switch_tenant", at=now, request_id=request_id,
+            )  # fmt: skip
+        return tokens
+
+    # ------------------------------------------------------------------ members
+
+    @staticmethod
+    def _require_owner(ctx: TenantContext) -> None:
+        if ctx.role is not Role.OWNER:
+            raise ForbiddenError("only a workspace owner can do this")
+
+    async def list_members(self, ctx: TenantContext) -> list[dict[str, Any]]:
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            rows = await conn.fetch(
+                "SELECT m.user_id, u.email, u.display_name, m.role FROM tenant.members m "
+                "JOIN platform.users u USING (user_id) ORDER BY m.created_known_time"
+            )
+        return [dict(r) for r in rows]
+
+    async def add_member(
+        self, ctx: TenantContext, email: str, role: str, *, request_id: str | None = None
+    ) -> uuid.UUID:
+        self._require_owner(ctx)
+        if role not in MEMBER_ROLES:
+            raise ValidationError("unknown role")
+        address = _normalise_email(email)
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            user_id = await conn.fetchval(
+                "SELECT user_id FROM platform.users WHERE lower(email) = $1", address
+            )
+            if user_id is None:
+                raise NotFoundError("that person has no account yet; ask them to register first")
+            await self._scope(conn, ctx.tenant_id)
+            try:
+                await conn.execute(
+                    "INSERT INTO tenant.members (tenant_id, user_id, role) VALUES ($1, $2, $3)",
+                    ctx.tenant_id, user_id, role,
+                )  # fmt: skip
+            except asyncpg.UniqueViolationError as exc:
+                raise ConflictError("already a member") from exc
+            await self._audit.record(
+                conn, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, actor_type="user",
+                action="member.added", target=str(user_id), after={"role": role}, at=now,
+                request_id=request_id,
+            )  # fmt: skip
+        await self._after_commit(
+            [("member.changed", ctx.tenant_id, {"user_id": str(user_id), "role": role})]
+        )
+        return user_id  # type: ignore[no-any-return]
+
+    async def _owner_count(self, conn: Any) -> int:
+        return int(await conn.fetchval("SELECT count(*) FROM tenant.members WHERE role = 'owner'"))
+
+    async def change_role(
+        self, ctx: TenantContext, user_id: uuid.UUID, role: str, *, request_id: str | None = None
+    ) -> None:
+        self._require_owner(ctx)
+        if role not in MEMBER_ROLES:
+            raise ValidationError("unknown role")
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            before = await conn.fetchval(
+                "SELECT role FROM tenant.members WHERE user_id = $1", user_id
+            )
+            if before is None:
+                raise NotFoundError("not a member")
+            if before == "owner" and role != "owner" and await self._owner_count(conn) <= 1:
+                raise ConflictError("a workspace needs at least one owner")
+            await conn.execute(
+                "UPDATE tenant.members SET role = $2 WHERE user_id = $1", user_id, role
+            )
+            await conn.execute(
+                "UPDATE tenant.sessions SET revoked_at = $2 WHERE user_id = $1 "
+                "AND revoked_at IS NULL",
+                user_id, now,
+            )  # fmt: skip
+            await self._audit.record(
+                conn, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, actor_type="user",
+                action="member.role_changed", target=str(user_id),
+                before={"role": before}, after={"role": role}, at=now, request_id=request_id,
+            )  # fmt: skip
+        await self._after_commit(
+            [("member.changed", ctx.tenant_id, {"user_id": str(user_id), "role": role})]
+        )
+
+    async def remove_member(
+        self, ctx: TenantContext, user_id: uuid.UUID, *, request_id: str | None = None
+    ) -> None:
+        self._require_owner(ctx)
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            before = await conn.fetchval(
+                "SELECT role FROM tenant.members WHERE user_id = $1", user_id
+            )
+            if before is None:
+                raise NotFoundError("not a member")
+            if before == "owner" and await self._owner_count(conn) <= 1:
+                raise ConflictError("a workspace needs at least one owner")
+            await conn.execute("DELETE FROM tenant.members WHERE user_id = $1", user_id)
+            await conn.execute(
+                "UPDATE tenant.sessions SET revoked_at = $2 WHERE user_id = $1 "
+                "AND revoked_at IS NULL",
+                user_id, now,
+            )  # fmt: skip
+            await self._audit.record(
+                conn, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, actor_type="user",
+                action="member.removed", target=str(user_id), before={"role": before}, at=now,
+                request_id=request_id,
+            )  # fmt: skip
+        await self._after_commit(
+            [("member.changed", ctx.tenant_id, {"user_id": str(user_id), "role": None})]
+        )
+
+    # ------------------------------------------------------------------ broker connections
+
+    async def _data_key(self, conn: Any, tenant_id: uuid.UUID, reason: str) -> tuple[Any, int]:
+        row = await conn.fetchrow(
+            "SELECT key_version, wrapped_key FROM tenant.data_keys WHERE destroyed_at IS NULL "
+            "AND wrapped_key IS NOT NULL ORDER BY key_version DESC LIMIT 1"
+        )
+        if row is None:
+            raise NotFoundError("this workspace has no usable data key")
+        key = self._custodian.unwrap(
+            tenant_id, WrappedKey(row["key_version"], bytes(row["wrapped_key"])), reason=reason
+        )
+        return key, int(row["key_version"])
+
+    async def connect_broker(
+        self,
+        ctx: TenantContext,
+        provider: str,
+        credentials: str,
+        *,
+        request_id: str | None = None,
+    ) -> uuid.UUID:
+        """Store a broker credential, encrypted under the tenant's own key. The plaintext is never
+        written anywhere. Emits `broker.connected`."""
+        self._require_owner(ctx)
+        if not re.fullmatch(r"[a-z0-9_]{2,32}", provider):
+            raise ValidationError("unknown provider")
+        if not credentials:
+            raise ValidationError("credentials are required")
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            key, version = await self._data_key(
+                conn, ctx.tenant_id, reason=f"broker.connect:{provider}"
+            )
+            sealed = seal_credential(
+                key, ctx.tenant_id, version, credentials, purpose=f"broker:{provider}"
+            )
+            connection_id = await conn.fetchval(
+                "INSERT INTO tenant.broker_connections (provider, ciphertext, key_version) "
+                "VALUES ($1, $2, $3) RETURNING connection_id",
+                provider, sealed.ciphertext, sealed.key_version,
+            )  # fmt: skip
+            await self._audit.record(
+                conn, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, actor_type="user",
+                action="broker.connected", target=str(connection_id), after={"provider": provider},
+                at=now, request_id=request_id,
+            )  # fmt: skip
+        await self._after_commit(
+            [
+                (
+                    "broker.connected",
+                    ctx.tenant_id,
+                    {"connection_id": str(connection_id), "provider": provider},
+                )
+            ]
+        )
+        return connection_id  # type: ignore[no-any-return]
+
+    async def disconnect_broker(
+        self, ctx: TenantContext, connection_id: uuid.UUID, *, request_id: str | None = None
+    ) -> None:
+        """Delete the ciphertext (not just mark it) and emit `broker.disconnected`, so the feed
+        drops this tenant's contribution."""
+        self._require_owner(ctx)
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            row = await conn.fetchrow(
+                "UPDATE tenant.broker_connections SET ciphertext = '\\x'::bytea, "
+                "disconnected_at = $2 "
+                "WHERE connection_id = $1 AND disconnected_at IS NULL RETURNING provider",
+                connection_id, now,
+            )  # fmt: skip
+            if row is None:
+                raise NotFoundError("no such active connection")
+            await self._audit.record(
+                conn, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, actor_type="user",
+                action="broker.disconnected", target=str(connection_id),
+                before={"provider": row["provider"]}, at=now, request_id=request_id,
+            )  # fmt: skip
+        await self._after_commit(
+            [("broker.disconnected", ctx.tenant_id, {"connection_id": str(connection_id)})]
+        )
+
+    async def read_broker_credentials(
+        self, ctx: TenantContext, connection_id: uuid.UUID, *, reason: str
+    ) -> str:
+        """For the one caller that must use a credential (placing or syncing). Logged with the
+        reason on the key unwrap and as an audit entry."""
+        if ctx.role not in (Role.SYSTEM, Role.TRADER):
+            self._require_owner(ctx)
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            await self._scope(conn, ctx.tenant_id)
+            row = await conn.fetchrow(
+                "SELECT provider, ciphertext, key_version FROM tenant.broker_connections "
+                "WHERE connection_id = $1 AND disconnected_at IS NULL",
+                connection_id,
+            )
+            if row is None:
+                raise NotFoundError("no such active connection")
+            key, _ = await self._data_key(conn, ctx.tenant_id, reason=reason)
+            await self._audit.record(
+                conn, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, actor_type="system"
+                if ctx.role is Role.SYSTEM else "user",
+                action="broker.credential_read", target=str(connection_id),
+                after={"reason": reason}, at=now,
+            )  # fmt: skip
+        return open_credential(
+            key,
+            ctx.tenant_id,
+            SealedCredential(row["key_version"], bytes(row["ciphertext"])),
+            purpose=f"broker:{row['provider']}",
+        )
+
+    # ------------------------------------------------------------------ suspension
+
+    async def set_suspended(
+        self,
+        actor: TenantContext,
+        tenant_id: uuid.UUID,
+        suspended: bool,
+        reason: str,
+        *,
+        request_id: str | None = None,
+    ) -> None:
+        if actor.role is not Role.PLATFORM_ADMIN:
+            raise ForbiddenError("platform administrators only")
+        if suspended and not reason.strip():
+            raise ValidationError("a reason is required")
+        now = self._clock.now()
+        new_status = "suspended" if suspended else "active"
+        async with self._pool.transaction() as conn:
+            row = await conn.fetchrow(
+                "UPDATE platform.tenants SET status = $2, status_reason = $3 WHERE tenant_id = $1 "
+                "AND status IN ('active', 'suspended') RETURNING tenant_id",
+                tenant_id, new_status, reason if suspended else None,
+            )  # fmt: skip
+            if row is None:
+                raise NotFoundError("no such workspace, or it is being deleted")
+            if suspended:  # sessions end now; the access token's remaining 15 minutes are checked
+                await self._scope(conn, tenant_id)  # against tenant status by the gateway
+                await conn.execute(
+                    "UPDATE tenant.sessions SET revoked_at = $1 WHERE revoked_at IS NULL", now
+                )
+            await self._scope(conn, tenant_id)
+            for chain in (tenant_id, None):
+                await self._audit.record(
+                    conn, tenant_id=chain, actor_id=actor.user_id, actor_type="platform",
+                    action="tenant.suspended" if suspended else "tenant.unsuspended",
+                    target=str(tenant_id), after={"reason": reason}, at=now, request_id=request_id,
+                )  # fmt: skip
+        await self._after_commit(
+            [("tenant.suspended", tenant_id, {"tenant_id": str(tenant_id), "suspended": suspended})]
+        )
+
+
+__all__ = [
+    "Membership",
+    "Registered",
+    "TenantService",
+    "Tokens",
+]

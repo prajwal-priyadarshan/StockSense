@@ -122,7 +122,8 @@ rationale; the ADR is the decision record.
 
 ### 6B.2 Platform and tenant schemas
 
-Migration `0013_tenancy_and_rls.sql`:
+Migrations `0021_platform_and_tenant_schemas.sql` and `0022_tenant_id_rls_and_classes.sql` (numbers `0013`
+onward were already taken by the forecast and belief migrations; built 2026-11-16):
 
 1. `platform.tenants`, `platform.users`, `platform.plans`.
 2. `tenant.members`, `tenant.sessions`, `tenant.broker_connections`, `tenant.data_keys`,

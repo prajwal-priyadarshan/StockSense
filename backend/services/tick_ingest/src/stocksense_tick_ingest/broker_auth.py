@@ -14,21 +14,21 @@ from __future__ import annotations
 
 import asyncio
 
-from cryptography.fernet import Fernet
 from kiteconnect import KiteConnect
+from stocksense_security import Vault
 
 
 class EncryptedTokenStore:
     """Encrypts/decrypts the access token at rest with a Fernet key (symmetric, authenticated)."""
 
     def __init__(self, key: bytes) -> None:
-        self._fernet = Fernet(key)
+        self._vault = Vault(key)
 
     def encrypt(self, access_token: str) -> bytes:
-        return self._fernet.encrypt(access_token.encode("utf-8"))
+        return self._vault.encrypt(access_token)
 
     def decrypt(self, encrypted: bytes) -> str:
-        return self._fernet.decrypt(encrypted).decode("utf-8")
+        return self._vault.decrypt(encrypted)
 
 
 class BrokerAuth:

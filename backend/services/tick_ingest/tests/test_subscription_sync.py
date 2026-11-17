@@ -5,6 +5,7 @@ from typing import Any
 
 from stocksense_clock import ReplayClock
 from stocksense_domain import Instrument, Symbol
+from stocksense_tenancy import TenantContext
 from stocksense_tick_ingest.subscription_manager import SubscriptionManager
 from stocksense_tick_ingest.subscription_sync import SubscriptionSync
 
@@ -29,7 +30,8 @@ class FakeSymbols:
     def __init__(self, symbols: list[str]) -> None:
         self.symbols = symbols
 
-    async def current(self, key: Any, as_of: datetime) -> list[str]:  # noqa: ANN401
+    async def current(self, *args: Any) -> list[str]:  # noqa: ANN401
+        """(universe_name, as_of) for universes; (ctx, user_id, as_of) for watchlists."""
         return self.symbols
 
 
@@ -68,6 +70,7 @@ def _make(
         mapping,
         universe_name="nifty50",
         user_id=uuid.uuid4(),
+        ctx=TenantContext.for_system(uuid.uuid4()),
     )
     return sync, feed, universes, instruments, mapping
 

@@ -40,6 +40,49 @@ jobs:
       - name: Schema compatibility check
         run: uv run python -m stocksense_schemas.export --check
 
+      - name: API docs up to date
+        run: uv run scripts/export_api_docs --check
+
+  # The tenancy lint and the row-level-security isolation tests need a real database: they apply
+  # every migration to a scratch database and connect as a restricted role. On the plain `backend`
+  # job they skip, so this job is what makes them a gate.
+  isolation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: timescale/timescaledb-ha:pg16
+        env:
+          POSTGRES_USER: stocksense
+          POSTGRES_PASSWORD: stocksense
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stocksense"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_POSTGRES_ADMIN_DSN: postgresql://stocksense:stocksense@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+      - run: uv python install 3.11
+      - run: uv sync --all-packages
+      - name: Tenancy lint and isolation tests (must not skip)
+        shell: bash  # explicit, so the step runs with -e -o pipefail and a failing pytest fails it
+        run: |
+          uv run pytest tests/integration -q -rs | tee /tmp/isolation.log
+          if grep -q "SKIPPED" /tmp/isolation.log; then
+            echo "integration tests were skipped: the tenancy gate did not run"
+            exit 1
+          fi
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

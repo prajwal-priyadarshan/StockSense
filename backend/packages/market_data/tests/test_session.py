@@ -1,10 +1,10 @@
 from datetime import UTC, datetime
 from typing import Any
 
-import pyotp
 import pytest
 from stocksense_config import Settings
 from stocksense_market_data.angelone import AngelOneAuthError, AngelOneCredentials, login
+from stocksense_security import totp_code
 
 TOTP_SECRET = "JBSWY3DPEHPK3PXP"
 NOW = datetime(2026, 9, 24, 3, 45, tzinfo=UTC)
@@ -33,7 +33,7 @@ def test_login_derives_totp_from_injected_time_and_returns_tokens() -> None:
     )
     session = login(_credentials(), NOW, smart_factory=lambda api_key, root: smart)
 
-    assert smart.calls == [("A123456", "4321", pyotp.TOTP(TOTP_SECRET).at(NOW))]
+    assert smart.calls == [("A123456", "4321", totp_code(TOTP_SECRET, NOW))]
     assert session.auth_token == "Bearer jwt"
     assert session.feed_token == "feed"
     assert session.smart is smart

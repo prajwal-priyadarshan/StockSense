@@ -13,6 +13,10 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
+from stocksense_observability.metrics import counter
+
+challenges_total = counter("challenges", "Skeptic challenges raised, by check", ["check"])
+
 Action = Literal["downweight", "widen", "block"]
 
 STALE_CALENDAR_DAYS = 4
@@ -87,4 +91,6 @@ def run_skeptic(
         challenges.append(
             Challenge("conflict", "widen", tuple(sorted(BULLISH_KEYS + BEARISH_KEYS)), 1.3)
         )
+    for challenge in challenges:
+        challenges_total.labels(challenge.check).inc()
     return challenges

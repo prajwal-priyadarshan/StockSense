@@ -3,10 +3,11 @@ name = "stocksense_config"
 version = "0.1.0"
 description = "StockSense config package"
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2.9,<3", "pydantic-settings>=2.6", "stocksense_clock"]
+dependencies = ["pydantic>=2.9,<3", "pydantic-settings>=2.6", "stocksense_clock", "stocksense_tenancy"]
 
 [tool.uv.sources]
 stocksense_clock = { workspace = true }
+stocksense_tenancy = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

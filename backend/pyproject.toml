@@ -76,3 +76,6 @@ dev = [
     "types-pyyaml",
     "httpx",
 ]
+
+[tool.coverage.report]
+fail_under = 85

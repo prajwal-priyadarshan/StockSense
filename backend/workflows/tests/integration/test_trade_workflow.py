@@ -25,6 +25,8 @@ from temporalio.client import Client
 
 ADDRESS = os.environ.get("TEMPORAL_ADDRESS", Settings().temporal_address)
 NAMESPACE = os.environ.get("TEMPORAL_NAMESPACE", "default")
+CTX = Settings().owner_context()  # the owner workspace, seeded by migration 0022
+TENANT = str(CTX.tenant_id)
 
 
 def _server_up() -> bool:
@@ -55,6 +57,7 @@ async def _proposal(pool: PostgresPool, symbol: str = "INFY") -> str:
     assert snapshot is not None, f"no daily bars for {symbol}"
     now = datetime.now(UTC)
     await TradingRepository(pool).insert_proposal(
+        CTX,
         {
             "proposal_id": proposal_id,
             "proposal_key": f"{symbol}|buy|5|{proposal_id}",
@@ -69,13 +72,13 @@ async def _proposal(pool: PostgresPool, symbol: str = "INFY") -> str:
             "rationale": {"test": True},
             "created_known_time": now,
             "expires_at": now + timedelta(minutes=10),
-        }
+        },
     )
     return proposal_id
 
 
 async def _state(pool: PostgresPool, proposal_id: str) -> str:
-    row = await TradingRepository(pool).get_proposal(proposal_id)
+    row = await TradingRepository(pool).get_proposal(CTX, proposal_id)
     assert row is not None
     return str(row["state"])
 
@@ -106,13 +109,13 @@ def test_an_unanswered_proposal_expires_and_is_never_executed() -> None:
         try:
             result = await client.execute_workflow(
                 TradeProposalWorkflow.run,
-                ProposalRef(proposal_id, ttl_seconds=3),
+                ProposalRef(proposal_id, tenant_id=TENANT, ttl_seconds=3),
                 id=f"trade-expiry-{proposal_id}",
                 task_queue="stocksense",
             )
             assert result["state"] == "expired"
             assert await _state(pool, proposal_id) == "expired"
-            orders = await TradingRepository(pool).list_orders(200)
+            orders = await TradingRepository(pool).list_orders(CTX, 200)
             assert not any(o["proposal_id"] == proposal_id for o in orders)
         finally:
             worker.terminate()
@@ -133,7 +136,7 @@ def test_a_rejected_proposal_never_reaches_the_broker() -> None:
         try:
             handle = await client.start_workflow(
                 TradeProposalWorkflow.run,
-                ProposalRef(proposal_id, ttl_seconds=120),
+                ProposalRef(proposal_id, tenant_id=TENANT, ttl_seconds=120),
                 id=f"trade-reject-{proposal_id}",
                 task_queue="stocksense",
             )
@@ -141,7 +144,7 @@ def test_a_rejected_proposal_never_reaches_the_broker() -> None:
             await handle.signal(TradeProposalWorkflow.reject, "test-user")
             result = await handle.result()
             assert result["state"] == "rejected"
-            orders = await TradingRepository(pool).list_orders(200)
+            orders = await TradingRepository(pool).list_orders(CTX, 200)
             assert not any(o["proposal_id"] == proposal_id for o in orders)
         finally:
             worker.terminate()
@@ -163,7 +166,7 @@ def test_an_approved_order_goes_through_the_oms_with_a_legal_transition_path() -
         try:
             handle = await client.start_workflow(
                 TradeProposalWorkflow.run,
-                ProposalRef(proposal_id, ttl_seconds=120),
+                ProposalRef(proposal_id, tenant_id=TENANT, ttl_seconds=120),
                 id=f"trade-approve-{proposal_id}",
                 task_queue="stocksense",
             )
@@ -171,9 +174,11 @@ def test_an_approved_order_goes_through_the_oms_with_a_legal_transition_path() -
             await handle.signal(TradeProposalWorkflow.approve, "test-user")
             result = await handle.result()
             assert result["state"] in LEGAL_FROM_APPROVED, result
-            orders = [o for o in await repo.list_orders(200) if o["proposal_id"] == proposal_id]
+            orders = [
+                o for o in await repo.list_orders(CTX, 200) if o["proposal_id"] == proposal_id
+            ]
             assert len(orders) == 1
-            steps = await repo.transitions_of(orders[0]["client_order_id"])
+            steps = await repo.transitions_of(CTX, orders[0]["client_order_id"])
             assert steps[0]["from_state"] == "approved", "the first step must start from approved"
             assert all(s["from_state"] != "proposed" for s in steps)
         finally:
@@ -193,11 +198,11 @@ def test_the_kill_switch_cancels_an_approved_order_instead_of_sending_it() -> No
         client = await Client.connect(ADDRESS, namespace=NAMESPACE)
         worker = _worker()
         proposal_id = await _proposal(pool)
-        await repo.set_killswitch(active=True, reason="test", by="test", at=datetime.now(UTC))
+        await repo.set_killswitch(CTX, active=True, reason="test", by="test", at=datetime.now(UTC))
         try:
             handle = await client.start_workflow(
                 TradeProposalWorkflow.run,
-                ProposalRef(proposal_id, ttl_seconds=120),
+                ProposalRef(proposal_id, tenant_id=TENANT, ttl_seconds=120),
                 id=f"trade-kill-{proposal_id}",
                 task_queue="stocksense",
             )
@@ -205,15 +210,17 @@ def test_the_kill_switch_cancels_an_approved_order_instead_of_sending_it() -> No
             await handle.signal(TradeProposalWorkflow.approve, "test-user")
             result = await handle.result()
             assert result["state"] == "cancelled"
-            orders = [o for o in await repo.list_orders(200) if o["proposal_id"] == proposal_id]
+            orders = [
+                o for o in await repo.list_orders(CTX, 200) if o["proposal_id"] == proposal_id
+            ]
             assert orders[0]["state"] == "cancelled"
             assert not any(
                 s["to_state"] == "submitted"
-                for s in await repo.transitions_of(orders[0]["client_order_id"])
+                for s in await repo.transitions_of(CTX, orders[0]["client_order_id"])
             )
         finally:
             await repo.set_killswitch(
-                active=False, reason="test cleared", by="test", at=datetime.now(UTC)
+                CTX, active=False, reason="test cleared", by="test", at=datetime.now(UTC)
             )
             worker.terminate()
             worker.wait()

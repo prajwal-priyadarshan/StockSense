@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from stocksense_clock import Clock
@@ -37,6 +38,7 @@ class TickIngestHandler:
         self._gap_detector = gap_detector
         self._archive = archive
         self._instrument_to_symbol = instrument_to_symbol
+        self.last_tick_at: datetime | None = None
 
     async def handle_batch(self, raw_ticks: list[dict[str, Any]]) -> None:
         for raw in raw_ticks:
@@ -44,6 +46,7 @@ class TickIngestHandler:
 
     async def _handle_one(self, raw: dict[str, Any]) -> None:
         received_at = self._clock.now()
+        self.last_tick_at = received_at
         payload = normalise_tick(raw, received_at)
         ticks_ingested_total.inc()
 

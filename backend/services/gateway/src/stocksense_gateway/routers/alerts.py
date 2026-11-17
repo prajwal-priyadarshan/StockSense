@@ -11,6 +11,9 @@ from pydantic import BaseModel, Field
 from stocksense_alerts.sentinel import Rule
 from stocksense_data_access.alerts_repo import RuleRow
 
+from stocksense_gateway.auth import require_writer
+from stocksense_gateway.auth import tenant_of as ctx_of
+
 router = APIRouter()
 
 
@@ -33,13 +36,15 @@ async def create_rule(body: RuleIn, request: Request) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     state = request.app.state.app_state
+    ctx = require_writer(request)
     await state.alerts_repo.save_rule(
+        ctx,
         RuleRow(
             rule_id=body.rule_id,
             expression=body.expression,
             severity=body.severity,
             cooldown_seconds=int(body.cooldown_hours * 3600),
-        )
+        ),
     )
     return {"rule_id": body.rule_id, "expression": body.expression}
 
@@ -47,7 +52,8 @@ async def create_rule(body: RuleIn, request: Request) -> dict[str, Any]:
 @router.get("/alerts")
 async def list_alerts(request: Request, limit: int = 50) -> list[dict[str, Any]]:
     state = request.app.state.app_state
-    rows = await state.alerts_repo.recent_alerts(max(1, min(limit, 200)))
+    ctx = ctx_of(request)
+    rows = await state.alerts_repo.recent_alerts(ctx, max(1, min(limit, 200)))
     return [
         {
             "alert_id": r["alert_id"],

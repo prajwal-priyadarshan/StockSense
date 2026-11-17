@@ -20,6 +20,13 @@ end
 """
 
 
+_INCR_WITH_TTL_SCRIPT = """
+local n = redis.call("incr", KEYS[1])
+if n == 1 then redis.call("expire", KEYS[1], ARGV[1]) end
+return n
+"""
+
+
 class RedisClient:
     def __init__(self, url: str) -> None:
         # decode_responses=True guarantees str (not bytes) at runtime; the stubs don't encode
@@ -82,6 +89,24 @@ class RedisClient:
     async def release_lock(self, name: str, token: str) -> None:
         """Release the lock only if `token` still holds it (never releases another owner's lock)."""
         await self._redis.eval(_RELEASE_IF_OWNER_SCRIPT, 1, f"lock:{name}", token)
+
+    # --- Plain values (e.g. stored HTTP idempotency responses) ---
+    async def get(self, key: str) -> str | None:
+        return cast("str | None", await self._redis.get(key))
+
+    async def set_if_absent(self, key: str, value: str, ttl_seconds: int) -> bool:
+        """True if the key was absent and is now set (an atomic claim)."""
+        return bool(await self._redis.set(key, value, nx=True, ex=ttl_seconds))
+
+    async def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        await self._redis.set(key, value, ex=ttl_seconds)
+
+    async def incr(self, key: str, ttl_seconds: int) -> int:
+        """Atomically add one, setting the expiry on first use (a quota window counter)."""
+        return int(await self._redis.eval(_INCR_WITH_TTL_SCRIPT, 1, key, ttl_seconds))
+
+    async def delete(self, key: str) -> None:
+        await self._redis.delete(key)
 
     # --- Idempotency (`idem:{consumer}:{event_id}`) ---
     async def mark_processed_if_new(self, consumer: str, event_id: str, ttl_seconds: int) -> bool:

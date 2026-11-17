@@ -1,0 +1,347 @@
+# StockSense API
+
+Generated from the gateway's OpenAPI schema by `backend/scripts/export_api_docs`.
+Do not edit by hand; CI runs `export_api_docs --check`.
+Every route except `/v1/auth/login` requires a bearer token.
+
+Title: StockSense API Gateway
+
+| Method | Path | Summary | Request body | Response |
+|---|---|---|---|---|
+| GET | `/healthz` | Healthz |  | 200 object |
+| GET | `/metrics` | Metrics |  | 200  |
+| GET | `/readyz` | Readyz |  | 200  |
+| POST | `/v1/alert-rules` | Create Rule | RuleIn | 201 object |
+| GET | `/v1/alerts` | List Alerts |  | 200 object[] |
+| POST | `/v1/analysis` | Start Analysis |  | 202 AnalysisStarted |
+| GET | `/v1/analysis/{workflow_id}` | Get Analysis |  | 200 object |
+| GET | `/v1/analysis/{workflow_id}/stream` | Stream Analysis |  | 200  |
+| POST | `/v1/auth/login` | Login | LoginRequest | 200 LoginResponse |
+| POST | `/v1/auth/logout` | Logout | RefreshRequest | 204  |
+| POST | `/v1/auth/refresh` | Refresh | RefreshRequest | 200 TokenResponse |
+| POST | `/v1/auth/register` | Register | RegisterRequest | 201 RegisterResponse |
+| POST | `/v1/auth/session` | Email Login | EmailLoginRequest | 200 TokenResponse |
+| GET | `/v1/calibration` | Get Calibration |  | 200 CalibrationResponse |
+| POST | `/v1/chat/sessions` | Create Session |  | 201 SessionCreated |
+| POST | `/v1/chat/sessions/{session_id}/messages` | Post Message | MessageIn | 200  |
+| GET | `/v1/dashboard` | Get Dashboard |  | 200 DashboardResponse |
+| GET | `/v1/killswitch` | Get Killswitch |  | 200 object |
+| POST | `/v1/killswitch` | Set Killswitch | KillSwitchIn | 200 object |
+| GET | `/v1/me` | Me |  | 200 MeResponse |
+| GET | `/v1/me/tenants` | My Tenants |  | 200 MembershipOut[] |
+| POST | `/v1/me/tenants` | Create Workspace | WorkspaceRequest | 201 TokenResponse |
+| POST | `/v1/me/tenants/{tenant_id}/token` | Switch Tenant |  | 200 TokenResponse |
+| GET | `/v1/orders` | List Orders |  | 200 object[] |
+| GET | `/v1/orders/{client_order_id}` | Get Order |  | 200 object |
+| GET | `/v1/portfolio` | Portfolio |  | 200 object |
+| GET | `/v1/proposals` | List Proposals |  | 200 object[] |
+| GET | `/v1/proposals/{proposal_id}` | Get Proposal |  | 200 object |
+| POST | `/v1/proposals/{proposal_id}/approve` | Approve |  | 202 object |
+| POST | `/v1/proposals/{proposal_id}/reject` | Reject |  | 202 object |
+| GET | `/v1/screener` | Get Screener |  | 200 ScreenerResponse |
+| GET | `/v1/stocks/{symbol}` | Get Stock Page |  | 200 StockPageResponse |
+| GET | `/v1/stocks/{symbol}/evidence` | Get Stock Evidence |  | 200 EvidenceModel[] |
+| GET | `/v1/system/status` | Get System Status |  | 200 SystemStatusResponse |
+| GET | `/v1/tenant/members` | List Members |  | 200 object[] |
+| POST | `/v1/tenant/members` | Add Member | MemberRequest | 201 object |
+| PATCH | `/v1/tenant/members/{user_id}` | Change Role | RoleRequest | 204  |
+| DELETE | `/v1/tenant/members/{user_id}` | Remove Member |  | 204  |
+| GET | `/v1/watchlist` | Get Watchlist |  | 200 WatchlistResponse |
+| PUT | `/v1/watchlist` | Put Watchlist | WatchlistUpdateRequest | 200 WatchlistResponse |
+
+## Schemas
+
+### AnalysisStarted
+
+| Field | Type | Required |
+|---|---|---|
+| `workflow_id` | string | yes |
+| `status` | string | yes |
+
+### BarModel
+
+| Field | Type | Required |
+|---|---|---|
+| `bar_start` | string | yes |
+| `bar_end` | string | yes |
+| `open` | number | yes |
+| `high` | number | yes |
+| `low` | number | yes |
+| `close` | number | yes |
+| `volume` | integer | yes |
+| `vwap` | number/null | no |
+| `is_final` | boolean | no |
+
+### BeliefModel
+
+| Field | Type | Required |
+|---|---|---|
+| `horizon` | integer | yes |
+| `issue_date` | string | yes |
+| `probabilities` | object | yes |
+| `total_weight` | number | yes |
+| `no_edge` | boolean | yes |
+| `no_edge_reasons` | string[] | yes |
+| `top_evidence` | [][] | yes |
+| `challenges` | string[] | no |
+
+### BeliefSummaryModel
+
+| Field | Type | Required |
+|---|---|---|
+| `horizon` | integer | yes |
+| `rerate` | number | yes |
+| `range` | number | yes |
+| `derate` | number | yes |
+| `no_edge` | boolean | yes |
+
+### CalibrationResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `resolved_forecasts` | integer | yes |
+| `windows` | CalibrationWindowModel[] | yes |
+
+### CalibrationWindowModel
+
+| Field | Type | Required |
+|---|---|---|
+| `model` | string | yes |
+| `horizon` | integer | yes |
+| `window` | integer | yes |
+| `n` | integer | yes |
+| `coverage_50` | number | yes |
+| `coverage_80` | number | yes |
+| `coverage_90` | number | yes |
+| `mean_crps` | number | yes |
+| `mean_brier` | number | yes |
+
+### DashboardResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `market_status` | string | yes |
+| `quotes` | QuoteModel[] | yes |
+| `seq` | integer | yes |
+
+### EmailLoginRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `email` | string | yes |
+| `password` | string | yes |
+| `tenant_id` | string/null | no |
+
+### EvidenceModel
+
+| Field | Type | Required |
+|---|---|---|
+| `evidence_key` | string | yes |
+| `source` | string | yes |
+| `cluster_id` | string | yes |
+| `valid_date` | string | yes |
+| `half_life_sessions` | number | yes |
+
+### ForecastModel
+
+| Field | Type | Required |
+|---|---|---|
+| `forecast_id` | string | yes |
+| `model` | string | yes |
+| `horizon` | integer | yes |
+| `issue_date` | string | yes |
+| `maturity_date` | string | yes |
+| `issue_close` | number | yes |
+| `price_quantiles` | object | yes |
+| `scenario_probs` | object | yes |
+
+### HTTPValidationError
+
+| Field | Type | Required |
+|---|---|---|
+| `detail` | ValidationError[] | no |
+
+### KillSwitchIn
+
+| Field | Type | Required |
+|---|---|---|
+| `active` | boolean | yes |
+| `reason` | string | yes |
+| `password` | string | yes |
+
+### LoginRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `password` | string | yes |
+
+### LoginResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `token` | string | yes |
+
+### MeResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `user_id` | string | yes |
+| `tenant_id` | string | yes |
+| `role` | string | yes |
+
+### MemberRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `email` | string | yes |
+| `role` | string | yes |
+
+### MembershipOut
+
+| Field | Type | Required |
+|---|---|---|
+| `tenant_id` | string | yes |
+| `name` | string | yes |
+| `role` | string | yes |
+| `status` | string | yes |
+
+### MessageIn
+
+| Field | Type | Required |
+|---|---|---|
+| `content` | string | yes |
+
+### QuoteModel
+
+| Field | Type | Required |
+|---|---|---|
+| `symbol` | string | yes |
+| `ltp` | number | yes |
+| `change` | number | yes |
+| `change_pct` | number | yes |
+| `volume` | integer | yes |
+| `realized_vol` | number/null | no |
+| `volume_z_score` | number/null | no |
+| `belief` | BeliefSummaryModel/null | no |
+
+### RefreshRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `refresh_token` | string | yes |
+
+### RegisterRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `email` | string | yes |
+| `password` | string | yes |
+| `workspace_name` | string/null | no |
+
+### RegisterResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `access_token` | string | yes |
+| `refresh_token` | string | yes |
+| `expires_in` | integer | yes |
+| `tenant_id` | string | yes |
+| `role` | string | yes |
+| `user_id` | string | yes |
+
+### RoleRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `role` | string | yes |
+
+### RuleIn
+
+| Field | Type | Required |
+|---|---|---|
+| `rule_id` | string | yes |
+| `expression` | string | yes |
+| `severity` | string | no |
+| `cooldown_hours` | number | no |
+
+### ScreenerItem
+
+| Field | Type | Required |
+|---|---|---|
+| `symbol` | string | yes |
+| `horizon` | integer | yes |
+| `score` | number | yes |
+| `probabilities` | object | yes |
+| `no_edge` | boolean | yes |
+| `reasons` | string[] | yes |
+
+### ScreenerResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `horizon` | integer | yes |
+| `rerate` | ScreenerItem[] | yes |
+| `derate` | ScreenerItem[] | yes |
+| `no_edge` | integer | yes |
+
+### SessionCreated
+
+| Field | Type | Required |
+|---|---|---|
+| `session_id` | string | yes |
+
+### StockPageResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `symbol` | string | yes |
+| `quote` | QuoteModel | yes |
+| `bars_1m` | BarModel[] | yes |
+| `forecasts` | ForecastModel[] | no |
+| `beliefs` | BeliefModel[] | no |
+
+### SystemStatusResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `feed_status` | string | yes |
+| `market_session` | string | yes |
+| `source_health` | object | yes |
+
+### TokenResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `access_token` | string | yes |
+| `refresh_token` | string | yes |
+| `expires_in` | integer | yes |
+| `tenant_id` | string | yes |
+| `role` | string | yes |
+
+### ValidationError
+
+| Field | Type | Required |
+|---|---|---|
+| `loc` | [] | yes |
+| `msg` | string | yes |
+| `type` | string | yes |
+| `input` | any | no |
+| `ctx` | object | no |
+
+### WatchlistResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `symbols` | string[] | yes |
+
+### WatchlistUpdateRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `symbols` | string[] | yes |
+
+### WorkspaceRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `name` | string | yes |

@@ -210,7 +210,7 @@ count.
 2. **A status page**, updated from monitoring rather than by hand, because the first thing a user
    does when the product looks broken is look for confirmation.
 3. **An incident process**: severity definitions, who is called, the communication template, and the
-   post-mortem requirement. `ops/runbooks/suspected-data-leak.md` is the one to write first, because
+   post-mortem requirement. `docs/runbooks/suspected-data-leak.md` is the one to write first, because
    it is the incident with the worst consequences and the least room for improvisation.
 4. **Support tooling**: the admin surface from [`TRD.md`](TRD.md) §7.1, consented support sessions,
    and a tenant-metadata view with content redacted by default.
@@ -236,7 +236,7 @@ and refuses to report ready if any item fails.
 
 ### 6.10 Runbooks
 
-Write and **walk through once each**, in `ops/runbooks/`: `token-expired.md`, `feed-down.md`,
+Write and **walk through once each**, in `docs/runbooks/`: `token-refresh.md`, `feed-down.md`,
 `reconciliation-mismatch.md`, `stuck-order.md`, `kill-switch.md`, `llm-outage.md`,
 `database-recovery.md`, `tenant-data-request.md`, `suspected-data-leak.md`,
 `incident-template.md`. A runbook that has never been followed is a draft.

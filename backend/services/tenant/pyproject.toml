@@ -1,0 +1,26 @@
+[project]
+name = "stocksense_tenant"
+version = "0.1.0"
+description = "StockSense tenant service: accounts, workspaces, members, broker connections, suspension, export and deletion, with a hash-chained audit log (ADR-0013 to 0015)"
+requires-python = ">=3.11"
+dependencies = [
+    "stocksense_clock",
+    "stocksense_config",
+    "stocksense_data_access",
+    "stocksense_security",
+    "stocksense_tenancy",
+]
+
+[tool.uv.sources]
+stocksense_clock = { workspace = true }
+stocksense_config = { workspace = true }
+stocksense_data_access = { workspace = true }
+stocksense_security = { workspace = true }
+stocksense_tenancy = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stocksense_tenant"]

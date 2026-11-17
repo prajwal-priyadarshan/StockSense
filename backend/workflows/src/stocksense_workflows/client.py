@@ -1,6 +1,8 @@
-"""Start deep-analysis runs. The workflow id is deterministic for (symbol, horizon, snapshot), so a
-second request for the same snapshot joins the existing run instead of starting new work: that is
-the cache (PHASE-06 §6.1)."""
+"""Start deep-analysis runs. The workflow id is deterministic for (tenant, symbol, horizon,
+snapshot), so a second request by the same tenant for the same snapshot joins the existing run
+instead of starting new work: that is the cache (PHASE-06 §6.1). The tenant is part of the id so
+one tenant can never join, or be answered from, another tenant's run (sharing across tenants is
+ADR-0019, not yet built)."""
 
 from __future__ import annotations
 
@@ -18,8 +20,8 @@ DEEP_ANALYSIS_WORKFLOW = "DeepAnalysisWorkflow"
 EOD_WORKFLOW = "EodWorkflow"
 
 
-def analysis_workflow_id(symbol: str, horizon: int, snapshot: date) -> str:
-    return f"deep-{symbol.upper()}-h{horizon}-{snapshot.isoformat()}"
+def analysis_workflow_id(tenant_id: str, symbol: str, horizon: int, snapshot: date) -> str:
+    return f"deep-{tenant_id}-{symbol.upper()}-h{horizon}-{snapshot.isoformat()}"
 
 
 def eod_workflow_id(as_of: date) -> str:
@@ -27,14 +29,15 @@ def eod_workflow_id(as_of: date) -> str:
 
 
 async def start_deep_analysis(
-    client: Client, *, symbol: str, horizon: int, snapshot: date
+    client: Client, *, tenant_id: str, symbol: str, horizon: int, snapshot: date
 ) -> WorkflowHandle[Any, Any]:
-    workflow_id = analysis_workflow_id(symbol, horizon, snapshot)
+    workflow_id = analysis_workflow_id(tenant_id, symbol, horizon, snapshot)
     request = AnalysisRequest(
         workflow_id=workflow_id,
         symbol=symbol.upper(),
         horizon=horizon,
         snapshot_date=snapshot.isoformat(),
+        tenant_id=tenant_id,
     )
     handle: WorkflowHandle[Any, Any] = await client.start_workflow(
         DEEP_ANALYSIS_WORKFLOW,

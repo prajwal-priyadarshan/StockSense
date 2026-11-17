@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "StockSense Temporal workflows: the end-of-day cycle and deep analysis, durable across worker restarts (PHASE-06)"
 requires-python = ">=3.11"
 dependencies = [
+    "stocksense_tenancy",
     "temporalio>=1.7",
     "stocksense_alerts",
     "stocksense_auditor",
@@ -13,6 +14,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+stocksense_tenancy = { workspace = true }
 stocksense_alerts = { workspace = true }
 stocksense_auditor = { workspace = true }
 stocksense_clock = { workspace = true }

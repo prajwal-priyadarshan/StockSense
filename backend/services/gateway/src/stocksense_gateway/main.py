@@ -1,14 +1,14 @@
 """API gateway v0 entrypoint (PHASE-02 §6.8): `/v1/dashboard`, `/v1/stocks/{symbol}`,
 `/v1/watchlist`, `/v1/system/status`, plus `/healthz`, `/readyz`, `/metrics`.
 
-StockSense is single-user in v1 (TRD §7.1) — `DEFAULT_USER_ID` is a fixed sentinel rather than a
-real multi-user identity system.
+Every request acts for the tenant in its verified access token (`auth.require_auth` sets
+`request.state.ctx`); no handler runs without one. The single-password login mints a token for the
+owner workspace until registration exists (REMAINING-WORK A-34).
 """
 
 from __future__ import annotations
 
 import hmac
-import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
@@ -41,14 +41,20 @@ from stocksense_observability import (
     render_latest,
     run_checks,
 )
+from stocksense_quotas import QuotaService
+from stocksense_security import KeyRing
+from stocksense_tenancy import TenantContext
+from stocksense_tenant import TenantService
 from stocksense_workflows.client import start_deep_analysis, start_eod_refresh
 from stocksense_workflows.trading import TradeProposalWorkflow
 from stocksense_workflows.trading_activities import cancel_open_orders
 from temporalio.client import Client
 from temporalio.service import RPCError, RPCStatusCode
 
-from stocksense_gateway.auth import require_auth
+from stocksense_gateway.auth import enforce_rate_limit, require_auth
+from stocksense_gateway.hardening import install_hardening
 from stocksense_gateway.routers import (
+    accounts,
     alerts,
     analysis,
     calibration,
@@ -63,7 +69,6 @@ from stocksense_gateway.routers import (
 from stocksense_gateway.routers import auth as auth_router
 
 SERVICE_NAME = "gateway"
-DEFAULT_USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
 
 class AppState:
@@ -86,16 +91,39 @@ class AppState:
         self.llm = _build_llm(self.settings, self.clock)
         self.watchlist_repo = WatchlistRepository(self.postgres)
         self.live_state = LiveStateStore(self.redis)
+        self.quota = QuotaService(self.redis, self.clock.now)
         self.belief_hot_copy = BeliefHotCopy(self.redis)
-        self.default_user_id = DEFAULT_USER_ID
+        # The single-password login (REMAINING-WORK A-34) authenticates as this owner workspace.
+        # It is used only to mint the token; every request then acts for the tenant in its token.
+        self.owner_ctx = self.settings.owner_context()
+        # Accounts (A-34): its own pool, as the `stocksense_tenantsvc` login, and only when the
+        # password and master key are configured.
+        self.tenant_pool: PostgresPool | None = None
+        self.tenant_service: TenantService | None = None
+        dsn = self.settings.tenant_service_dsn
+        if dsn is not None and self.settings.platform_master_key is not None:
+            self.tenant_pool = PostgresPool(dsn)
+            self.tenant_service = TenantService.from_secrets(
+                self.tenant_pool,
+                master_key_b64=self.settings.platform_master_key.get_secret_value(),
+                signing_secret=self.settings.gateway_jwt_secret.get_secret_value(),
+                retired_signing_secrets=tuple(
+                    s.get_secret_value() for s in self.settings.gateway_jwt_retired_secrets
+                ),
+                clock=self.clock,
+            )
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
         configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
         await self.postgres.open()
+        if self.tenant_pool is not None:
+            await self.tenant_pool.open()
 
     async def stop(self) -> None:
         await self.redis.close()
+        if self.tenant_pool is not None:
+            await self.tenant_pool.close()
         await self.postgres.close()
 
     async def readiness_checks(self) -> dict[str, HealthCheck]:
@@ -108,9 +136,15 @@ class AppState:
             )
         return self._temporal
 
-    async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str:
+    async def start_analysis(
+        self, ctx: TenantContext, symbol: str, horizon: int, snapshot: date
+    ) -> str:
         handle = await start_deep_analysis(
-            await self._temporal_client(), symbol=symbol, horizon=horizon, snapshot=snapshot
+            await self._temporal_client(),
+            tenant_id=str(ctx.tenant_id),
+            symbol=symbol,
+            horizon=horizon,
+            snapshot=snapshot,
         )
         return str(handle.id)
 
@@ -160,13 +194,15 @@ class AppState:
         expected = self.settings.gateway_login_password.get_secret_value()
         return hmac.compare_digest(password.encode(), expected.encode())
 
-    async def set_killswitch(self, *, active: bool, reason: str, by: str) -> list[str]:
+    async def set_killswitch(
+        self, ctx: TenantContext, *, active: bool, reason: str, by: str
+    ) -> list[str]:
         """Set the kill switch. Activating it cancels open orders in the same request."""
         now = self.clock.now()
-        await self.trading_repo.set_killswitch(active=active, reason=reason, by=by, at=now)
+        await self.trading_repo.set_killswitch(ctx, active=active, reason=reason, by=by, at=now)
         if not active:
             return []
-        return await cancel_open_orders(self.postgres, now)
+        return await cancel_open_orders(self.postgres, ctx, now)
 
     async def known_symbols(self) -> set[str]:
         """Symbols the system has daily bars for. The Conductor only routes to these."""
@@ -191,7 +227,7 @@ class AppStateProtocol(Protocol):
     belief_hot_copy: BeliefHotCopy
     clock: Clock
     redis: RedisClient
-    default_user_id: uuid.UUID
+    owner_ctx: TenantContext
 
     async def start(self) -> None: ...
     async def stop(self) -> None: ...
@@ -199,8 +235,12 @@ class AppStateProtocol(Protocol):
     async def known_symbols(self) -> set[str]: ...
     async def signal_proposal(self, proposal_id: str, decision: str, by: str) -> None: ...
     def reauthenticate(self, password: str) -> bool: ...
-    async def set_killswitch(self, *, active: bool, reason: str, by: str) -> list[str]: ...
-    async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str: ...
+    async def set_killswitch(
+        self, ctx: TenantContext, *, active: bool, reason: str, by: str
+    ) -> list[str]: ...
+    async def start_analysis(
+        self, ctx: TenantContext, symbol: str, horizon: int, snapshot: date
+    ) -> str: ...
     async def analysis_status(self, workflow_id: str) -> str | None: ...
     async def analysis_progress(self, workflow_id: str) -> list[str] | None: ...
     async def refresh_stale_belief(self) -> str: ...
@@ -222,7 +262,12 @@ def _build_llm(settings: Settings, clock: Clock) -> LLMGateway | None:
     )
 
 
-def create_app(app_state: AppStateProtocol, *, jwt_secret: str = "dev-secret") -> FastAPI:
+def create_app(
+    app_state: AppStateProtocol,
+    *,
+    jwt_secret: str = "dev-only-insecure-secret-change-me",
+    retired_jwt_secrets: tuple[str, ...] = (),
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.app_state = app_state
@@ -245,19 +290,46 @@ def create_app(app_state: AppStateProtocol, *, jwt_secret: str = "dev-secret") -
         allow_headers=["*"],
     )
 
-    app.include_router(auth_router.router, prefix="/v1")
+    install_hardening(app)
 
-    auth_dependency = Depends(require_auth(jwt_secret))
-    app.include_router(dashboard.router, prefix="/v1", dependencies=[auth_dependency])
-    app.include_router(stocks.router, prefix="/v1", dependencies=[auth_dependency])
-    app.include_router(calibration.router, prefix="/v1", dependencies=[auth_dependency])
-    app.include_router(screener.router, prefix="/v1", dependencies=[auth_dependency])
-    app.include_router(chat.router, prefix="/v1", dependencies=[auth_dependency])
-    app.include_router(alerts.router, prefix="/v1", dependencies=[auth_dependency])
-    app.include_router(analysis.router, prefix="/v1", dependencies=[auth_dependency])
-    app.include_router(trading.router, prefix="/v1", dependencies=[auth_dependency])
-    app.include_router(watchlist.router, prefix="/v1", dependencies=[auth_dependency])
-    app.include_router(system.router, prefix="/v1", dependencies=[auth_dependency])
+    app.include_router(auth_router.router, prefix="/v1")
+    app.include_router(accounts.public, prefix="/v1")
+
+    keys = KeyRing.from_secrets(jwt_secret, retired_jwt_secrets)
+    app.state.jwt_keys = keys
+    auth_dependency = Depends(require_auth(keys))
+    limit_dependency = Depends(enforce_rate_limit)
+    app.include_router(
+        dashboard.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(
+        stocks.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(
+        calibration.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(
+        screener.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(chat.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency])
+    app.include_router(
+        alerts.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(
+        analysis.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(
+        trading.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(
+        watchlist.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(
+        system.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(
+        accounts.private, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -283,7 +355,13 @@ def main() -> None:
     import uvicorn
 
     settings = Settings()
-    app = create_app(AppState(settings), jwt_secret=settings.gateway_jwt_secret.get_secret_value())
+    app = create_app(
+        AppState(settings),
+        jwt_secret=settings.gateway_jwt_secret.get_secret_value(),
+        retired_jwt_secrets=tuple(
+            s.get_secret_value() for s in settings.gateway_jwt_retired_secrets
+        ),
+    )
     uvicorn.run(app, host="0.0.0.0", port=8004)  # noqa: S104 - dev/container bind-all is intended
 
 

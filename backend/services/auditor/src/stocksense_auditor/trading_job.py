@@ -23,6 +23,7 @@ from stocksense_data_access import (
     PostgresPool,
     TradingRepository,
 )
+from stocksense_tenancy import TenantContext
 from stocksense_trading.policy import PolicyProposal, TradingPolicy, propose
 from stocksense_trading.positions import Position, portfolio_pnl
 from stocksense_trading.risk import PortfolioContext, Proposal, RiskLimits, approved, evaluate_all
@@ -41,8 +42,10 @@ class CreatedProposal:
     state: str
 
 
-def _proposal_id(key: str, as_of: str) -> str:
-    return hashlib.sha256(f"{key}|{as_of}".encode()).hexdigest()[:32]
+def _proposal_id(tenant_id: str, key: str, as_of: str) -> str:
+    """Includes the tenant, so two tenants proposing the same trade get different ids (and
+    different `trade-{id}` workflows)."""
+    return hashlib.sha256(f"{tenant_id}|{key}|{as_of}".encode()).hexdigest()[:32]
 
 
 def _quantiles_for(forecasts: list[Any], horizon: int) -> dict[float, float] | None:
@@ -54,6 +57,7 @@ def _quantiles_for(forecasts: list[Any], horizon: int) -> dict[float, float] | N
 
 async def propose_trades(
     pool: PostgresPool,
+    ctx: TenantContext,
     now: datetime,
     *,
     policy: TradingPolicy | None = None,
@@ -68,15 +72,16 @@ async def propose_trades(
         p["symbol"]: Position(
             p["symbol"], int(p["quantity"]), float(p["average_cost"]), float(p["realised_pnl"])
         )
-        for p in await repo.positions()
+        for p in await repo.positions(ctx)
     }
 
     # The daily-loss monitor runs first: a breach switches trading off before anything is proposed.
     loss_context = await _portfolio_context(repo, positions, snapshot_marks={})
     if loss_context.daily_pnl <= -lim.max_daily_loss:
-        kill = await repo.killswitch()
+        kill = await repo.killswitch(ctx)
         if not kill["active"]:
             await repo.set_killswitch(
+                ctx,
                 active=True,
                 reason=f"daily P&L {loss_context.daily_pnl:,.0f} breached the "
                 f"{lim.max_daily_loss:,.0f} limit",
@@ -113,8 +118,11 @@ async def propose_trades(
             lim,
         )
         state = State.RISK_CHECKED if approved(results) else State.REJECTED
-        proposal_id = _proposal_id(drafted.proposal_key, str(belief["issue_date"]))
+        proposal_id = _proposal_id(
+            str(ctx.tenant_id), drafted.proposal_key, str(belief["issue_date"])
+        )
         inserted = await repo.insert_proposal(
+            ctx,
             {
                 "proposal_id": proposal_id,
                 "proposal_key": drafted.proposal_key,
@@ -129,11 +137,12 @@ async def propose_trades(
                 "rationale": dict(drafted.rationale),
                 "created_known_time": now,
                 "expires_at": now + APPROVAL_TTL,
-            }
+            },
         )
         if not inserted:
             continue  # a live proposal for this key already exists
         await repo.set_proposal_state(
+            ctx,
             proposal_id,
             state.value,
             risk_results=[r.__dict__ for r in results],

@@ -110,3 +110,15 @@ def test_ensure_bucket_reraises_unexpected_errors() -> None:
         mock.create_bucket.assert_not_called()
 
     asyncio.run(run())
+
+
+def test_delete_prefix_refuses_an_unsafe_prefix() -> None:
+    import asyncio
+
+    import pytest
+    from stocksense_data_access import ObjectStoreClient
+
+    client = ObjectStoreClient("http://localhost:1", "k", "s", "b")
+    for bad in ("", "a", "tenants/abc", "/"):
+        with pytest.raises(ValueError):
+            asyncio.run(client.delete_prefix(bad))

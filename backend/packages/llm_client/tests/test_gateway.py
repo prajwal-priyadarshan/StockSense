@@ -172,3 +172,64 @@ async def _test_openai_compatible_adapter_parses_a_chat_completion() -> None:
     assert response.text == "hello there"
     assert response.cost_usd == pytest.approx(2.0)  # 1M in at $1 + 0.5M out at $2 per million
     await provider.aclose()
+
+
+def _metric(name: str, **labels: str) -> float:
+    from stocksense_observability.metrics import REGISTRY
+
+    value = REGISTRY.get_sample_value(name, labels)
+    return 0.0 if value is None else value
+
+
+def test_gateway_records_calls_tokens_cost_and_latency_per_task() -> None:
+    asyncio.run(_test_gateway_records_metrics())
+
+
+async def _test_gateway_records_metrics() -> None:
+    task = "metrics_ok"
+    request = LLMRequest(system="s", user="metrics ok", model="m", purpose=task, max_tokens=50)
+    before_calls = _metric("stocksense_llm_calls_total", task=task, outcome="model")
+    before_cache = _metric("stocksense_llm_calls_total", task=task, outcome="cache")
+    before_cost = _metric("stocksense_llm_cost_total", task=task)
+    before_in = _metric("stocksense_llm_tokens_total", task=task, direction="input")
+    before_lat = _metric("stocksense_llm_latency_seconds_count", task=task)
+    gateway = _gateway(_FakeProvider(cost=0.25))
+    await gateway.complete(request)
+    await gateway.complete(request)  # served from the cache
+
+    assert _metric("stocksense_llm_calls_total", task=task, outcome="model") == before_calls + 1
+    assert _metric("stocksense_llm_calls_total", task=task, outcome="cache") == before_cache + 1
+    assert _metric("stocksense_llm_cost_total", task=task) == pytest.approx(before_cost + 0.25)
+    assert _metric("stocksense_llm_tokens_total", task=task, direction="input") == before_in + 10
+    # one provider round trip observed; the cache hit adds nothing
+    assert _metric("stocksense_llm_latency_seconds_count", task=task) == before_lat + 1
+
+
+def test_gateway_counts_budget_blocks_and_provider_errors() -> None:
+    asyncio.run(_test_gateway_counts_blocks_and_errors())
+
+
+async def _test_gateway_counts_blocks_and_errors() -> None:
+    task = "metrics_fail"
+    blocked_before = _metric("stocksense_llm_calls_total", task=task, outcome="budget_blocked")
+    error_before = _metric("stocksense_llm_calls_total", task=task, outcome="error")
+    big = LLMRequest(system="s", user="x" * 4000, model="m", purpose=task, max_tokens=50)
+    gateway = _gateway(_FakeProvider(), budget=0.001, price_per_million_tokens=(10.0, 10.0))
+    with pytest.raises(BudgetExceeded):
+        await gateway.complete(big)
+
+    class _Broken:
+        async def complete(self, request: LLMRequest) -> LLMResponse:
+            raise RuntimeError("provider down")
+
+    broken = LLMGateway(_Broken(), clock=ReplayClock(NOW), daily_budget_usd=1.0)
+    with pytest.raises(RuntimeError):
+        await broken.complete(
+            LLMRequest(system="s", user="boom", model="m", purpose=task, max_tokens=50)
+        )
+
+    assert (
+        _metric("stocksense_llm_calls_total", task=task, outcome="budget_blocked")
+        == blocked_before + 1
+    )
+    assert _metric("stocksense_llm_calls_total", task=task, outcome="error") == error_before + 1

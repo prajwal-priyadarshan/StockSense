@@ -187,7 +187,7 @@ See [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) §3 and §7. Part A added `serv
 `services/stream_engine`, `services/push`, `services/gateway`, `services/scouts/price`,
 `packages/market_data`, migrations 0005–0012, `tools/dev-dashboard` and the Grafana latency
 dashboard. Part B adds `frontend`, subscription-reference-count modules in `tick_ingest`, the
-tenant registry in `push`, and migration `0028_view_subscriptions.sql`.
+tenant registry in `push`, and a `view_subscriptions` migration (next free number; `0028` is no longer the next one).
 
 ## 8. Deliverables
 

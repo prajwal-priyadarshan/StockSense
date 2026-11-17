@@ -75,5 +75,51 @@ class ObjectStoreClient:
         body: bytes = await asyncio.to_thread(response["Body"].read)
         return body
 
+    # --- keyed objects, for tenant-prefixed data (exports, recorded LLM calls) ------------------
+
+    async def put_object(self, key: str, data: bytes, *, content_type: str | None = None) -> None:
+        extra = {"ContentType": content_type} if content_type else {}
+        await asyncio.to_thread(
+            self._client.put_object, Bucket=self._bucket, Key=key, Body=data, **extra
+        )
+
+    async def get_object(self, key: str) -> bytes:
+        return await self.get_bytes(key)
+
+    async def list_keys(self, prefix: str) -> list[str]:
+        def _list() -> list[str]:
+            keys: list[str] = []
+            token: str | None = None
+            while True:
+                kwargs: dict[str, str] = {"Bucket": self._bucket, "Prefix": prefix}
+                if token:
+                    kwargs["ContinuationToken"] = token
+                page = self._client.list_objects_v2(**kwargs)
+                keys += [obj["Key"] for obj in page.get("Contents", [])]
+                if not page.get("IsTruncated"):
+                    return keys
+                token = page["NextContinuationToken"]
+
+        return await asyncio.to_thread(_list)
+
+    async def delete_prefix(self, prefix: str) -> int:
+        """Delete every object under `prefix`; returns how many. The prefix must end with a slash,
+        so deleting `tenants/ab` can never take out `tenants/abc/...`."""
+        if not prefix.endswith("/") or len(prefix) < 3:
+            raise ValueError("a prefix to delete must end with '/' and be specific")
+        keys = await self.list_keys(prefix)
+        for key in keys:
+            await asyncio.to_thread(self._client.delete_object, Bucket=self._bucket, Key=key)
+        return len(keys)
+
+    async def presign_get(self, key: str, ttl_seconds: int = 900) -> str:
+        url: str = await asyncio.to_thread(
+            self._client.generate_presigned_url,
+            "get_object",
+            Params={"Bucket": self._bucket, "Key": key},
+            ExpiresIn=ttl_seconds,
+        )
+        return url
+
     async def ping(self) -> None:
         await asyncio.to_thread(self._client.list_buckets)

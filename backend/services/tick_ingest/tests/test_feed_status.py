@@ -90,3 +90,51 @@ def test_reporter_writes_current_status_each_interval_and_survives_errors() -> N
     asyncio.run(run())
 
     assert writes == ["connected", "degraded", "down"]
+
+
+def test_silent_connected_feed_is_degraded_during_the_session() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from stocksense_tick_ingest.feed_status import effective_feed_status
+
+    now = datetime(2026, 11, 17, 5, 0, tzinfo=UTC)
+    common = {"now": now, "in_session": True, "subscribed": True}
+    fresh = now - timedelta(seconds=3)
+    stale = now - timedelta(seconds=45)
+    assert effective_feed_status("connected", last_tick_at=fresh, **common) == "connected"
+    assert effective_feed_status("connected", last_tick_at=stale, **common) == "degraded"
+    assert effective_feed_status("connected", last_tick_at=None, **common) == "degraded"
+
+
+def test_silence_is_normal_outside_the_session_or_with_nothing_subscribed() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from stocksense_tick_ingest.feed_status import effective_feed_status
+
+    now = datetime(2026, 11, 17, 5, 0, tzinfo=UTC)
+    stale = now - timedelta(minutes=10)
+    assert (
+        effective_feed_status(
+            "connected", last_tick_at=stale, now=now, in_session=False, subscribed=True
+        )
+        == "connected"
+    )
+    assert (
+        effective_feed_status(
+            "connected", last_tick_at=stale, now=now, in_session=True, subscribed=False
+        )
+        == "connected"
+    )
+
+
+def test_other_statuses_pass_through_untouched() -> None:
+    from datetime import UTC, datetime
+
+    from stocksense_tick_ingest.feed_status import effective_feed_status
+
+    now = datetime(2026, 11, 17, 5, 0, tzinfo=UTC)
+    for raw in ("down", "degraded", "auth_required"):
+        assert (
+            effective_feed_status(raw, last_tick_at=None, now=now, in_session=True, subscribed=True)
+            == raw
+        )

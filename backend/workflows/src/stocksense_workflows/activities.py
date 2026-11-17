@@ -7,6 +7,7 @@ is an upsert on the workflow id. A retried activity therefore cannot duplicate e
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -29,6 +30,7 @@ from stocksense_data_access import (
     TradingRepository,
 )
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
+from stocksense_tenancy import TenantContext
 from temporalio import activity
 
 from stocksense_workflows.paths import PRODUCTION_PATH, REPORTS_DIR
@@ -40,6 +42,7 @@ class AnalysisRequest:
     symbol: str
     horizon: int
     snapshot_date: str  # ISO date; the belief snapshot the analysis is about
+    tenant_id: str  # the tenant that asked; the report is stored under it
 
 
 def _settings() -> Settings:
@@ -70,6 +73,9 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
         return {"as_of": as_of.isoformat(), "skipped": "not a trading day"}
 
     settings = _settings()
+    # Single-user bridge: the tenant-scoped steps (Sentinel, reconciliation) run for the owner
+    # workspace. Fan-out over every active tenant is REMAINING-WORK G-05 / A-27.
+    ctx = settings.owner_context()
     pool = PostgresPool(settings.postgres_dsn)
     await pool.open()
     try:
@@ -91,10 +97,10 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
                 histories=histories,
                 belief_hot_copy=BeliefHotCopy(redis),
             )
-            sentinel = await run_sentinel(pool, clock.now(), redis)
+            sentinel = await run_sentinel(pool, ctx, clock.now(), redis)
         finally:
             await redis.close()
-        reconciliation = await reconcile_positions(TradingRepository(pool), clock.now())
+        reconciliation = await reconcile_positions(TradingRepository(pool), ctx, clock.now())
     finally:
         await pool.close()
     return {
@@ -110,17 +116,21 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
 
 
 @activity.defn(name="propose_trades_for_day")
-async def propose_trades_for_day(as_of_iso: str) -> list[str]:
-    """Turn the day's beliefs into risk-checked proposals. Returns the ids awaiting approval."""
+async def propose_trades_for_day(as_of_iso: str) -> dict[str, Any]:
+    """Turn the day's beliefs into risk-checked proposals for the owner workspace (see the note in
+    `run_eod_for_day`). Returns the tenant and the ids awaiting approval, so the workflow can start
+    each approval workflow for the right tenant."""
     from stocksense_auditor.trading_job import propose_trades
 
-    pool = PostgresPool(_settings().postgres_dsn)
+    settings = _settings()
+    ctx = settings.owner_context()
+    pool = PostgresPool(settings.postgres_dsn)
     await pool.open()
     try:
-        created = await propose_trades(pool, LiveClock().now())
+        created = await propose_trades(pool, ctx, LiveClock().now())
     finally:
         await pool.close()
-    return [c.proposal_id for c in created]
+    return {"tenant_id": str(ctx.tenant_id), "proposal_ids": [c.proposal_id for c in created]}
 
 
 @activity.defn(name="gather_belief_facts")
@@ -164,6 +174,7 @@ async def save_analysis_report(
     await pool.open()
     try:
         await AnalysisReportsRepository(pool).save(
+            TenantContext.for_system(uuid.UUID(request.tenant_id)),
             workflow_id=request.workflow_id,
             symbol=request.symbol,
             horizon=request.horizon,

@@ -5,12 +5,15 @@ from datetime import UTC, date, datetime, timedelta
 from fastapi.testclient import TestClient
 from stocksense_data_access.forecasts_repo import ResolvedRow, StoredForecast
 from stocksense_domain import Bar, MarketSessionState, Symbol
-from stocksense_gateway.auth import create_token
 from stocksense_gateway.main import create_app
 from stocksense_observability import HealthCheck
+from stocksense_security import KeyRing, issue_access_token
+from stocksense_tenancy import Role, TenantContext
 
-JWT_SECRET = "test-secret"
+JWT_SECRET = "test-signing-secret-0123456789-abcdefghij"
 NOW = datetime(2026, 9, 23, 4, 0, tzinfo=UTC)
+TENANT = uuid.UUID("11111111-1111-1111-1111-111111111111")
+USER = uuid.UUID("22222222-2222-2222-2222-222222222222")
 
 
 class _FakeClock:
@@ -27,11 +30,11 @@ class _FakeWatchlistRepo:
     def __init__(self) -> None:
         self._symbols: list[str] = ["INFY"]
 
-    async def current(self, user_id: uuid.UUID, as_of: datetime) -> list[str]:
+    async def current(self, ctx: TenantContext, user_id: uuid.UUID, as_of: datetime) -> list[str]:
         return self._symbols
 
     async def set_watchlist(
-        self, user_id: uuid.UUID, symbols: list[str], known_time: datetime
+        self, ctx: TenantContext, user_id: uuid.UUID, symbols: list[str], known_time: datetime
     ) -> None:
         self._symbols = symbols
 
@@ -123,15 +126,17 @@ class _FakeConversationsRepo:
     def __init__(self) -> None:
         self.sessions: dict[uuid.UUID, list[object]] = {}
 
-    async def create_session(self, user_id: uuid.UUID) -> uuid.UUID:
+    async def create_session(self, ctx: TenantContext, user_id: uuid.UUID) -> uuid.UUID:
         sid = uuid.uuid4()
         self.sessions[sid] = []
         return sid
 
-    async def session_exists(self, session_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    async def session_exists(
+        self, ctx: TenantContext, session_id: uuid.UUID, user_id: uuid.UUID
+    ) -> bool:
         return session_id in self.sessions
 
-    async def append(self, session_id: uuid.UUID, message: object) -> None:
+    async def append(self, ctx: TenantContext, session_id: uuid.UUID, message: object) -> None:
         self.sessions[session_id].append(message)
 
 
@@ -170,24 +175,26 @@ class _FakeTradingRepo:
             },
         }
 
-    async def get_proposal(self, proposal_id: str) -> dict[str, object] | None:
+    async def get_proposal(self, ctx: TenantContext, proposal_id: str) -> dict[str, object] | None:
         return self.proposals.get(proposal_id)
 
     async def list_proposals(
-        self, state: str | None = None, limit: int = 50
+        self, ctx: TenantContext, state: str | None = None, limit: int = 50
     ) -> list[dict[str, object]]:
         return [p for p in self.proposals.values() if state is None or p["state"] == state]
 
-    async def list_orders(self, limit: int = 50) -> list[dict[str, object]]:
+    async def list_orders(self, ctx: TenantContext, limit: int = 50) -> list[dict[str, object]]:
         return []
 
-    async def get_order(self, client_order_id: str) -> dict[str, object] | None:
+    async def get_order(self, ctx: TenantContext, client_order_id: str) -> dict[str, object] | None:
         return None
 
-    async def transitions_of(self, client_order_id: str) -> list[dict[str, object]]:
+    async def transitions_of(
+        self, ctx: TenantContext, client_order_id: str
+    ) -> list[dict[str, object]]:
         return []
 
-    async def positions(self) -> list[dict[str, object]]:
+    async def positions(self, ctx: TenantContext) -> list[dict[str, object]]:
         return [{"symbol": "INFY", "quantity": 10, "average_cost": 1000.0, "realised_pnl": 50.0}]
 
     async def market_snapshot(self, symbol: str) -> object:
@@ -195,7 +202,7 @@ class _FakeTradingRepo:
 
         return SimpleNamespace(last_close=1100.0)
 
-    async def killswitch(self) -> dict[str, object]:
+    async def killswitch(self, ctx: TenantContext) -> dict[str, object]:
         return {"active": False, "reason": "", "changed_by": "", "changed_known_time": None}
 
 
@@ -203,11 +210,13 @@ class _FakeAlertsRepo:
     def __init__(self) -> None:
         self.rules: list[object] = []
         self.alerts: list[dict[str, object]] = []
+        self.seen: list[TenantContext] = []
 
-    async def save_rule(self, rule: object) -> None:
+    async def save_rule(self, ctx: TenantContext, rule: object) -> None:
         self.rules.append(rule)
 
-    async def recent_alerts(self, limit: int = 50) -> list[dict[str, object]]:
+    async def recent_alerts(self, ctx: TenantContext, limit: int = 50) -> list[dict[str, object]]:
+        self.seen.append(ctx)
         return self.alerts[:limit]
 
 
@@ -215,7 +224,7 @@ class _FakeAnalysisRepo:
     def __init__(self, completed: list[dict[str, object]]) -> None:
         self._completed = {str(r["workflow_id"]): r for r in completed}
 
-    async def get(self, workflow_id: str) -> dict[str, object] | None:
+    async def get(self, ctx: TenantContext, workflow_id: str) -> dict[str, object] | None:
         return self._completed.get(workflow_id)
 
 
@@ -253,7 +262,7 @@ class _FakeAppState:
         self.live_state = _FakeLiveState(has_quote=has_quote)
         self.belief_hot_copy = _FakeBeliefHotCopy(dashboard_beliefs)
         self.redis = _FakeRedis()
-        self.default_user_id = uuid.uuid4()
+        self.owner_ctx = TenantContext(tenant_id=TENANT, user_id=USER, role=Role.OWNER)
         self._ready = ready
 
     async def start(self) -> None:
@@ -271,13 +280,17 @@ class _FakeAppState:
     def reauthenticate(self, password: str) -> bool:
         return password == "test-password"
 
-    async def set_killswitch(self, *, active: bool, reason: str, by: str) -> list[str]:
+    async def set_killswitch(
+        self, ctx: TenantContext, *, active: bool, reason: str, by: str
+    ) -> list[str]:
         self.killswitch_on = active
         return ["so-cancelled"] if active else []
 
-    async def start_analysis(self, symbol: str, horizon: int, snapshot: date) -> str:
+    async def start_analysis(
+        self, ctx: TenantContext, symbol: str, horizon: int, snapshot: date
+    ) -> str:
         self.started.append((symbol, horizon))
-        return f"deep-{symbol}-h{horizon}-{snapshot.isoformat()}"
+        return f"deep-{ctx.tenant_id}-{symbol}-h{horizon}-{snapshot.isoformat()}"
 
     async def analysis_status(self, workflow_id: str) -> str | None:
         return self.analysis_statuses.get(workflow_id)
@@ -299,11 +312,16 @@ class _FakeAppState:
         return {"postgres": ok if self._ready else failing}
 
 
-def _auth_headers() -> dict[str, str]:
-    # PyJWT checks `exp` against the real wall clock, so mint against real "now" - NOW (the fake
-    # clock's fixed value) is only used for the app's own business-logic timestamps.
-    token = create_token(JWT_SECRET, subject="user-1", now=datetime.now(UTC))
-    return {"Authorization": f"Bearer {token}"}
+def _auth_headers(tenant: uuid.UUID = TENANT, role: str = "owner") -> dict[str, str]:
+    # The fake clock reports real time (see _FakeClock), so tokens are minted against it.
+    token = issue_access_token(
+        KeyRing.from_secrets(JWT_SECRET),
+        user_id=USER,
+        tenant_id=tenant,
+        role=role,
+        now=datetime.now(UTC),
+    )
+    return {"Authorization": f"Bearer {token}", "Idempotency-Key": str(uuid.uuid4())}
 
 
 def test_healthz_and_metrics_need_no_auth() -> None:
@@ -745,7 +763,7 @@ def test_starting_an_analysis_returns_a_workflow_id_and_rejects_other_horizons()
     with TestClient(app) as client:
         ok = client.post("/v1/analysis?symbol=infy&horizon=5", headers=_auth_headers())
         bad = client.post("/v1/analysis?symbol=infy&horizon=7", headers=_auth_headers())
-    assert ok.status_code == 202 and ok.json()["workflow_id"].startswith("deep-INFY-h5-")
+    assert ok.status_code == 202 and ok.json()["workflow_id"].startswith(f"deep-{TENANT}-INFY-h5-")
     assert bad.status_code == 422
     assert state.started == [("INFY", 5)]
 
@@ -754,7 +772,7 @@ def test_a_completed_analysis_returns_its_stored_report() -> None:
     from datetime import date as _date
 
     report = {
-        "workflow_id": "deep-INFY-h5-2026-10-06",
+        "workflow_id": f"deep-{TENANT}-INFY-h5-2026-10-06",
         "symbol": "INFY",
         "horizon": 5,
         "snapshot_date": _date(2026, 10, 6),
@@ -767,7 +785,9 @@ def test_a_completed_analysis_returns_its_stored_report() -> None:
     app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
     app.state.app_state.analysis_repo = _FakeAnalysisRepo([report])
     with TestClient(app) as client:
-        body = client.get("/v1/analysis/deep-INFY-h5-2026-10-06", headers=_auth_headers()).json()
+        body = client.get(
+            f"/v1/analysis/deep-{TENANT}-INFY-h5-2026-10-06", headers=_auth_headers()
+        ).json()
     assert body["status"] == "completed" and body["stages"][-1] == "done"
 
 
@@ -786,7 +806,7 @@ def test_analysis_stream_emits_a_stage_event_per_new_stage_then_done(monkeypatch
 
     monkeypatch.setattr(analysis_module, "PROGRESS_POLL_SECONDS", 0)
     state = _FakeAppState()
-    workflow_id = "deep-INFY-h5-2026-10-06"
+    workflow_id = f"deep-{TENANT}-INFY-h5-2026-10-06"
     progress_calls = [["gathering"], ["gathering", "narrating", "saving", "done"]]
     report = {
         "workflow_id": workflow_id,
@@ -798,7 +818,7 @@ def test_analysis_stream_emits_a_stage_event_per_new_stage_then_done(monkeypatch
     async def fake_progress(wf_id: str) -> list[str] | None:
         return progress_calls.pop(0) if progress_calls else None
 
-    async def fake_get(wf_id: str) -> dict[str, object] | None:
+    async def fake_get(ctx: object, wf_id: str) -> dict[str, object] | None:
         return report if not progress_calls else None
 
     state.analysis_progress = fake_progress  # type: ignore[method-assign]
@@ -817,19 +837,19 @@ def test_analysis_stream_emits_an_error_event_for_an_unknown_workflow() -> None:
     state = _FakeAppState()
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
-        response = client.get("/v1/analysis/nope/stream", headers=_auth_headers())
+        response = client.get(f"/v1/analysis/deep-{TENANT}-nope/stream", headers=_auth_headers())
     events = _parse_sse(response.text)
     assert events == [("error", {"detail": "unknown analysis"})]
 
 
 def test_an_unknown_analysis_is_not_found_and_a_running_one_reports_its_status() -> None:
     state = _FakeAppState()
-    state.analysis_statuses["deep-TCS-h1-x"] = "running"
+    state.analysis_statuses[f"deep-{TENANT}-TCS-h1-x"] = "running"
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
-        running = client.get("/v1/analysis/deep-TCS-h1-x", headers=_auth_headers())
+        running = client.get(f"/v1/analysis/deep-{TENANT}-TCS-h1-x", headers=_auth_headers())
         missing = client.get("/v1/analysis/nope", headers=_auth_headers())
-    assert running.json() == {"workflow_id": "deep-TCS-h1-x", "status": "running"}
+    assert running.json() == {"workflow_id": f"deep-{TENANT}-TCS-h1-x", "status": "running"}
     assert missing.status_code == 404
 
 
@@ -841,7 +861,7 @@ def test_approving_a_proposal_that_is_awaiting_sends_the_signal() -> None:
     with TestClient(app) as client:
         response = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers())
     assert response.status_code == 202
-    assert state.signals == [("awaiting", "approve", "operator")]
+    assert state.signals == [("awaiting", "approve", str(USER))]
 
 
 def test_a_proposal_that_is_not_awaiting_cannot_be_approved() -> None:
@@ -881,7 +901,7 @@ def test_rejecting_a_proposal_is_never_blocked_by_proposal_sanity() -> None:
     with TestClient(app) as client:
         response = client.post("/v1/proposals/awaiting/reject", headers=_auth_headers())
     assert response.status_code == 202
-    assert state.signals == [("awaiting", "reject", "operator")]
+    assert state.signals == [("awaiting", "reject", str(USER))]
 
 
 def test_the_kill_switch_needs_the_password_again() -> None:
@@ -918,3 +938,110 @@ def test_an_unknown_proposal_is_not_found() -> None:
     with TestClient(app) as client:
         response = client.get("/v1/proposals/nope", headers=_auth_headers())
     assert response.status_code == 404
+
+
+def test_another_tenants_analysis_is_indistinguishable_from_an_unknown_one() -> None:
+    state = _FakeAppState()
+    other = uuid.UUID("99999999-9999-9999-9999-999999999999")
+    foreign_id = f"deep-{other}-INFY-h5-2026-10-06"
+    state.analysis_statuses[foreign_id] = "running"  # exists in Temporal, but not ours
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        status = client.get(f"/v1/analysis/{foreign_id}", headers=_auth_headers())
+        stream = client.get(f"/v1/analysis/{foreign_id}/stream", headers=_auth_headers())
+    assert status.status_code == 404
+    assert _parse_sse(stream.text) == [("error", {"detail": "unknown analysis"})]
+
+
+def test_each_request_acts_for_the_tenant_in_its_token_not_a_fixed_owner() -> None:
+    state = _FakeAppState()
+    other = uuid.UUID("99999999-9999-9999-9999-999999999999")
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        assert client.get("/v1/alerts", headers=_auth_headers()).status_code == 200
+        assert (
+            client.get("/v1/alerts", headers=_auth_headers(tenant=other, role="viewer")).status_code
+            == 200
+        )
+    assert [c.tenant_id for c in state.alerts_repo.seen] == [TENANT, other]
+    assert state.alerts_repo.seen[1].role.value == "viewer"
+
+
+def test_a_tenant_header_or_query_cannot_override_the_token() -> None:
+    state = _FakeAppState()
+    other = uuid.UUID("99999999-9999-9999-9999-999999999999")
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        headers = {**_auth_headers(), "X-Tenant-Id": str(other)}
+        client.get(f"/v1/alerts?tenant_id={other}", headers=headers)
+    assert [c.tenant_id for c in state.alerts_repo.seen] == [TENANT]
+
+
+def test_a_token_with_an_unknown_role_is_rejected() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.get("/v1/alerts", headers=_auth_headers(role="superuser"))
+    assert response.status_code == 401
+
+
+def test_login_issues_a_token_for_the_owner_tenant() -> None:
+    from stocksense_security import verify_access_token
+
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        token = client.post("/v1/auth/login", json={"password": "test-password"}).json()["token"]
+    claims = verify_access_token(KeyRing.from_secrets(JWT_SECRET), token, now=datetime.now(UTC))
+    assert (claims.tid, claims.sub, claims.role) == (TENANT, USER, "owner")
+
+
+def test_a_viewer_can_read_but_cannot_change_or_trade() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    viewer = _auth_headers(role="viewer")
+    with TestClient(app) as client:
+        assert client.get("/v1/alerts", headers=viewer).status_code == 200
+        assert client.get("/v1/dashboard", headers=viewer).status_code == 200
+        assert (
+            client.put("/v1/watchlist", json={"symbols": ["TCS"]}, headers=viewer).status_code
+            == 403
+        )
+        assert client.post("/v1/chat/sessions", headers=viewer).status_code == 403
+        assert client.post("/v1/analysis?symbol=INFY", headers=viewer).status_code == 403
+        assert client.post("/v1/proposals/awaiting/approve", headers=viewer).status_code == 403
+        kill = client.post(
+            "/v1/killswitch",
+            json={"active": True, "reason": "test stop", "password": "test-password"},
+            headers=viewer,
+        )
+        assert kill.status_code == 403
+    assert state.signals == [] and state.killswitch_on is False
+
+
+def test_a_member_can_write_but_cannot_approve_trades_or_use_the_kill_switch() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    member = _auth_headers(role="member")
+    with TestClient(app) as client:
+        assert (
+            client.put("/v1/watchlist", json={"symbols": ["TCS"]}, headers=member).status_code
+            == 200
+        )
+        assert client.post("/v1/proposals/awaiting/approve", headers=member).status_code == 403
+        kill = client.post(
+            "/v1/killswitch",
+            json={"active": True, "reason": "test stop", "password": "test-password"},
+            headers=member,
+        )
+        assert kill.status_code == 403
+    assert state.signals == [] and state.killswitch_on is False
+
+
+def test_a_trader_can_approve_and_the_decision_names_them() -> None:
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader")
+        )
+    assert response.status_code == 202
+    assert state.signals == [("awaiting", "approve", str(USER))]

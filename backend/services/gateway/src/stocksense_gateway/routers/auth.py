@@ -5,10 +5,11 @@ a token in the first place.
 
 from __future__ import annotations
 
+import hmac
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
-
-from stocksense_gateway.auth import create_token
+from stocksense_security import issue_access_token
 
 router = APIRouter()
 
@@ -26,14 +27,15 @@ class LoginResponse(BaseModel):
 @router.post("/auth/login", response_model=LoginResponse)
 async def login(body: LoginRequest, request: Request) -> LoginResponse:
     state = request.app.state.app_state
-    if body.password != state.settings.gateway_login_password.get_secret_value():
+    expected = state.settings.gateway_login_password.get_secret_value()
+    if not hmac.compare_digest(body.password.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="invalid password")
-    # PyJWT itself validates `exp`/`iat` against the real wall clock (it has no injectable
-    # Clock), so this only produces well-formed tokens when `state.clock` is a `LiveClock` -
-    # true for every real login, since a human is authenticating in real time either way.
-    token = create_token(
-        state.settings.gateway_jwt_secret.get_secret_value(),
-        subject=str(state.default_user_id),
+    owner = state.owner_ctx  # the single-password stand-in for registration (REMAINING-WORK A-34)
+    token = issue_access_token(
+        request.app.state.jwt_keys,
+        user_id=owner.user_id,
+        tenant_id=owner.tenant_id,
+        role=owner.role.value,
         now=state.clock.now(),
     )
     return LoginResponse(token=token)

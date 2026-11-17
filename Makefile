@@ -1,4 +1,4 @@
-.PHONY: setup lint typecheck test up down reset migrate topics record-session calibrate eod run stop status \
+.PHONY: setup lint typecheck test up down reset migrate login-roles topics record-session calibrate eod run stop status \
 	fe-install fe-dev fe-lint fe-test fe-build check
 
 COMPOSE_FILE = infra/compose/docker-compose.infra.yml
@@ -16,7 +16,7 @@ lint:
 typecheck:
 	$(BACKEND) uv run mypy packages/*/src services/*/src services/scouts/price/src replay/src
 	$(BACKEND) uv run mypy workflows/src
-	$(BACKEND) uv run mypy --scripts-are-modules scripts/run_migrations scripts/create_topics scripts/wait_for_infra scripts/reset_dev scripts/record_session scripts/run_services
+	$(BACKEND) uv run mypy --scripts-are-modules scripts/run_migrations scripts/create_topics scripts/wait_for_infra scripts/reset_dev scripts/record_session scripts/run_services scripts/export_api_docs
 
 test:
 	$(BACKEND) uv run pytest
@@ -33,6 +33,9 @@ reset:
 
 migrate:
 	$(BACKEND) uv run scripts/run_migrations
+
+login-roles:
+	$(BACKEND) uv run scripts/create_login_roles
 
 topics:
 	$(BACKEND) uv run scripts/create_topics

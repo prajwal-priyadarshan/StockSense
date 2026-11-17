@@ -17,6 +17,7 @@ from stocksense_market_data import TickFeed
 from stocksense_observability import get_logger
 from stocksense_schemas import ViewSubscriptionsPayload
 from stocksense_schemas.envelope import EventEnvelope
+from stocksense_tenancy import TenantContext
 
 from stocksense_tick_ingest.subscription_manager import SubscriptionDiff, SubscriptionManager
 
@@ -39,7 +40,9 @@ class UniverseSource(Protocol):
 
 
 class WatchlistSource(Protocol):
-    async def current(self, user_id: uuid.UUID, as_of: datetime) -> list[str]: ...
+    async def current(
+        self, ctx: TenantContext, user_id: uuid.UUID, as_of: datetime
+    ) -> list[str]: ...
 
 
 class InstrumentSource(Protocol):
@@ -59,6 +62,7 @@ class SubscriptionSync:
         *,
         universe_name: str,
         user_id: uuid.UUID,
+        ctx: TenantContext,
     ) -> None:
         self._clock = clock
         self._manager = manager
@@ -69,12 +73,13 @@ class SubscriptionSync:
         self._instrument_to_symbol = instrument_to_symbol
         self._universe_name = universe_name
         self._user_id = user_id
+        self._ctx = ctx  # single-user bridge; the union over tenants is REMAINING-WORK C-12
         self._token_by_symbol: dict[str, int] = {}
 
     async def refresh(self) -> None:
         now = self._clock.now()
         universe = await self._universes.current(self._universe_name, now)
-        watchlist = await self._watchlists.current(self._user_id, now)
+        watchlist = await self._watchlists.current(self._ctx, self._user_id, now)
         self._manager.set_universe(frozenset(universe))
         self._manager.set_watchlist(frozenset(watchlist))
         await self.apply()

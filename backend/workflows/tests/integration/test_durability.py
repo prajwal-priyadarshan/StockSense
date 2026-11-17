@@ -19,6 +19,7 @@ from stocksense_config import Settings
 from stocksense_workflows.client import start_deep_analysis
 from temporalio.client import Client
 
+TENANT = str(Settings().owner_tenant_id)
 ADDRESS = os.environ.get("TEMPORAL_ADDRESS", Settings().temporal_address)
 NAMESPACE = os.environ.get("TEMPORAL_NAMESPACE", "default")
 HERE = Path(__file__).resolve().parent
@@ -54,7 +55,7 @@ def test_killing_the_worker_mid_analysis_resumes_it_without_duplicate_work() -> 
         client = await Client.connect(ADDRESS, namespace=NAMESPACE)
         snapshot = date(2000, 1, 1) + timedelta(days=random.randrange(1, 9000))
         handle = await start_deep_analysis(
-            client, symbol="RESUMETEST", horizon=1, snapshot=snapshot
+            client, tenant_id=TENANT, symbol="RESUMETEST", horizon=1, snapshot=snapshot
         )
 
         first = _worker(seconds=8)  # the slow narrator keeps the run in the "narrating" stage
@@ -108,10 +109,10 @@ def test_starting_the_same_snapshot_twice_joins_one_run_instead_of_doing_the_wor
         worker = _worker(seconds=0)
         try:
             first = await start_deep_analysis(
-                client, symbol="CACHETEST", horizon=5, snapshot=snapshot
+                client, tenant_id=TENANT, symbol="CACHETEST", horizon=5, snapshot=snapshot
             )
             second = await start_deep_analysis(
-                client, symbol="CACHETEST", horizon=5, snapshot=snapshot
+                client, tenant_id=TENANT, symbol="CACHETEST", horizon=5, snapshot=snapshot
             )
             assert first.id == second.id
             await asyncio.wait_for(first.result(), timeout=120)

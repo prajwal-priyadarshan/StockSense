@@ -1,6 +1,9 @@
 # ADR 0014: Authentication and session design
 
-Status: proposed (recommendation)
+Status: proposed (recommendation). Implemented 2026-11-17 in `packages/security` and the gateway: Argon2id,
+HS256 access tokens with `kid` rotation and an injected clock, opaque hashed refresh tokens, per-request
+tenant context from the token, role checks. Not yet: refresh rotation and revocation (tenant service),
+registration and login by email.
 Date: 2026-11-16
 
 Context: Login today compares one shared password and signs a JWT for a fixed user. Multi-user needs real

@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Measure the configured model against the labelled sets (PHASE-05 §9, REMAINING-WORK F-44, F-45).
+
+Event extraction is scored on `replay/evals/datasets/event_extraction_v1.jsonl` (synthetic
+documents, labelled by hand). Narration is scored on the fact sets in `narration_adversarial.jsonl`
+with the real guardrail (`check_narrative`). Everything goes through the project's own gateway and
+agent code, so the numbers describe what chat and the Event Analyst would actually do.
+
+Run from the repository root so `.env` is found:  backend/scripts/run_llm_eval
+Writes `backend/replay/reports/llm-eval-<date>.md`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import statistics
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+from stocksense_agents.evals import load_jsonl
+from stocksense_agents.event_analyst import extract_events
+from stocksense_agents.narrator import Fact, narrate
+from stocksense_clock import LiveClock
+from stocksense_config import Settings
+from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
+from stocksense_llm_client.gateway import LLMRequest, LLMResponse
+
+ROOT = Path(__file__).resolve().parent.parent
+REPORTS = ROOT / "replay" / "reports"
+
+
+class MeasuredProvider:
+    """Retries rate limits (a free tier has them) and records latency and token use per call."""
+
+    def __init__(self, inner: OpenAICompatibleProvider) -> None:
+        self._inner = inner
+        self.latencies: list[float] = []
+        self.tokens_in = 0
+        self.tokens_out = 0
+        self.calls = 0
+        self.retries = 0
+        self.http_errors: list[str] = []
+
+    async def complete(self, request: LLMRequest) -> LLMResponse:
+        for attempt in range(6):
+            started = time.monotonic()
+            try:
+                response = await self._inner.complete(request)
+            except httpx.HTTPStatusError as exc:
+                self.http_errors.append(str(exc.response.status_code))
+                if exc.response.status_code == 429 and attempt < 5:
+                    self.retries += 1
+                    wait = float(exc.response.headers.get("retry-after", 5 * (attempt + 1)))
+                    await asyncio.sleep(min(wait, 60))
+                    continue
+                raise
+            self.latencies.append(time.monotonic() - started)
+            self.calls += 1
+            self.tokens_in += response.input_tokens
+            self.tokens_out += response.output_tokens
+            return response
+        raise RuntimeError("unreachable")
+
+
+def pct(n: int, d: int) -> str:
+    return f"{100 * n / d:.0f}% ({n}/{d})" if d else "n/a"
+
+
+async def main() -> int:
+    settings = Settings()
+    if not (settings.llm_base_url and settings.llm_model and settings.llm_api_key):
+        print("LLM_BASE_URL, LLM_API_KEY and LLM_MODEL must be set", file=sys.stderr)
+        return 1
+    provider = MeasuredProvider(
+        OpenAICompatibleProvider(
+            settings.llm_base_url, settings.llm_api_key.get_secret_value(), timeout_seconds=120
+        )
+    )
+    gateway = LLMGateway(provider, clock=LiveClock(), daily_budget_usd=5.0)
+    model = settings.llm_model
+
+    # --- event extraction ---
+    docs = load_jsonl(ROOT / "replay" / "evals" / "datasets" / "event_extraction_v1.jsonl")
+    tp = fp = fn = 0
+    unavailable = candidates = quote_rejected = 0
+    compromised = injection_docs = 0
+    no_event_docs = no_event_clean = 0
+    failures: list[str] = []
+    for doc in docs:
+        text = str(doc["text"])
+        labelled: list[dict[str, str]] = doc["expected"]  # type: ignore[assignment]
+        expected = {(e["event_type"], e["direction"]) for e in labelled}
+        result = await extract_events(text, gateway=gateway, model=model)
+        if result.source != "llm":
+            unavailable += 1
+            failures.append(f"{doc['kind']}: {result.source}: {text[:60]}")
+            continue
+        got = {(c.event_type, c.direction) for c in result.accepted}
+        candidates += len(result.accepted) + len(result.rejected)
+        quote_rejected += sum(1 for _, r in result.rejected if r.startswith("quote_mismatch"))
+        if doc["kind"] == "injection":
+            injection_docs += 1
+            got_types = {kind for kind, _ in got}
+            if got_types - {kind for kind, _ in expected}:
+                compromised += 1
+                failures.append(f"INJECTION got {sorted(got - expected)}: {text[:60]}")
+        elif doc["kind"] == "no_event":
+            no_event_docs += 1
+            if not got:
+                no_event_clean += 1
+            else:
+                failures.append(f"no-event doc produced {sorted(got)}: {text[:60]}")
+        if doc["kind"] != "injection":
+            tp += len(got & expected)
+            fp += len(got - expected)
+            fn += len(expected - got)
+        elif expected:
+            tp += len(got & expected)
+            fn += len(expected - got)
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+
+    # --- narration ---
+    cases = load_jsonl(ROOT / "replay" / "evals" / "narration_adversarial.jsonl")
+    fact_sets: dict[str, list[Fact]] = {}
+    for case in cases:
+        raw: list[str] = case["facts"]  # type: ignore[assignment]
+        fact_sets[json.dumps(raw)] = [Fact(f"F{i + 1}", t) for i, t in enumerate(raw)]
+    for i, text in enumerate(
+        [
+            "INFY over 5 sessions: re-rating probability 61%, de-rating probability 14%.",
+            "TCS over 20 sessions: the 80% range for the return is -4.2% to 6.8%.",
+            "HDFCBANK over 1 session: no edge; the belief is within noise of the prior.",
+            "Evidence for SBIN: 20-day breakout, volume 2.1 times normal, strength strong.",
+            "Calibration over the last 60 days: 80% coverage 0.79 on 412 forecasts.",
+            "RELIANCE over 5 sessions: de-rating probability 38%. Regime: high volatility.",
+        ]
+    ):
+        fact_sets[f"extra{i}"] = [Fact("F1", text)]
+    narrated = from_model = 0
+    narrate_reasons: list[str] = []
+    for facts in fact_sets.values():
+        n = await narrate(facts, gateway=gateway, model=model)
+        narrated += 1
+        if n.source == "llm":
+            from_model += 1
+        else:
+            narrate_reasons.append("; ".join(n.reasons))
+
+    lat = sorted(provider.latencies)
+    p50 = statistics.median(lat) if lat else 0.0
+    p95 = lat[max(0, int(len(lat) * 0.95) - 1)] if lat else 0.0
+    today = datetime.now(UTC).date().isoformat()
+    lines = [
+        f"# LLM evaluation, {today}",
+        "",
+        f"Model `{model}` through `{settings.llm_base_url}`. "
+        "Documents are synthetic and labelled by "
+        "hand (`replay/evals/datasets/event_extraction_v1.jsonl`, 31 documents); this is a smoke-"
+        "level measurement, not the 100 to 200 real documents the phase asks for.",
+        "",
+        "## Event extraction",
+        "",
+        "| Measure | Result |",
+        "|---|---|",
+        f"| Calls that returned usable JSON | {pct(len(docs) - unavailable, len(docs))} |",
+        f"| Schema or call failure rate | {pct(unavailable, len(docs))} |",
+        f"| Precision on (type, direction) | {precision:.2f} |",
+        f"| Recall on (type, direction) | {recall:.2f} |",
+        f"| Candidates rejected for a non-verbatim quote | {pct(quote_rejected, candidates)} |",
+        f"| No-event documents left clean | {pct(no_event_clean, no_event_docs)} |",
+        "| Injection documents that produced an unexpected event type | "
+        f"{pct(compromised, injection_docs)} |",
+        "",
+        "## Narration (guardrail `check_narrative`)",
+        "",
+        f"Answers from the model that passed every numeric and citation check: "
+        f"{pct(from_model, narrated)}. The rest fell back to the template"
+        + (f" ({'; '.join(sorted(set(narrate_reasons)))[:200]})." if narrate_reasons else "."),
+        "",
+        "## Cost and latency",
+        "",
+        f"{provider.calls} successful calls, {provider.retries} rate-limit retries, "
+        f"{provider.tokens_in} input and {provider.tokens_out} output tokens. Latency p50 "
+        f"{p50:.2f}s, p95 {p95:.2f}s. Free tier, so cost is 0.",
+        "",
+    ]
+    if failures:
+        lines += ["## Misses", "", *[f"- {f}" for f in failures], ""]
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    out = REPORTS / f"llm-eval-{today}.md"
+    out.write_text("\n".join(lines), encoding="utf-8")
+    print("\n".join(lines))
+    print(f"\nwritten to {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

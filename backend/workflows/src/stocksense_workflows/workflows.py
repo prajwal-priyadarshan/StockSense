@@ -78,18 +78,19 @@ class EodWorkflow:
         )
         if result.get("skipped"):
             return result
-        proposal_ids: list[str] = await workflow.execute_activity(
+        proposed: dict[str, Any] = await workflow.execute_activity(
             propose_trades_for_day,
             result["as_of"],
             start_to_close_timeout=timedelta(minutes=5),
             retry_policy=RETRY,
         )
+        proposal_ids: list[str] = proposed["proposal_ids"]
         for proposal_id in proposal_ids:
             # Each proposal waits for its own approval. ABANDON keeps the approval window open
             # after this daily run has finished, and the id stops a re-run starting a second one.
             await workflow.start_child_workflow(
                 TradeProposalWorkflow.run,
-                ProposalRef(proposal_id),
+                ProposalRef(proposal_id, tenant_id=proposed["tenant_id"]),
                 id=f"trade-{proposal_id}",
                 parent_close_policy=ParentClosePolicy.ABANDON,
             )

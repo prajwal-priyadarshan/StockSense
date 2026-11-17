@@ -13,6 +13,9 @@ from stocksense_clock import IST
 from stocksense_trading.policy import PolicyProposal, TradingPolicy
 from stocksense_trading.positions import Position, portfolio_pnl
 
+from stocksense_gateway.auth import require_trader
+from stocksense_gateway.auth import tenant_of as ctx_of
+
 router = APIRouter()
 _POLICY = TradingPolicy()  # the only policy version that exists; see packages/trading/policy.py
 
@@ -75,22 +78,26 @@ def _public_proposal(row: dict[str, Any], sanity: list[dict[str, Any]]) -> dict[
 @router.get("/proposals")
 async def list_proposals(request: Request, state: str | None = None) -> list[dict[str, Any]]:
     app_state = request.app.state.app_state
-    rows = await app_state.trading_repo.list_proposals(state)
+    ctx = ctx_of(request)
+    rows = await app_state.trading_repo.list_proposals(ctx, state)
     return [_public_proposal(r, await _sanity_challenges(app_state, r)) for r in rows]
 
 
 @router.get("/proposals/{proposal_id}")
 async def get_proposal(proposal_id: str, request: Request) -> dict[str, Any]:
     app_state = request.app.state.app_state
-    row = await app_state.trading_repo.get_proposal(proposal_id)
+    ctx = ctx_of(request)
+    row = await app_state.trading_repo.get_proposal(ctx, proposal_id)
     if row is None:
         raise HTTPException(status_code=404, detail="unknown proposal")
     return _public_proposal(row, await _sanity_challenges(app_state, row))
 
 
-async def _decide(request: Request, proposal_id: str, decision: str, by: str) -> dict[str, Any]:
+async def _decide(request: Request, proposal_id: str, decision: str) -> dict[str, Any]:
     state = request.app.state.app_state
-    row = await state.trading_repo.get_proposal(proposal_id)
+    ctx = require_trader(request)
+    by = str(ctx.user_id)  # who decided, for the audit trail
+    row = await state.trading_repo.get_proposal(ctx, proposal_id)
     if row is None:
         raise HTTPException(status_code=404, detail="unknown proposal")
     if row["state"] != "awaiting_approval":
@@ -111,19 +118,19 @@ async def _decide(request: Request, proposal_id: str, decision: str, by: str) ->
 
 @router.post("/proposals/{proposal_id}/approve", status_code=202)
 async def approve(proposal_id: str, request: Request) -> dict[str, Any]:
-    return await _decide(request, proposal_id, "approve", request.app.state.app_state.operator)
+    return await _decide(request, proposal_id, "approve")
 
 
 @router.post("/proposals/{proposal_id}/reject", status_code=202)
 async def reject(proposal_id: str, request: Request) -> dict[str, Any]:
-    return await _decide(request, proposal_id, "reject", request.app.state.app_state.operator)
+    return await _decide(request, proposal_id, "reject")
 
 
 @router.get("/orders")
 async def list_orders(
     request: Request, limit: int = Query(default=50, ge=1, le=200)
 ) -> list[dict[str, Any]]:
-    rows = await request.app.state.app_state.trading_repo.list_orders(limit)
+    rows = await request.app.state.app_state.trading_repo.list_orders(ctx_of(request), limit)
     return [
         {
             "client_order_id": r["client_order_id"],
@@ -142,10 +149,11 @@ async def list_orders(
 @router.get("/orders/{client_order_id}")
 async def get_order(client_order_id: str, request: Request) -> dict[str, Any]:
     state = request.app.state.app_state
-    order = await state.trading_repo.get_order(client_order_id)
+    ctx = ctx_of(request)
+    order = await state.trading_repo.get_order(ctx, client_order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="unknown order")
-    steps = await state.trading_repo.transitions_of(client_order_id)
+    steps = await state.trading_repo.transitions_of(ctx, client_order_id)
     return {
         "client_order_id": order["client_order_id"],
         "state": order["state"],
@@ -160,7 +168,8 @@ async def get_order(client_order_id: str, request: Request) -> dict[str, Any]:
 @router.get("/portfolio")
 async def portfolio(request: Request) -> dict[str, Any]:
     state = request.app.state.app_state
-    rows = await state.trading_repo.positions()
+    ctx = ctx_of(request)
+    rows = await state.trading_repo.positions(ctx)
     positions = [
         Position(
             str(r["symbol"]), int(r["quantity"]), float(r["average_cost"]), float(r["realised_pnl"])
@@ -194,7 +203,9 @@ async def portfolio(request: Request) -> dict[str, Any]:
 
 @router.get("/killswitch")
 async def get_killswitch(request: Request) -> dict[str, Any]:
-    current: dict[str, Any] = await request.app.state.app_state.trading_repo.killswitch()
+    current: dict[str, Any] = await request.app.state.app_state.trading_repo.killswitch(
+        ctx_of(request)
+    )
     return current
 
 
@@ -203,7 +214,8 @@ async def set_killswitch(body: KillSwitchIn, request: Request) -> dict[str, Any]
     state = request.app.state.app_state
     if not state.reauthenticate(body.password):
         raise HTTPException(status_code=403, detail="re-authentication failed")
+    ctx = require_trader(request)
     cancelled = await state.set_killswitch(
-        active=body.active, reason=body.reason, by=state.operator
+        ctx, active=body.active, reason=body.reason, by=str(ctx.user_id)
     )
     return {"active": body.active, "cancelled_orders": cancelled}

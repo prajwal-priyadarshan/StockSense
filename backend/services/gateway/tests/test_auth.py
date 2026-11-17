@@ -1,50 +1,72 @@
+import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from stocksense_gateway.auth import create_token, require_auth, verify_token
+from stocksense_gateway.auth import require_auth, tenant_of
+from stocksense_security import KeyRing, issue_access_token
+from stocksense_tenancy import Role
 
-# PyJWT validates `exp` against the real wall clock internally (it has no injectable Clock), so
-# token fixtures here must be minted relative to real "now", not a fixed historical timestamp -
-# otherwise the token is expired by the time this test actually runs.
-NOW = datetime.now(UTC)
-
-
-def test_create_and_verify_token_round_trips() -> None:
-    token = create_token("secret", subject="user-1", now=NOW)
-    assert verify_token("secret", token) == "user-1"
+NOW = datetime(2026, 11, 17, 10, 0, tzinfo=UTC)
+KEYS = KeyRing.from_secrets("a-signing-secret-that-is-long-enough-1234")
+TENANT = uuid.UUID("11111111-1111-1111-1111-111111111111")
+USER = uuid.UUID("22222222-2222-2222-2222-222222222222")
 
 
-def test_verify_token_rejects_wrong_secret() -> None:
-    token = create_token("secret", subject="user-1", now=NOW)
+def _request(header: str | None, now: datetime = NOW) -> SimpleNamespace:
+    headers = {} if header is None else {"Authorization": header}
+    app_state = SimpleNamespace(clock=SimpleNamespace(now=lambda: now))
+    return SimpleNamespace(
+        headers=headers,
+        app=SimpleNamespace(state=SimpleNamespace(app_state=app_state)),
+        state=SimpleNamespace(),
+    )
+
+
+def _bearer(**kw: object) -> str:
+    args: dict[str, object] = {"user_id": USER, "tenant_id": TENANT, "role": "trader", "now": NOW}
+    args.update(kw)
+    return "Bearer " + issue_access_token(KEYS, **args)  # type: ignore[arg-type]
+
+
+def test_a_valid_token_sets_the_tenant_context_from_its_claims() -> None:
+    request = _request(_bearer())
+    claims = require_auth(KEYS)(request)  # type: ignore[arg-type]
+    ctx = tenant_of(request)  # type: ignore[arg-type]
+    assert (ctx.tenant_id, ctx.user_id, ctx.role) == (TENANT, USER, Role.TRADER)
+    assert claims.jti
+
+
+@pytest.mark.parametrize("header", [None, "", "Basic abc", "Bearer", "Bearer not-a-token"])
+def test_missing_or_malformed_credentials_are_401(header: str | None) -> None:
     with pytest.raises(HTTPException) as exc_info:
-        verify_token("wrong-secret", token)
+        require_auth(KEYS)(_request(header))  # type: ignore[arg-type]
     assert exc_info.value.status_code == 401
 
 
-def test_verify_token_rejects_expired_token() -> None:
-    token = create_token("secret", subject="user-1", now=NOW, ttl=timedelta(seconds=-1))
+def test_an_expired_token_is_401_by_the_apps_clock() -> None:
+    request = _request(_bearer(), now=NOW + timedelta(minutes=16))
     with pytest.raises(HTTPException) as exc_info:
-        verify_token("secret", token)
+        require_auth(KEYS)(request)  # type: ignore[arg-type]
     assert exc_info.value.status_code == 401
 
 
-def test_require_auth_rejects_missing_header() -> None:
-    from unittest.mock import MagicMock
-
-    request = MagicMock()
-    request.headers = {}
-    dependency = require_auth("secret")
+def test_a_token_signed_with_another_key_is_401() -> None:
+    other = KeyRing.from_secrets("another-signing-secret-that-is-long-123456")
+    token = issue_access_token(other, user_id=USER, tenant_id=TENANT, role="owner", now=NOW)
     with pytest.raises(HTTPException) as exc_info:
-        dependency(request)
+        require_auth(KEYS)(_request(f"Bearer {token}"))  # type: ignore[arg-type]
     assert exc_info.value.status_code == 401
 
 
-def test_require_auth_accepts_valid_bearer_token() -> None:
-    from unittest.mock import MagicMock
+def test_an_unknown_role_is_401() -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        require_auth(KEYS)(_request(_bearer(role="superuser")))  # type: ignore[arg-type]
+    assert exc_info.value.status_code == 401
 
-    token = create_token("secret", subject="user-1", now=NOW)
-    request = MagicMock()
-    request.headers = {"Authorization": f"Bearer {token}"}
-    dependency = require_auth("secret")
-    assert dependency(request) == "user-1"
+
+def test_a_handler_without_a_context_is_refused() -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        tenant_of(_request(None))  # type: ignore[arg-type]
+    assert exc_info.value.status_code == 401

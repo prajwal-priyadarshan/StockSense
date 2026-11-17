@@ -1,0 +1,61 @@
+# Prometheus alert rules (REMAINING-WORK N-03). Only metrics that exist in the code today are used;
+# backend/tests/unit/test_alert_rules.py fails if a rule references a metric no code defines.
+# Rules for feed down, consumer lag, reconciliation, kill switch, tenant isolation and auth failures
+# wait for their metrics (REMAINING-WORK N-01).
+
+groups:
+  - name: llm
+    rules:
+      - alert: LLMBudgetBlocked
+        expr: increase(stocksense_llm_calls_total{outcome="budget_blocked"}[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "LLM daily budget reached for task {{ $labels.task }}"
+          runbook: docs/runbooks/llm-outage.md
+      - alert: LLMErrorRateHigh
+        expr: |
+          sum by (task) (increase(stocksense_llm_calls_total{outcome="error"}[15m]))
+            / clamp_min(sum by (task) (increase(stocksense_llm_calls_total{outcome=~"model|error"}[15m])), 1) > 0.2
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "More than 20% of LLM calls failing for task {{ $labels.task }}"
+          runbook: docs/runbooks/llm-outage.md
+      - alert: LLMLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le, task) (rate(stocksense_llm_latency_seconds_bucket[15m]))) > 30
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "LLM p95 latency above 30 s for task {{ $labels.task }}"
+          runbook: docs/runbooks/llm-outage.md
+
+  - name: trading
+    rules:
+      - alert: RiskRejectionSpike
+        expr: sum by (rule) (increase(stocksense_risk_rejections_total[10m])) > 20
+        labels: {severity: warning}
+        annotations:
+          summary: "Risk Warden rejecting heavily on rule {{ $labels.rule }}"
+          runbook: docs/runbooks/stuck-order.md
+
+  - name: calibration
+    rules:
+      - alert: Coverage80OutOfBand
+        # Nominal 0.80. Needs enough resolved forecasts for the ratio to mean something.
+        expr: |
+          (stocksense_calibration_coverage_80_ratio < 0.70 or stocksense_calibration_coverage_80_ratio > 0.90)
+            and on () (stocksense_calibration_resolved_forecasts > 100)
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "80% interval coverage is {{ $value }} for {{ $labels.model }} h={{ $labels.horizon }}"
+
+  - name: realtime
+    rules:
+      - alert: TickToPushLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(stocksense_tick_to_push_latency_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Tick-to-push p95 latency above 1 s"
+          runbook: docs/runbooks/feed-down.md

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from typing import Protocol
 
 from stocksense_clock import Clock
@@ -17,6 +18,9 @@ logger = get_logger(__name__)
 
 FEED_STATUS_KEY = "status:feed"
 REPORT_INTERVAL_SECONDS = 5.0
+# During the trading session, 50 liquid symbols tick many times a second. This long without any
+# tick means the socket is dead even if no close callback ever fired (a half-open connection).
+STALE_FEED_AFTER = timedelta(seconds=20)
 
 
 class FeedHashWriter(Protocol):
@@ -51,3 +55,25 @@ async def report_feed_status(
         except Exception:  # noqa: BLE001 - keep reporting; a Redis blip must not kill the loop
             logger.exception("feed_status_write_failed")
         await asyncio.sleep(interval)
+
+
+def effective_feed_status(
+    raw_status: str,
+    *,
+    last_tick_at: datetime | None,
+    now: datetime,
+    in_session: bool,
+    subscribed: bool,
+    stale_after: timedelta = STALE_FEED_AFTER,
+) -> str:
+    """Downgrade a `connected` socket that has gone silent during the session to `degraded`.
+
+    The broker SDK only calls back on open, close and error; a dead connection that never closes
+    would otherwise read `connected` forever. Silence outside the session is normal, and with
+    nothing subscribed there is nothing to hear, so neither downgrades.
+    """
+    if raw_status != "connected" or not in_session or not subscribed:
+        return raw_status
+    if last_tick_at is None or now - last_tick_at > stale_after:
+        return "degraded"
+    return raw_status

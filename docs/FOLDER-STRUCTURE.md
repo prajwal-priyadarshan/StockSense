@@ -9,7 +9,7 @@
 
 This is the shape the repository takes when the product is complete and serving many tenants.
 Directories are created by the phase that needs them, never in advance. The **Phase** column says
-which phase creates each one, and the **State** column says what exists as of 2026-10-06.
+which phase creates each one, and the **State** column says what exists as of 2026-11-16.
 
 State key: `built` exists and is exercised · `partial` exists, incomplete · `empty` directory
 exists with no content · `planned` does not exist yet.
@@ -85,7 +85,8 @@ stocksense/
 | Path | Phase | State |
 |---|:-:|---|
 | `README.md`, `CONTRIBUTING.md`, `Makefile`, `pyproject.toml`, `uv.lock`, `.env.example`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml` | 00 | built |
-| `SECURITY.md`, `CHANGELOG.md`, `LICENSE` | 08 | planned |
+| `SECURITY.md`, `CHANGELOG.md` | 08 | built |
+| `LICENSE` | 08 | planned (owner decision) |
 | `.github/workflows/isolation.yml`, `migrations.yml` | 01 | planned |
 | `.github/workflows/evals.yml` | 05 | planned |
 | `.github/workflows/release.yml` | 08 | planned |
@@ -129,7 +130,7 @@ packages/
 | `tenancy` | `TenantContext`, `tenant_key()`, `with_tenant()` transaction helper, the class T table registry shared by export, deletion and tests | 01 | planned |
 | `security` | Envelope encryption, JWT issue and verify, Argon2 password hashing. The only place crypto lives | 01 | planned |
 | `quotas` | Quota dimensions, Redis counters, the `@enforces_quota` decorator | 01 | planned |
-| `llm_client` | Typed client for the gateway; no provider SDK appears anywhere else | 05 | empty |
+| `llm_client` | In-process LLM gateway: budget hard stop, caching, redaction, recording and replay; no provider SDK appears anywhere else | 05 | partial (library, not a service; no live model call yet) |
 | `tools` | The deterministic functions agents may call. Read-only by construction | 05 | planned |
 
 ## 3. `services/` — runtime services
@@ -178,20 +179,21 @@ services/
 | `tenant` | T + P | 01 | planned |
 | `usage` | T + P | 01 | planned |
 | `quant_core` | S | 03 | planned |
-| `belief_engine` | S | 04 | planned |
-| `auditor` | S | 03, extended 04 | planned |
+| `belief_engine` | S | 04 | partial (maths in `packages/belief`, run by `auditor/beliefs.py`; no service) |
+| `auditor` | S | 03, extended 04 | partial (EOD batch library and job, not an event consumer) |
 | `ranking` | S | 04 | planned |
 | `analysts/technical` | S | 04 | planned |
 | `scouts/flow` | S | 04 | planned |
 | `llm_gateway` | S + T | 05 | planned |
-| `scouts/news`, `scouts/filings` | S | 05 | planned |
+| `scouts/news` | S | 05 | partial (RSS adapter built, no feed configured) |
+| `scouts/filings` | S | 05 | planned |
 | `analysts/event`, `analysts/fundamental`, `analysts/regime` | S | 05 | planned |
-| `skeptic` | S | 05 | planned |
-| `narrator` | S | 05 | planned |
-| `conductor`, `conversation` | T | 05 | planned |
-| `sentinel` | T | 06 | planned |
+| `skeptic` | S | 05 | partial (code checks and LLM critique in `packages/agents`, no service) |
+| `narrator` | S | 05 | partial (in `packages/agents`, no service) |
+| `conductor`, `conversation` | T | 05 | partial (`packages/agents` conductor rules; chat router in the gateway) |
+| `sentinel` | T | 06 | partial (runs inside `auditor/sentinel_job.py`, not a service) |
 | `scouts/portfolio` | T | 06 | planned |
-| `oms` | T | 07, live in 08 | planned |
+| `oms` | T | 07, live in 08 | partial (library `packages/trading` plus Temporal activities) |
 
 ## 4. `workflows/` — durable workflows
 
@@ -208,7 +210,7 @@ workflows/
 └── common/                 # progress.py, snapshot.py, budgets.py, retry_policies.py, tenancy.py
 ```
 
-Phase 06 creates this, except `trade_proposal/` (Phase 07). State: `empty`.
+Phase 06 creates this, except `trade_proposal/` (Phase 07). State: `partial` (a single worker with DeepAnalysis, Eod and TradeProposal workflows; no per-queue workers).
 
 ## 5. `pipelines/` — batch and training
 
@@ -432,20 +434,13 @@ docs/
 ├── PHASE-07-risk-oms-paper-trading.md
 ├── PHASE-08-live-trading-and-launch.md
 ├── adr/                      # 0001 onward
+├── runbooks/                 # decided 2026-11-16: runbooks live here, not under ops/
+│   ├── token-refresh.md, feed-down.md, reconciliation-mismatch.md, stuck-order.md
+│   ├── kill-switch.md, broker-outage.md, end-of-day-failure.md, llm-outage.md
+│   └── database-recovery.md, tenant-data-request.md, suspected-data-leak.md, incident-template.md
 └── research/                 # verified findings per source
 
 ops/
-├── runbooks/
-│   ├── token-expired.md
-│   ├── feed-down.md
-│   ├── reconciliation-mismatch.md
-│   ├── stuck-order.md
-│   ├── kill-switch.md
-│   ├── llm-outage.md
-│   ├── database-recovery.md
-│   ├── tenant-data-request.md       # export or deletion requests
-│   ├── suspected-data-leak.md       # the Sev-1 isolation procedure
-│   └── incident-template.md
 ├── go-live-plan.md
 ├── rollback-plan.md
 ├── oncall.md

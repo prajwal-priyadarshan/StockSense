@@ -410,3 +410,16 @@ def test_the_policy_version_is_recorded_on_every_proposal() -> None:
 
 def test_the_default_limits_are_the_ones_the_policy_was_written_against() -> None:
     assert RiskLimits().max_daily_loss == 25_000.0
+
+
+def test_failed_rules_are_counted_by_rule_name() -> None:
+    from stocksense_observability.metrics import REGISTRY
+
+    def count(rule: str) -> float:
+        return REGISTRY.get_sample_value("stocksense_risk_rejections_total", {"rule": rule}) or 0.0
+
+    ban_before, size_before = count("fo_ban"), count("max_position_value")
+    evaluate_all(_proposal(in_fo_ban=True), PortfolioContext(daily_pnl=-99_999.0))
+    assert count("fo_ban") == ban_before + 1
+    assert count("daily_loss") >= 1
+    assert count("max_position_value") == size_before  # a passing rule is not counted

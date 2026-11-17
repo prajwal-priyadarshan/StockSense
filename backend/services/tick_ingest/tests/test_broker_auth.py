@@ -1,19 +1,19 @@
 import asyncio
 from unittest.mock import MagicMock, patch
 
-from cryptography.fernet import Fernet
+from stocksense_security import generate_vault_key
 from stocksense_tick_ingest.broker_auth import BrokerAuth, EncryptedTokenStore, check_token_health
 
 
 def test_encrypted_token_store_round_trips() -> None:
-    store = EncryptedTokenStore(Fernet.generate_key())
+    store = EncryptedTokenStore(generate_vault_key())
     encrypted = store.encrypt("my-access-token")
     assert store.decrypt(encrypted) == "my-access-token"
     assert b"my-access-token" not in encrypted
 
 
 def test_login_url_delegates_to_kiteconnect() -> None:
-    store = EncryptedTokenStore(Fernet.generate_key())
+    store = EncryptedTokenStore(generate_vault_key())
     with patch("stocksense_tick_ingest.broker_auth.KiteConnect") as mock_cls:
         mock_cls.return_value.login_url.return_value = "https://kite.trade/connect/login"
         auth = BrokerAuth("api-key", "api-secret", store)
@@ -25,7 +25,7 @@ def test_login_url_delegates_to_kiteconnect() -> None:
 
 
 def test_complete_login_exchanges_request_token_and_encrypts_result() -> None:
-    store = EncryptedTokenStore(Fernet.generate_key())
+    store = EncryptedTokenStore(generate_vault_key())
     with patch("stocksense_tick_ingest.broker_auth.KiteConnect") as mock_cls:
         mock_cls.return_value.generate_session.return_value = {"access_token": "real-token"}
         auth = BrokerAuth("api-key", "api-secret", store)
@@ -39,7 +39,7 @@ def test_complete_login_exchanges_request_token_and_encrypts_result() -> None:
 
 
 def test_client_sets_decrypted_access_token() -> None:
-    store = EncryptedTokenStore(Fernet.generate_key())
+    store = EncryptedTokenStore(generate_vault_key())
     encrypted = store.encrypt("real-token")
     with patch("stocksense_tick_ingest.broker_auth.KiteConnect") as mock_cls:
         auth = BrokerAuth("api-key", "api-secret", store)

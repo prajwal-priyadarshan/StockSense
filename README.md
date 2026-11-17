@@ -9,7 +9,6 @@
 [![CI](https://github.com/prajwal-priyadarshan/StockSense-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/prajwal-priyadarshan/StockSense-AI/actions/workflows/ci.yml)
 ![Phase](https://img.shields.io/badge/Current%20phase-Live%20feed%20and%20multi--tenancy-f59e0b?style=flat-square)
 ![Stage](https://img.shields.io/badge/Stage-Pre--alpha-lightgrey?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-778%20passing-16a34a?style=flat-square)
 ![Market](https://img.shields.io/badge/Market-NSE%20%2F%20BSE-0ea5e9?style=flat-square)
 ![Not investment advice](https://img.shields.io/badge/Not-Investment%20Advice-ef4444?style=flat-square)
 
@@ -359,7 +358,7 @@ system; most of that target is not built yet.
 | Phase | Status | Notes |
 |:-:|---|---|
 | 00 | Done | Constraints verified, ADRs accepted, monorepo, CI. V15 to V18 and V20 still have no named owner |
-| 01 | Part A built, Part B not built | Platform code is built. The whole tenancy foundation (tenants, row-level security, security package, quotas, audit log, isolation suite) does not exist |
+| 01 | Part A built, Part B started | Platform code is built. Tenancy foundation started 2026-11-16: platform and tenant schemas, `tenant_id` and forced row-level security on every tenant table, roles, `packages/tenancy`, repositories take a tenant context, and an isolation suite proved against real Postgres. Not built: registration and login, `packages/security` (Argon2, JWT, encryption), quotas, audit-log writer, tenant service. The services still connect as a superuser, which bypasses RLS, so isolation is not yet enforced at runtime |
 | 02 | Built, unverified | The live feed has never delivered a tick, so latency, recorded sessions and dynamic subscription are unverified. Tenant-aware feed not built |
 | 03 | Mostly built (offline) | Features, baselines, GARCH, HMM, conformal, quantile GBM, forecast issue and resolve, Auditor, promotion gate, calibration API and page. The GBM does not beat EWMA-normal, so the gate keeps EWMA-normal. Online regime filter, nowcast, Dagster and an MLflow registry are not built |
 | 04 | Largely built as a batch job | Evidence producers, LR tables, belief update, no-edge, reliability, tempering, screener, evidence endpoint. No event-driven belief engine service, no ranking service, no flow scout, no projection tables. Beliefs are only marginally better than model-only at 1 session and worse at 20 |
@@ -409,7 +408,7 @@ the shared entry points (`Makefile`, docs, deployment infra).
 | Path | Contents |
 |---|---|
 | `backend/` | Everything Python, one uv workspace (`backend/pyproject.toml`, `backend/uv.lock`) |
-| `backend/packages/` | Shared libraries: `schemas`, `domain`, `clock`, `events`, `data_access`, `config`, `observability`, `market_data`, `quant`, `belief`, `agents`, `alerts`, `trading`, `documents`, `llm_client` |
+| `backend/packages/` | Shared libraries: `schemas`, `domain`, `clock`, `events`, `data_access`, `config`, `observability`, `market_data`, `quant`, `belief`, `agents`, `alerts`, `trading`, `documents`, `llm_client`, `tenancy` |
 | `backend/services/` | Runtime services: `gateway` (REST/SSE API), `push` (WebSocket), `tick_ingest`, `stream_engine`, `auditor`, `scouts/*`, `sample` |
 | `backend/workflows/`, `backend/pipelines/` | Temporal workflows; `pipelines/` (Dagster) is empty and may be skipped in favour of Temporal |
 | `backend/replay/` | Deterministic replay and backtest harness, reports, model registry |

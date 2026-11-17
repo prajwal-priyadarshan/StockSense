@@ -16,6 +16,7 @@ from typing import Any
 
 from stocksense_alerts.sentinel import Alert, Rule, SubjectState, evaluate_all
 from stocksense_data_access import AlertsRepository, BeliefRepository, PostgresPool, RedisClient
+from stocksense_tenancy import TenantContext
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +52,7 @@ async def _publish_alert(redis: RedisClient, alert: Alert, severity: str) -> Non
 
 
 async def run_sentinel(
-    pool: PostgresPool, now: datetime, redis: RedisClient | None = None
+    pool: PostgresPool, ctx: TenantContext, now: datetime, redis: RedisClient | None = None
 ) -> dict[str, int]:
     alerts_repo = AlertsRepository(pool)
     rules = [
@@ -61,25 +62,26 @@ async def run_sentinel(
             severity=r.severity,  # type: ignore[arg-type]  # validated by the DB CHECK
             cooldown=timedelta(seconds=r.cooldown_seconds),
         )
-        for r in await alerts_repo.enabled_rules()
+        for r in await alerts_repo.enabled_rules(ctx)
     ]
     if not rules:
         return {"rules": 0, "alerts": 0}
 
     beliefs = await BeliefRepository(pool).latest_beliefs()
     observations, causes = belief_observations(beliefs)
-    stored = await alerts_repo.states()
+    stored = await alerts_repo.states(ctx)
     states = {k: SubjectState(active=v.active, last_fired=v.last_fired) for k, v in stored.items()}
 
     new_states, alerts = evaluate_all(rules, observations, now, states, causes)
     for key, state in new_states.items():
         if states.get(key) != state:
-            await alerts_repo.save_state(key[0], key[1], state.active, state.last_fired)
+            await alerts_repo.save_state(ctx, key[0], key[1], state.active, state.last_fired)
     severity_by_rule = {r.rule_id: r.severity for r in rules}
     written = 0
     for alert in alerts:
         severity = severity_by_rule[alert.rule_id]
         if await alerts_repo.insert_alert(
+            ctx,
             alert_id=alert.alert_id,
             rule_id=alert.rule_id,
             subject=alert.subject,

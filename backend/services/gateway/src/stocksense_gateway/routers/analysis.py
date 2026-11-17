@@ -13,6 +13,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from stocksense_clock import IST
 
+from stocksense_gateway.auth import require_writer
+from stocksense_gateway.auth import tenant_of as ctx_of
 from stocksense_gateway.sse import sse_event
 
 router = APIRouter()
@@ -37,15 +39,25 @@ async def start_analysis(
     if horizon not in (1, 5, 20):
         raise HTTPException(status_code=422, detail="horizon must be 1, 5 or 20")
     state = request.app.state.app_state
+    ctx = require_writer(request)
     snapshot = state.clock.now().astimezone(IST).date()
-    workflow_id = await state.start_analysis(symbol.upper(), horizon, snapshot)
+    workflow_id = await state.start_analysis(ctx, symbol.upper(), horizon, snapshot)
     return AnalysisStarted(workflow_id=workflow_id, status="started")
+
+
+def _owns(ctx: Any, workflow_id: str) -> bool:
+    """Workflow ids embed the tenant (`deep-{tenant}-...`). Temporal is not covered by row-level
+    security, so ownership is checked on the id before any status or progress query."""
+    return workflow_id.startswith(f"deep-{ctx.tenant_id}-")
 
 
 @router.get("/analysis/{workflow_id}")
 async def get_analysis(workflow_id: str, request: Request) -> dict[str, Any]:
     state = request.app.state.app_state
-    report = await state.analysis_repo.get(workflow_id)
+    ctx = ctx_of(request)
+    if not _owns(ctx, workflow_id):
+        raise HTTPException(status_code=404, detail="unknown analysis")
+    report = await state.analysis_repo.get(ctx, workflow_id)
     if report is not None:
         return {
             "workflow_id": report["workflow_id"],
@@ -72,13 +84,19 @@ async def stream_analysis(workflow_id: str, request: Request) -> StreamingRespon
     each stage `DeepAnalysisWorkflow.progress()` reports reaching, then one `done` event with the
     completed report, or `error` if the id is unknown."""
     state = request.app.state.app_state
-    return StreamingResponse(_progress_events(state, workflow_id), media_type="text/event-stream")
+    ctx = ctx_of(request)
+    return StreamingResponse(
+        _progress_events(state, ctx, workflow_id), media_type="text/event-stream"
+    )
 
 
-async def _progress_events(state: Any, workflow_id: str) -> AsyncIterator[bytes]:
+async def _progress_events(state: Any, ctx: Any, workflow_id: str) -> AsyncIterator[bytes]:
+    if not _owns(ctx, workflow_id):  # another tenant's run looks exactly like an unknown one
+        yield sse_event("error", {"detail": "unknown analysis"})
+        return
     seen: list[str] = []
     while True:
-        report = await state.analysis_repo.get(workflow_id)
+        report = await state.analysis_repo.get(ctx, workflow_id)
         if report is not None:
             yield sse_event(
                 "done",

@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from stocksense_tenancy import TenantContext, with_tenant
+
 from stocksense_data_access.postgres import PostgresPool
 
 
@@ -26,9 +28,9 @@ class ConversationsRepository:
     def __init__(self, pool: PostgresPool) -> None:
         self._pool = pool
 
-    async def create_session(self, user_id: uuid.UUID) -> uuid.UUID:
+    async def create_session(self, ctx: TenantContext, user_id: uuid.UUID) -> uuid.UUID:
         session_id = uuid.uuid4()
-        async with self._pool.connection() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             await conn.execute(
                 "INSERT INTO ledger.conversations (session_id, user_id) VALUES ($1, $2)",
                 session_id,
@@ -36,8 +38,10 @@ class ConversationsRepository:
             )
         return session_id
 
-    async def session_exists(self, session_id: uuid.UUID, user_id: uuid.UUID) -> bool:
-        async with self._pool.connection() as conn:
+    async def session_exists(
+        self, ctx: TenantContext, session_id: uuid.UUID, user_id: uuid.UUID
+    ) -> bool:
+        async with with_tenant(self._pool, ctx) as conn:
             row = await conn.fetchrow(
                 "SELECT 1 FROM ledger.conversations WHERE session_id = $1 AND user_id = $2",
                 session_id,
@@ -45,9 +49,9 @@ class ConversationsRepository:
             )
         return row is not None
 
-    async def append(self, session_id: uuid.UUID, message: MessageRow) -> None:
+    async def append(self, ctx: TenantContext, session_id: uuid.UUID, message: MessageRow) -> None:
         """Append in one transaction so `seq` stays gap-free even under concurrent writers."""
-        async with self._pool.transaction() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             seq = await conn.fetchval(
                 "SELECT COALESCE(MAX(seq), 0) + 1 FROM ledger.messages WHERE session_id = $1",
                 session_id,
@@ -68,8 +72,10 @@ class ConversationsRepository:
                 json.dumps(message.violations),
             )
 
-    async def history(self, session_id: uuid.UUID, limit: int = 50) -> list[dict[str, Any]]:
-        async with self._pool.connection() as conn:
+    async def history(
+        self, ctx: TenantContext, session_id: uuid.UUID, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        async with with_tenant(self._pool, ctx) as conn:
             rows = await conn.fetch(
                 "SELECT seq, role, content, intent, symbol, facts, answer_source, violations "
                 "FROM ledger.messages WHERE session_id = $1 ORDER BY seq DESC LIMIT $2",
@@ -88,6 +94,7 @@ class AnalysisReportsRepository:
 
     async def save(
         self,
+        ctx: TenantContext,
         *,
         workflow_id: str,
         symbol: str,
@@ -99,11 +106,12 @@ class AnalysisReportsRepository:
         reasons: list[str],
         facts: list[str],
     ) -> None:
-        async with self._pool.connection() as conn:
+        async with with_tenant(self._pool, ctx) as conn:
             await conn.execute(
                 "INSERT INTO ledger.analysis_reports (workflow_id, symbol, horizon, snapshot_date, "
                 "stages, narrative, answer_source, reasons, facts) VALUES ($1, $2, $3, $4, "
-                "$5::jsonb, $6, $7, $8::jsonb, $9::jsonb) ON CONFLICT (workflow_id) DO UPDATE SET "
+                "$5::jsonb, $6, $7, $8::jsonb, $9::jsonb) "
+                "ON CONFLICT (tenant_id, workflow_id) DO UPDATE SET "
                 "stages = EXCLUDED.stages, narrative = EXCLUDED.narrative, "
                 "answer_source = EXCLUDED.answer_source, reasons = EXCLUDED.reasons, "
                 "facts = EXCLUDED.facts, completed_known_time = now()",
@@ -118,8 +126,8 @@ class AnalysisReportsRepository:
                 json.dumps(facts),
             )
 
-    async def get(self, workflow_id: str) -> dict[str, Any] | None:
-        async with self._pool.connection() as conn:
+    async def get(self, ctx: TenantContext, workflow_id: str) -> dict[str, Any] | None:
+        async with with_tenant(self._pool, ctx) as conn:
             row = await conn.fetchrow(
                 "SELECT workflow_id, symbol, horizon, snapshot_date, stages, narrative, "
                 "answer_source, reasons, facts FROM ledger.analysis_reports WHERE workflow_id = $1",

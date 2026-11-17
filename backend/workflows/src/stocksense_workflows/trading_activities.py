@@ -8,6 +8,7 @@ attempt. The workflow that sequences these lives in `trading.py`.
 from __future__ import annotations
 
 import hashlib
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -15,6 +16,7 @@ from typing import Any
 from stocksense_clock import IST, LiveClock
 from stocksense_config import Settings
 from stocksense_data_access import PostgresPool, TradingRepository
+from stocksense_tenancy import TenantContext
 from stocksense_trading.killswitch import KillSwitch
 from stocksense_trading.oms import OrderBook
 from stocksense_trading.positions import Position
@@ -28,7 +30,12 @@ DEFAULT_TTL_SECONDS = 600  # approval window; an unanswered proposal expires aft
 @dataclass(frozen=True)
 class ProposalRef:
     proposal_id: str
+    tenant_id: str  # carried through the workflow so every activity acts for exactly one tenant
     ttl_seconds: int = DEFAULT_TTL_SECONDS
+
+
+def _ctx(ref: ProposalRef) -> TenantContext:
+    return TenantContext.for_system(uuid.UUID(ref.tenant_id))
 
 
 def _pool() -> PostgresPool:
@@ -46,11 +53,11 @@ async def trade_request_approval(ref: ProposalRef) -> str:
     await pool.open()
     try:
         repo = TradingRepository(pool)
-        proposal = await repo.get_proposal(ref.proposal_id)
+        proposal = await repo.get_proposal(_ctx(ref), ref.proposal_id)
         if proposal is None:
             raise LookupError(f"unknown proposal {ref.proposal_id}")
         if _state_of(proposal) == State.RISK_CHECKED.value:
-            await repo.set_proposal_state(ref.proposal_id, State.AWAITING_APPROVAL.value)
+            await repo.set_proposal_state(_ctx(ref), ref.proposal_id, State.AWAITING_APPROVAL.value)
         return (LiveClock().now() + timedelta(seconds=ref.ttl_seconds)).isoformat()
     finally:
         await pool.close()
@@ -65,9 +72,10 @@ async def trade_finish_without_approval(ref: ProposalRef, outcome: str, by: str)
     await pool.open()
     try:
         repo = TradingRepository(pool)
-        current = await repo.get_proposal(ref.proposal_id)
+        current = await repo.get_proposal(_ctx(ref), ref.proposal_id)
         if current and _state_of(current) == State.AWAITING_APPROVAL.value:
             await repo.set_proposal_state(
+                _ctx(ref),
                 ref.proposal_id,
                 outcome,
                 decided_by=by,
@@ -84,9 +92,10 @@ async def trade_mark_approved(ref: ProposalRef, by: str) -> None:
     await pool.open()
     try:
         repo = TradingRepository(pool)
-        current = await repo.get_proposal(ref.proposal_id)
+        current = await repo.get_proposal(_ctx(ref), ref.proposal_id)
         if current and _state_of(current) == State.AWAITING_APPROVAL.value:
             await repo.set_proposal_state(
+                _ctx(ref),
                 ref.proposal_id,
                 State.APPROVED.value,
                 decided_by=by,
@@ -102,14 +111,16 @@ async def trade_submit(ref: ProposalRef) -> str:
     pool = _pool()
     await pool.open()
     try:
-        return await submit_proposal(pool, ref.proposal_id, LiveClock().now())
+        return await submit_proposal(pool, _ctx(ref), ref.proposal_id, LiveClock().now())
     finally:
         await pool.close()
 
 
-async def submit_proposal(pool: PostgresPool, proposal_id: str, now: datetime) -> str:
+async def submit_proposal(
+    pool: PostgresPool, ctx: TenantContext, proposal_id: str, now: datetime
+) -> str:
     repo = TradingRepository(pool)
-    proposal = await repo.get_proposal(proposal_id)
+    proposal = await repo.get_proposal(ctx, proposal_id)
     if proposal is None:
         raise LookupError(f"unknown proposal {proposal_id}")
     if _state_of(proposal) != State.APPROVED.value:
@@ -127,6 +138,7 @@ async def submit_proposal(pool: PostgresPool, proposal_id: str, now: datetime) -
     # this the OMS would see a freshly created order and refuse to submit it.
     order.state = State.APPROVED
     await repo.insert_order(
+        ctx,
         {
             "client_order_id": order.client_order_id,
             "proposal_id": proposal_id,
@@ -135,9 +147,9 @@ async def submit_proposal(pool: PostgresPool, proposal_id: str, now: datetime) -
             "quantity": order.quantity,
             "limit_price": order.limit_price,
             "state": State.APPROVED.value,
-        }
+        },
     )
-    kill = await repo.killswitch()
+    kill = await repo.killswitch(ctx)
     switch = KillSwitch(active=bool(kill["active"]), reason=str(kill["reason"]))
     snapshot = await repo.market_snapshot(order.symbol)
     if snapshot is None:
@@ -154,6 +166,7 @@ async def submit_proposal(pool: PostgresPool, proposal_id: str, now: datetime) -
     new_transitions = [t for t in result.transitions[before:]]
     fills = _fills_from(result.filled_quantity, result.average_price, order.client_order_id, now)
     await repo.record_order_change(
+        ctx,
         order.client_order_id,
         transitions=new_transitions,
         state=result.state.value,
@@ -162,9 +175,9 @@ async def submit_proposal(pool: PostgresPool, proposal_id: str, now: datetime) -
         fills=fills,
         known_time=now,
     )
-    await repo.set_proposal_state(proposal_id, result.state.value)
+    await repo.set_proposal_state(ctx, proposal_id, result.state.value)
     if result.filled_quantity:
-        await _apply_fills_to_position(repo, order.symbol, order.side, fills, now)
+        await _apply_fills_to_position(repo, ctx, order.symbol, order.side, fills, now)
     return result.state.value
 
 
@@ -194,12 +207,13 @@ def _fills_from(
 
 async def _apply_fills_to_position(
     repo: TradingRepository,
+    ctx: TenantContext,
     symbol: str,
     side: str,
     fills: list[tuple[str, int, float, float]],
     now: datetime,
 ) -> None:
-    current = next((p for p in await repo.positions() if p["symbol"] == symbol), None)
+    current = next((p for p in await repo.positions(ctx) if p["symbol"] == symbol), None)
     position = Position(
         symbol,
         int(current["quantity"]) if current else 0,
@@ -210,16 +224,16 @@ async def _apply_fills_to_position(
     for _, quantity, price, _ in fills:
         position = position.apply_fill(sign * quantity, price)
     await repo.save_position(
-        symbol, position.quantity, position.average_cost, position.realised_pnl, now
+        ctx, symbol, position.quantity, position.average_cost, position.realised_pnl, now
     )
 
 
-async def cancel_open_orders(pool: PostgresPool, now: datetime) -> list[str]:
+async def cancel_open_orders(pool: PostgresPool, ctx: TenantContext, now: datetime) -> list[str]:
     """Kill switch: cancel every order that is approved or resting, and return their ids. Orders
     already filled or terminal are left alone, because there is nothing left to cancel."""
     repo = TradingRepository(pool)
     cancelled: list[str] = []
-    for row in await repo.list_orders(500):
+    for row in await repo.list_orders(ctx, 500):
         if row["state"] not in (
             State.APPROVED.value,
             State.SUBMITTED.value,
@@ -231,6 +245,7 @@ async def cancel_open_orders(pool: PostgresPool, now: datetime) -> list[str]:
         )
         new_state = transition(State(row["state"]), event)
         await repo.record_order_change(
+            ctx,
             row["client_order_id"],
             transitions=[(str(row["state"]), event.value, new_state.value)],
             state=new_state.value,
@@ -239,6 +254,6 @@ async def cancel_open_orders(pool: PostgresPool, now: datetime) -> list[str]:
             fills=[],
             known_time=now,
         )
-        await repo.set_proposal_state(str(row["proposal_id"]), new_state.value)
+        await repo.set_proposal_state(ctx, str(row["proposal_id"]), new_state.value)
         cancelled.append(str(row["client_order_id"]))
     return cancelled

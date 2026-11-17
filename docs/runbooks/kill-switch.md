@@ -14,6 +14,6 @@ want to continue).
 **To resume:** fix the cause first. Then clear the switch with the same endpoint and `active: false`,
 also with the password. Run `backend/scripts/pre_session_check` before the next session.
 
-**The automatic trigger:** a daily loss beyond `RISK_MAX_DAILY_LOSS` switches it on from the
+**The automatic trigger:** a daily loss beyond `RiskLimits.max_daily_loss` (a code constant, currently Rs 25,000; see `docs/trading-policy.md`) switches it on from the
 proposal step, with `by = system`. Do not clear an automatic switch until the loss has been
 explained.

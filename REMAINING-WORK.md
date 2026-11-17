@@ -101,9 +101,9 @@ These are listed first because they gate the ordering of everything else.
 
 | ID | Blocker | Needed for | Free path / note |
 |---|---|---|---|
-| X-01 | **No live tick has ever been received.** Angel One WebSocket connects and the server closes it; the 2026-10-06 session failed with "max retry attempts reached", cause unknown | Phase 02 acceptance, recorded sessions, intraday models, online regime filter, live screener, tick-to-push latency | Debug during a market session (09:15 to 15:30 IST, weekdays). Check token, feed token, subscription mode and instrument tokens first |
+| X-01 | **RESOLVED 2026-11-17 for the owner: live ticks flow end to end.** Root causes found and fixed: `.env` not found when services run from `backend/` (empty DB password), a Redis container created with a corrupt port binding, and no unique index on `market.bars_1s` (migration 0026). The cause of the 2026-10-06 failure is still unproven. Old text: **No live tick had ever been received.** Angel One WebSocket connects and the server closes it; the 2026-10-06 session failed with "max retry attempts reached", cause unknown | Phase 02 acceptance, recorded sessions, intraday models, online regime filter, live screener, tick-to-push latency | Debug during a market session (09:15 to 15:30 IST, weekdays). Check token, feed token, subscription mode and instrument tokens first |
 | X-02 | **Zero recorded market sessions.** Phase 03 intraday work needs five | Intraday nowcast, adaptive conformal, replay of live sessions | Depends on X-01; run the recorder (`backend/scripts/record_session`) each session |
-| X-03 | **No LLM key has ever been configured**, so no live model call has been made. No measured extraction quality, quote-validity rate, grounding rate, or cost | Phase 05 acceptance, chat quality, Event Analyst, LLM Skeptic review | `.env.example` already documents Groq's free tier via the OpenAI-compatible provider. Set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` |
+| X-03 | **RESOLVED 2026-11-17: Groq free tier configured (`openai/gpt-oss-120b`), first live calls and eval report done.** Old text: **No LLM key had ever been configured**, so no live model call has been made. No measured extraction quality, quote-validity rate, grounding rate, or cost | Phase 05 acceptance, chat quality, Event Analyst, LLM Skeptic review | `.env.example` already documents Groq's free tier via the OpenAI-compatible provider. Set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` |
 | X-04 | **20-session paper-trading period** not run. The policy proposes nothing because the strongest re-rating probability is 0.14 against a 0.55 entry threshold | Phase 07 acceptance, Gate A | Calendar-gated. Do not lower the threshold to manufacture activity (the docs are explicit). Needs better beliefs first |
 | X-05 | **V15** (SEBI registration for serving recommendations to third parties) | Gate B, any non-personal use | Needs a qualified Indian securities lawyer. Cannot be inferred. Fallback: research-only mode |
 | X-06 | **V16** (data-protection obligations) | Gate B | Needs privacy counsel |
@@ -146,55 +146,55 @@ states it is "the single user's password".
 Note: migration number `0013` is already used by `0013_forecasts.sql`. The docs also refer to `0028_view_subscriptions.sql`. Pick
 the next free numbers (currently `0021` onward) and update the docs.
 
-- [ ] A-10 `platform` schema: `tenants`, `users`, `plans`, `audit_log` (with `prev_hash`, `hash`), `usage_llm`, `usage_metered`,
+- [x] A-10 (done 2026-11-16: migration 0021, all eight tables) `platform` schema: `tenants`, `users`, `plans`, `audit_log` (with `prev_hash`, `hash`), `usage_llm`, `usage_metered`,
   `support_sessions`, `incidents`.
-- [ ] A-11 `tenant` schema: `members`, `sessions`, `broker_connections`, `data_keys`, `quota_overrides`.
-- [ ] A-12 Add `tenant_id uuid NOT NULL` to every class T table: `app.watchlists`, `app.alert_rules`, alerts/notifications,
+- [x] A-11 (done 2026-11-16: migration 0021, five tenant tables with forced RLS) `tenant` schema: `members`, `sessions`, `broker_connections`, `data_keys`, `quota_overrides`.
+- [x] A-12 (done 2026-11-16: migration 0022 added tenant_id to all 16 class T tables, keys made per-tenant) Add `tenant_id uuid NOT NULL` to every class T table: `app.watchlists`, `app.alert_rules`, alerts/notifications,
   conversations and messages, analysis reports (per-request attribution), and every `trading.*` table.
-- [ ] A-13 Row-level security **enabled and forced** on every class T table, with policies carrying both `USING` and `WITH CHECK`,
+- [x] A-13 (done 2026-11-16: enabled, forced, USING and WITH CHECK, no missing_ok; tested) Row-level security **enabled and forced** on every class T table, with policies carrying both `USING` and `WITH CHECK`,
   reading `current_setting('app.tenant_id')` without `missing_ok` so an unset context raises.
-- [ ] A-14 A comment on every table stating its class (S, T, P or J).
-- [ ] A-15 Replace the fixed sentinel user (`app.users` seed `0011_seed_default_user.sql`, `DEFAULT_USER_ID`) with real users.
-- [ ] A-16 Reconcile schema placement: the docs put conversations, messages, notifications and analysis runs in `app` (class T); the
+- [x] A-14 (done 2026-11-16: every table classified S, T or P; tested) A comment on every table stating its class (S, T, P or J).
+- [~] A-15 (owner user and tenant seeded and carried by settings; real users wait for A-34; app.users is a legacy class P table) Replace the fixed sentinel user (`app.users` seed `0011_seed_default_user.sql`, `DEFAULT_USER_ID`) with real users.
+- [x] A-16 (done 2026-11-16: kept in `ledger`; the class comment, not the schema, is what the registry and lint use) Reconcile schema placement: the docs put conversations, messages, notifications and analysis runs in `app` (class T); the
   code put them in `ledger` (`ledger.conversations`, `ledger.messages`, `ledger.alerts`, `ledger.analysis_reports`). Move or
   re-class them so the registry test can find them.
-- [ ] A-17 Migration lint check: a test that enumerates `app`, `tenant` and `trading` tables and fails if any lacks `tenant_id`,
+- [x] A-17 (done 2026-11-16: tests/integration/test_tenancy_schema.py; proven to fail when FORCE is removed) Migration lint check: a test that enumerates `app`, `tenant` and `trading` tables and fails if any lacks `tenant_id`,
   RLS, a forced policy or a class comment. Write it first, as the doc instructs.
-- [ ] A-18 Database roles: `stocksense_app` (no ownership, no `BYPASSRLS`), `stocksense_shared`, `stocksense_migrate`,
+- [x] A-18 (done 2026-11-17: login roles `stocksense_api` and `stocksense_worker` via `scripts/create_login_roles`; settings require them in paper and live; tests connect as the real logins and check privileges for every table and view; the real end-of-day cycle, Sentinel, proposals and reconciliation ran as the worker login on a migrated copy of the real data) Database roles: `stocksense_app` (no ownership, no `BYPASSRLS`), `stocksense_shared`, `stocksense_migrate`,
   `stocksense_admin_ro`; the application connects as `stocksense_app`; a test asserts the connected role has neither `BYPASSRLS`
   nor ownership of any tenant table.
-- [ ] A-19 Index convention: every index on a class T table leads with `tenant_id`.
+- [x] A-19 (done 2026-11-16: every index and key on a class T table leads with tenant_id; tested) Index convention: every index on a class T table leads with `tenant_id`.
 - [ ] A-20 Confirm Postgres RLS with the chosen pooler preserves `SET LOCAL` for the transaction (item to verify, Phase 01 §13).
 
 ### A.3 `packages/tenancy` (does not exist)
 
-- [ ] A-21 `TenantContext` frozen dataclass (`tenant_id`, `user_id`, `role`, `plan`, `quotas`).
-- [ ] A-22 `with_tenant(conn, ctx)` async context manager: open a transaction and `SET LOCAL app.tenant_id`.
-- [ ] A-23 `tenant_key(ctx, kind, *parts)` building `t:{tenant_id}:{kind}:...`; lint test forbids literals starting `t:` elsewhere.
-- [ ] A-24 `TENANT_TABLES` registry shared by the export job, the deletion job and the isolation tests.
-- [ ] A-25 Convert every class T repository method to take `ctx: TenantContext` first, no default, no `Optional`
+- [x] A-21 (done 2026-11-16: packages/tenancy) `TenantContext` frozen dataclass (`tenant_id`, `user_id`, `role`, `plan`, `quotas`).
+- [x] A-22 (done 2026-11-16: with_tenant, tested against real Postgres) `with_tenant(conn, ctx)` async context manager: open a transaction and `SET LOCAL app.tenant_id`.
+- [x] A-23 (done 2026-11-17: tenant_key plus test_security_boundaries forbids `t:` key literals elsewhere) (tenant_key built and tested; the lint forbidding `t:` literals elsewhere is not written) `tenant_key(ctx, kind, *parts)` building `t:{tenant_id}:{kind}:...`; lint test forbids literals starting `t:` elsewhere.
+- [x] A-24 (done 2026-11-16: TENANT_TABLES, checked against the database by test_registry_matches_the_class_t_tables) `TENANT_TABLES` registry shared by the export job, the deletion job and the isolation tests.
+- [x] A-25 (done 2026-11-16: alerts, conversations, analysis reports, watchlist and trading repositories; writes take tenant_id from the context; tested for two tenants) Convert every class T repository method to take `ctx: TenantContext` first, no default, no `Optional`
   (`alerts_repo`, `conversations_repo`, `watchlist_repo`, `trading_repo`, and the class T parts of `documents_repo`). Writes must set
   `tenant_id` from the context, not the payload.
-- [ ] A-26 Reflection test asserting that signature convention.
-- [ ] A-27 Batch jobs (EOD, Sentinel, trading job, paper report) must take a tenant context too; the reflection test covers call sites.
+- [x] A-26 (done 2026-11-17: tests/unit/test_tenant_call_convention.py; one listed exception, market_snapshot, reads only shared market data) Reflection test asserting that signature convention.
+- [~] A-27 (jobs, activities and workflows take or carry a context; the Sentinel, reconciliation and proposal steps of EOD run for the owner workspace only; no reflection test yet) Batch jobs (EOD, Sentinel, trading job, paper report) must take a tenant context too; the reflection test covers call sites.
 
 ### A.4 `packages/security` (does not exist)
 
-- [ ] A-28 Argon2id password hashing with documented parameters.
-- [ ] A-29 Access JWTs with `sub`, `tid`, `role`, `scope`, `jti`, `exp`; opaque refresh tokens stored hashed, rotated on use, revocable
+- [x] A-28 (done 2026-11-17: packages/security passwords.py, Argon2id 64 MiB x3 x4, rehash detection, tested) Argon2id password hashing with documented parameters.
+- [~] A-29 (done 2026-11-17: access tokens with sub, tid, role, scope, jti, exp and kid; rotation overlap; revocation hook; opaque hashed refresh tokens. Rotation on use and per-session revocation need the tenant service (A-34)) Access JWTs with `sub`, `tid`, `role`, `scope`, `jti`, `exp`; opaque refresh tokens stored hashed, rotated on use, revocable
   per session; signing-key rotation with overlap and `kid` in the header.
-- [ ] A-30 Envelope encryption: platform key wraps a per-tenant data key; credentials encrypted with the tenant key; only the `tenant`
+- [~] A-30 (done 2026-11-17: envelope encryption with tenant-bound context and reported unwraps, tested. The tenant service that is the only caller of unwrap, and key custody (ADR-0015), are open) Envelope encryption: platform key wraps a per-tenant data key; credentials encrypted with the tenant key; only the `tenant`
   service may unwrap; every unwrap logged with a reason; destroying the key supports crypto-shredding.
-- [ ] A-31 Rule: no other package imports a crypto library (add a lint test).
-- [ ] A-32 Remove the dev-only default secrets (`gateway_jwt_secret`, `gateway_login_password`) and fail startup outside `local`.
+- [x] A-31 (done 2026-11-17: only packages/security imports or declares a crypto library; unwrap confined; enforced by tests/unit/test_security_boundaries.py) Rule: no other package imports a crypto library (add a lint test).
+- [x] A-32 (done 2026-11-17: Settings refuses dev default secrets and secrets under 32 characters outside local) Remove the dev-only default secrets (`gateway_jwt_secret`, `gateway_login_password`) and fail startup outside `local`.
 
 ### A.5 `services/tenant` (does not exist)
 
-- [ ] A-33 Registration creating user, tenant, owner membership, default settings, default watchlist and plan in one transaction
+- [x] A-33 (done 2026-11-17: registration in one transaction, failure-injection tested in test_tenant_service.py) Registration creating user, tenant, owner membership, default settings, default watchlist and plan in one transaction
   (atomic; failure injection test).
-- [ ] A-34 Login, refresh (rotation), logout (revocation), `/me`, `/me/tenants`, tenant creation, tenant-switch token exchange
+- [x] A-34 (done 2026-11-17: login, refresh rotation with reuse detection, logout, /me, /me/tenants, switch; now served over HTTP by the gateway and tested end to end in test_gateway_accounts.py) Login, refresh (rotation), logout (revocation), `/me`, `/me/tenants`, tenant creation, tenant-switch token exchange
   (membership verified; never a client header).
-- [ ] A-35 Members: invite, role change, removal; roles `owner`, `trader`, `member`, `viewer`; platform roles `platform_admin`,
+- [~] A-35 (invite-by-email, role change, removal and the last-owner rule are built and exposed at /tenant/members; platform roles are not) Members: invite, role change, removal; roles `owner`, `trader`, `member`, `viewer`; platform roles `platform_admin`,
   `platform_support`.
 - [ ] A-36 Broker connections: connect (ciphertext only, emits `broker.connected`) and disconnect (deletes ciphertext, emits
   `broker.disconnected`, drops the tenant's feed contribution within one minute, audited).
@@ -211,11 +211,11 @@ the next free numbers (currently `0021` onward) and update the docs.
 
 ### A.6 `packages/quotas` and `services/usage` (do not exist)
 
-- [ ] A-42 Quota dimensions with windows and plan limits: API requests per minute, WebSocket connections, symbols watched, chat turns
+- [~] A-42 (done 2026-11-17: packages/quotas, eight dimensions, plans free and pro; storage and trading limits not yet enforced anywhere) Quota dimensions with windows and plan limits: API requests per minute, WebSocket connections, symbols watched, chat turns
   per day, deep analyses per day, alert rules, alerts per hour, storage, trading.
-- [ ] A-43 Redis counters at `t:{tenant}:quota:{dim}:{window}`, atomic, window encoded in the key.
-- [ ] A-44 `@enforces_quota("dimension")` decorator raising a typed `QuotaExceeded` carrying limit, observed value and reset time.
-- [ ] A-45 Token-bucket API rate limiter (per tenant and per user) in the gateway. Currently none exists.
+- [x] A-43 (done 2026-11-17: atomic Redis INCR with expiry, window in the key, tested against real Redis with 50 concurrent calls) Redis counters at `t:{tenant}:quota:{dim}:{window}`, atomic, window encoded in the key.
+- [~] A-44 (done 2026-11-17: QuotaExceeded carries limit, observed and reset time; @enforces_quota decorator; not yet applied to chat, analysis or watchlist writes) `@enforces_quota("dimension")` decorator raising a typed `QuotaExceeded` carrying limit, observed value and reset time.
+- [~] A-45 (done 2026-11-17: per-tenant API limit in the gateway, 429 with Retry-After; per-user limit not built) Token-bucket API rate limiter (per tenant and per user) in the gateway. Currently none exists.
 - [ ] A-46 `usage` service: consume usage events, write `platform.usage_*`, run the daily rollup, cost attribution, shared-compute
   ratio, `quota.exceeded` events.
 - [ ] A-47 Redis-loss behaviour: counters reset to a safe default and the event is logged visibly.
@@ -238,7 +238,7 @@ the next free numbers (currently `0021` onward) and update the docs.
   such as alerts channel and kill switch are not tenant-keyed).
 - [ ] A-54 Every class T event carries `tenant_id`; consumers reject it when absent (envelope support and tests).
 - [ ] A-55 Object-store prefixes `shared/...` and `tenants/{tenant_id}/...`; LLM call recordings stored under the tenant prefix.
-- [ ] A-56 `tenant_id` never used as a Prometheus label (lint test).
+- [x] A-56 (done 2026-11-17: lint forbids a tenant label on any metric) `tenant_id` never used as a Prometheus label (lint test).
 - [ ] A-57 `tenant_context_missing_total` metric, alerting if above zero.
 
 ### A.9 LLM isolation (ties to Area F)
@@ -252,24 +252,24 @@ the next free numbers (currently `0021` onward) and update the docs.
 
 All of the following are missing: `tests/isolation/` (11 tests) and `tests/security/`.
 
-- [ ] A-62 `test_table_registry`, `test_rls_policies`, `test_index_convention`
-- [ ] A-63 `test_two_tenant_crud` (parametrised over `TENANT_TABLES`), `test_context_unset`, `test_cross_tenant_probe` (404 everywhere)
+- [~] A-62 (table classes, RLS policies and index convention tested; the file is test_tenancy_schema.py, not the doc's names) `test_table_registry`, `test_rls_policies`, `test_index_convention`
+- [~] A-63 (two-tenant isolation proven per repository and for unset context on every class T table; not parametrised over TENANT_TABLES, and no HTTP cross-tenant probe yet) `test_two_tenant_crud` (parametrised over `TENANT_TABLES`), `test_context_unset`, `test_cross_tenant_probe` (404 everywhere)
 - [ ] A-64 `test_cache_keys`, `test_event_envelope`, `test_prompt_isolation`, LLM cache test
 - [ ] A-65 `test_deletion_complete`, `test_export_complete`
 - [ ] A-66 Quota fairness load test (NFR-15: a saturated tenant must not raise another's p95 by more than 20 percent)
 - [ ] A-67 Authentication and authorisation matrix over every role and endpoint; token expiry, revocation, refresh rotation, replay; IDOR probes
 - [ ] A-68 Fault tests: kill the process mid-registration and mid-deletion
-- [ ] A-69 CI workflows `isolation.yml` (required check) and `migrations.yml` (lint)
+- [~] A-69 (CI job `isolation` runs the tests against TimescaleDB and fails if they skip; no separate migrations.yml) CI workflows `isolation.yml` (required check) and `migrations.yml` (lint)
 - [ ] A-70 `backend/scripts/seed_demo_tenant`, `verify_isolation`, `export_tenant`, `delete_tenant`
 
 ### A.11 Gateway changes that depend on tenancy
 
-- [ ] A-71 Every request resolves a tenant from the verified token; a request with no tenant context is rejected, never defaulted.
+- [x] A-71 (done 2026-11-17: the gateway resolves a TenantContext per request from the verified token and rejects requests without one) (every repository call needs a context; the gateway uses the owner workspace for all requests until login resolves one per request) Every request resolves a tenant from the verified token; a request with no tenant context is rejected, never defaulted.
 - [ ] A-72 Cross-tenant object access returns 404 (not 403) for every ID-taking endpoint.
-- [ ] A-73 Role enforcement per endpoint (`owner`, `trader`, `member`, `viewer`).
-- [ ] A-74 `Idempotency-Key` required on every effectful POST.
-- [ ] A-75 RFC 7807 problem responses; `ETag` on snapshot endpoints; cursor pagination.
-- [ ] A-76 Security headers, body-size limits, strict CORS, no stack traces in responses (only CORS exists today).
+- [x] A-73 (done 2026-11-17: owner, trader, member, viewer enforced on approve, kill switch, watchlist, chat, analysis and rules; approver recorded as the user id) Role enforcement per endpoint (`owner`, `trader`, `member`, `viewer`).
+- [x] A-74 (done 2026-11-17: required on every authenticated effectful request, replay and reuse refusal, scoped to the caller; the web client sends it) `Idempotency-Key` required on every effectful POST.
+- [~] A-75 (done 2026-11-17: RFC 7807 for every error; ETag and cursor pagination still open) RFC 7807 problem responses; `ETag` on snapshot endpoints; cursor pagination.
+- [x] A-76 (done 2026-11-17: security headers, 1 MiB body cap, no exception text in 500s; CORS is still the local-dev regex) Security headers, body-size limits, strict CORS, no stack traces in responses (only CORS exists today).
 - [ ] A-77 Separate `/admin/v1` prefix and network path for platform roles.
 
 ---
@@ -309,15 +309,15 @@ Sources: `docs/FOLDER-STRUCTURE.md`, `docs/TRD.md` §4, `docs/ARCHITECTURE.md` �
 
 ### B.3 Operations directory
 
-- [ ] B-18 `ops/` does not exist. Docs say runbooks live in `ops/runbooks/`; they are in `docs/runbooks/`. Pick one location and update
+- [x] B-18 (done 2026-11-16: runbooks stay in `docs/runbooks/`; PHASE-08 and FOLDER-STRUCTURE updated) `ops/` does not exist. Docs say runbooks live in `ops/runbooks/`; they are in `docs/runbooks/`. Pick one location and update
   references.
-- [ ] B-19 Runbooks still to write: `feed-down`, `stuck-order`, `llm-outage`, `database-recovery`, `tenant-data-request`,
+- [x] B-19 (done 2026-11-16: feed-down, stuck-order, llm-outage, database-recovery, tenant-data-request, suspected-data-leak, incident-template written; they say plainly what is not built yet) Runbooks still to write: `feed-down`, `stuck-order`, `llm-outage`, `database-recovery`, `tenant-data-request`,
   `suspected-data-leak` (write first, per the doc), `incident-template`. Existing: `broker-outage`, `end-of-day-failure`,
   `kill-switch`, `reconciliation-mismatch`, `token-refresh`. The doc names `token-expired.md`; the existing file is `token-refresh.md`.
 - [ ] B-20 Every runbook must be **walked through once** (none have been).
 - [ ] B-21 `ops/go-live-plan.md`, `rollback-plan.md`, `oncall.md`, `incidents/` (post-mortem records).
-- [ ] B-22 `docs/trading-policy.md` (Phase 07 deliverable; the limits for stage L3 live here).
-- [ ] B-23 `docs/API.md`, generated from OpenAPI and committed.
+- [x] B-22 (done 2026-11-16; also fixed a wrong setting name in the kill-switch runbook) `docs/trading-policy.md` (Phase 07 deliverable; the limits for stage L3 live here).
+- [x] B-23 (done 2026-11-16: `backend/scripts/export_api_docs`, `--check` wired into CI) `docs/API.md`, generated from OpenAPI and committed.
 
 ### B.4 Scripts named in the docs and missing
 
@@ -332,15 +332,15 @@ Sources: `docs/PHASE-02-realtime-data.md`, `docs/TRD.md` §5.2, §5.6, §5.7, `d
 
 ### C.1 Unverified because no live tick has arrived (BUILT, UNVERIFIED)
 
-- [ ] C-01 Live tick feed delivering ticks for the universe tier during market hours (X-01).
-- [ ] C-02 p95 tick-to-push latency measured against NFR-1 (instrumented since 2026-10-02, never measured).
-- [ ] C-03 Killing the broker connection shows `degraded` or `down` within seconds (connection manager tested against mocks only).
-- [ ] C-04 Minute bars in TimescaleDB compared with the broker's historical minute bars for a sampled day.
+- [x] C-01 (done 2026-11-17: live Angel One ticks for the 50-symbol universe flowed through ingest, stream engine and push during the session) Live tick feed delivering ticks for the universe tier during market hours (X-01).
+- [x] C-02 (done 2026-11-17: 283 quotes, 100 percent under 0.5 s, about 93 percent under 0.25 s, from ingestor receipt to WebSocket flush; broker-to-ingestor leg not included) p95 tick-to-push latency measured against NFR-1 (instrumented since 2026-10-02, never measured).
+- [~] C-03 (status now degrades when a connected feed goes silent for 20 s in session (tested); a real forced disconnect not exercised) Killing the broker connection shows `degraded` or `down` within seconds (connection manager tested against mocks only).
+- [~] C-04 (first pass 2026-11-17: 15 bars, close within 0.6 bps median (4.4 max), highs and lows inside the broker range, volume 1:1; repeat with a full day) Minute bars in TimescaleDB compared with the broker's historical minute bars for a sampled day.
 - [ ] C-05 Dynamic subscription for a symbol viewed outside the universe (code exists in `subscription_sync`, `view_events`; never exercised live).
 - [ ] C-06 Replaying a recorded session regenerates identical bars and features (needs a recording).
-- [ ] C-07 At least five recorded sessions (X-02). The recorder was fixed on 2026-10-07 (`head_bucket`); confirm it runs on schedule.
+- [~] C-07 (1 of 5 recorded: 2026-11-17, manifest in backend/replay/manifests/sessions) At least five recorded sessions (X-02). The recorder was fixed on 2026-10-07 (`head_bucket`); confirm it runs on schedule.
 - [ ] C-08 Dev dashboard exercised against live ticks.
-- [ ] C-09 Pre-open token health check wired to the daily schedule (the `token-refresh` runbook relies on it).
+- [~] C-09 (2026-11-17: the likely cause of the 2026-10-06 failure is fixed: the SDK gives up after a few reconnects and nothing restarted it. `ResilientFeed` now re-logs in, rebuilds and resubscribes during pre-open and the session, with back-off, tested with fakes. The first live run saw the feed drop at about 10:43 IST and stay down, which is what exposed it. Recovery WATCHED 2026-11-17: during a local network outage (DNS failures, about 11:54 to 13:02 IST) it retried with back-off and reconnected twice by itself; a scheduled morning start of the services is still open) Pre-open token health check wired to the daily schedule (the `token-refresh` runbook relies on it).
 - [ ] C-10 Consumer throughput baseline and replay-speed baseline (Phase 01 outcome log: "Not measured").
 
 ### C.2 Part B: tenant-aware feed (NOT BUILT or PARTIAL)
@@ -556,8 +556,8 @@ Narrator with numeric post-validation and a deterministic fallback, quote valida
   budgets (needs tenancy). The hard stop is tested; the 80 percent warning and per-tenant keys need confirmation.
 - [ ] F-06 Langfuse tracing (not integrated; keys exist in settings) plus OTel traces.
 - [ ] F-07 Recording of every call to the object store, under the tenant prefix for tenant tasks.
-- [ ] F-08 Metrics: `llm_tokens_total{task}`, `llm_cost_total`, `llm_latency_seconds` (none found among defined metrics).
-- [ ] F-09 First measured numbers: daily LLM cost, latency, schema-failure rate (X-03).
+- [x] F-08 (done 2026-11-16: `stocksense_llm_calls_total{task,outcome}`, `_llm_tokens_total`, `_llm_cost_total`, `_llm_latency_seconds`, tested) Metrics: `llm_tokens_total{task}`, `llm_cost_total`, `llm_latency_seconds` (none found among defined metrics).
+- [~] F-09 (first real numbers 2026-11-17 on Groq free tier, gpt-oss-120b: latency p50 1.4 s, p95 1.8 s, cost 0, schema failure 0 of 31; daily cost under live traffic still unmeasured) First measured numbers: daily LLM cost, latency, schema-failure rate (X-03).
 - [ ] F-10 ADR-0006 accepted with a real provider choice; ADR-0005 says PydanticAI: confirm whether the code actually uses PydanticAI or
   hand-rolled agents and record the truth.
 - [ ] F-11 Provider-terms check (V20).
@@ -584,7 +584,7 @@ Narrator with numeric post-validation and a deterministic fallback, quote valida
 - [ ] F-20 **Regime Analyst** (not built as an agent): code regime probabilities plus LLM macro context as evidence (`source=regime.*`).
 - [ ] F-21 **Technical Analyst** LLM labelling half (optional per TRD) and the service wrapper (see E-20).
 - [ ] F-22 Evidence type `source=event.*`, `fundamental.*`, `regime.*` entries in `EVIDENCE_TYPES` and LR tables.
-- [ ] F-23 Prompt-injection resistance: document text treated as data; extraction prompts get no side-effecting tools; adversarial
+- [~] F-23 (2026-11-17: prompt now treats the document as data; 0 of 4 synthetic injection documents produced an unexpected event type; fake-quote and duplicate-story fixtures still open) Prompt-injection resistance: document text treated as data; extraction prompts get no side-effecting tools; adversarial
   fixtures ("ignore previous instructions", fake quotes, contradictory articles, duplicated stories across sources).
 
 ### F.5 Skeptic
@@ -606,7 +606,7 @@ proposal sanity, LLM narrative critique).
 - [ ] F-32 Narrator as a service or confirm the in-process library is accepted (TRD §5.13).
 - [ ] F-33 Freshness line ("as of 14:32 IST, snapshot ...") and disclaimer when recommendations are implied (confirm both present).
 - [ ] F-34 Citation markers resolving to evidence IDs in the answer text and in the UI.
-- [ ] F-35 Measured numeric grounding rate on a real model (target 100 percent) (X-03).
+- [~] F-35 (2026-11-17: 6 of 7 fact sets passed the numeric guardrail on a real model; the miss is a sign-format strictness that safely falls back to the template; target 100 percent not yet shown) Measured numeric grounding rate on a real model (target 100 percent) (X-03).
 
 ### F.7 Agent tools (`packages/tools`, NOT BUILT)
 
@@ -634,12 +634,12 @@ fact list directly from stored results.
 
 Present: `replay/evals/chat_routing.jsonl` (13 lines) and `narration_adversarial.jsonl` (5 lines).
 
-- [ ] F-44 Labelled set of 100 to 200 documents with expected event types, direction, severity and quotes (`evals/datasets/*.jsonl`:
+- [~] F-44 (31 synthetic labelled documents in replay/evals/datasets/event_extraction_v1.jsonl (event, no-event, injection); the 100 to 200 real documents are still needed) Labelled set of 100 to 200 documents with expected event types, direction, severity and quotes (`evals/datasets/*.jsonl`:
   `event_extraction_v1`, `chat_prompts_v1`, `injection_attacks_v1`).
-- [ ] F-45 `evals/run_evals.py` computing extraction precision and recall, quote validity rate, schema failure rate, numeric grounding
+- [~] F-45 (scripts/run_llm_eval measures schema failure, precision, recall, quote validity, no-event and injection rates, narration grounding, latency; clarification appropriateness not yet) `evals/run_evals.py` computing extraction precision and recall, quote validity rate, schema failure rate, numeric grounding
   rate, clarification appropriateness.
 - [ ] F-46 `evals.yml` CI workflow on prompt or model change, using recorded responses where possible.
-- [ ] F-47 First committed eval report (X-03).
+- [~] F-47 (first committed eval report, 2026-11-17 (see backend/replay/reports/llm-eval-2026-11-17.md): precision 0.96, recall 0.92, 0 of 26 candidates with a non-verbatim quote) First committed eval report (X-03).
 
 ### F.10 Phase 05 acceptance still open
 
@@ -912,7 +912,7 @@ Existing routes: `POST /auth/login`, `GET /stocks/{symbol}`, `GET /stocks/{symbo
 
 Missing from the spec:
 
-- [ ] K-01 Account: `/auth/register`, `/auth/refresh`, `/auth/logout`, `/me`, `/me/tenants`, `POST /me/tenants`, `/me/tenants/{id}/token`.
+- [x] K-01 (done 2026-11-17: routes live: /auth/register, /auth/session, /auth/refresh, /auth/logout, /me, /me/tenants, /me/tenants/{id}/token) Account: `/auth/register`, `/auth/refresh`, `/auth/logout`, `/me`, `/me/tenants`, `POST /me/tenants`, `/me/tenants/{id}/token`.
 - [ ] K-02 Tenant: `GET|PATCH /tenant`, `/tenant/members`, `/tenant/broker-connections`, `/tenant/usage`, `/tenant/audit`, `POST /tenant/export`,
   `POST /tenant/delete`.
 - [ ] K-03 `GET /evidence/{id}`, `GET /stocks/{symbol}/forecasts`.
@@ -923,7 +923,7 @@ Missing from the spec:
 - [ ] K-08 WebSocket: `subscribe {channels, last_seq}`, `unsubscribe`, `ping`; server messages `belief`, `screener`, `order`, `quota`.
   `quote`, `status`, `resync_required` and `alert` are the only ones with producers.
 - [ ] K-09 `Idempotency-Key`, ETag, cursor pagination, RFC 7807 (see A-74, A-75).
-- [ ] K-10 Generate OpenAPI and commit `docs/API.md` (B-23).
+- [x] K-10 (done 2026-11-16, same script) Generate OpenAPI and commit `docs/API.md` (B-23).
 
 ---
 
@@ -983,13 +983,13 @@ view.subscriptions.
 Defined metrics found: `bars_emitted_total`, `ticks_ingested_total`, and five `calibration_*` gauges. Health, readiness and metrics endpoints
 exist per service. Dashboards that exist: `calibration`, `platform`, `realtime-latency`.
 
-- [ ] N-01 Metrics from TRD §17 not found: `tick_to_screen_seconds` (histogram; the latency dashboard exists, confirm its metric),
+- [~] N-01 (done 2026-11-16: LLM metrics, `risk_rejections_total{rule}`, `challenges_total{check}`; still open: tick_to_screen, event_to_belief, consumer_lag, ws_connections, ws_conflated_drops, belief_updates, no_edge_ratio, evidence_rejected, orders_total, coverage_80, quota_*, active_tenants, tenant_context_missing) Metrics from TRD §17 not found: `tick_to_screen_seconds` (histogram; the latency dashboard exists, confirm its metric),
   `event_to_belief_seconds`, `consumer_lag{group,topic}`, `ws_connections`, `ws_conflated_drops_total`, `belief_updates_total`,
   `no_edge_ratio`, `llm_tokens_total{task}`, `llm_cost_total`, `llm_latency_seconds`, `evidence_rejected_total{reason}`,
   `challenges_total{check}`, `orders_total{state}`, `risk_rejections_total{rule}`, `coverage_80{horizon,regime}`,
   `quota_rejections_total{dimension}`, `active_tenants`, `tenant_context_missing_total`.
 - [ ] N-02 Grafana dashboards: `agents-llm`, `trading`, `tenants-quotas`, `platform-cost`.
-- [ ] N-03 Prometheus alert rules (none found): feed down, consumer lag, coverage breach, LLM budget at 80 and 100 percent,
+- [~] N-03 (done 2026-11-16 for LLM, risk, calibration and tick-to-push; guarded by `tests/unit/test_alert_rules.py`; not run through promtool; remaining alerts wait on their metrics) Prometheus alert rules (none found): feed down, consumer lag, coverage breach, LLM budget at 80 and 100 percent,
   reconciliation mismatch, kill-switch toggled, `tenant_context_missing_total` above zero, isolation-suite failure, authentication failure
   spike, per-tenant quota rejection spike.
 - [ ] N-04 Tracing context propagated through event headers end to end (tick to screen, news to belief); verify traces actually reach a
@@ -1017,8 +1017,8 @@ workflow, a frontend test.
 - [ ] O-06 `backend/tests/security/` and `isolation/` do not exist (A.10).
 - [ ] O-07 Contract tests for API schema (event schema compatibility exists in CI).
 - [ ] O-08 LLM eval tests (F.9).
-- [ ] O-09 Coverage thresholds: `pytest --cov` runs, but no threshold gate is enforced in CI.
-- [ ] O-10 Replace the README test-count badge with a generated value.
+- [x] O-09 (done 2026-11-16: fail_under = 85 in backend/pyproject.toml, current 90%, proven to fail at 99) Coverage thresholds: `pytest --cov` runs, but no threshold gate is enforced in CI.
+- [x] O-10 (done 2026-11-16: static badge removed instead of generated; the CI badge shows pass or fail) Replace the README test-count badge with a generated value.
 
 ---
 
@@ -1028,14 +1028,14 @@ workflow, a frontend test.
   test count, runtime service table (omits auditor, workflows, news scout), and the repository layout section must match the repo.
 - [ ] P-02 Phase docs' outcome-log tables (Phase 04, 05, 06, 07, 08) are blank; fill from real measurements as they become available.
 - [ ] P-03 Phase 01 Part B and Phase 02 Part B acceptance checkboxes remain all unchecked: they are correct, but link each to the tasks above.
-- [ ] P-04 FOLDER-STRUCTURE state table is dated 2026-10-06 and says `llm_client` is empty and `belief_engine`, `auditor`, `sentinel`,
+- [x] P-04 (done 2026-11-16) FOLDER-STRUCTURE state table is dated 2026-10-06 and says `llm_client` is empty and `belief_engine`, `auditor`, `sentinel`,
   `oms` are planned; update to reflect library-versus-service reality.
 - [x] P-05 (done 2026-11-16: ADRs 0013 to 0022 written as proposed; acceptance is the owner's) ADRs 0013 to 0020 unwritten (A-01 to A-08), ADR for skipping Dagster (D-03), ADR for the Kite versus Angel One order path (I-07).
 - [ ] P-06 Verification register: V9, V11, V13 not researched; V12 partial; V15 to V18 and V19, V20 not started; V8 initial pass only;
   V5 and V7 re-opened by V17; V10 to re-check. Assign a named owner to each (Phase 00's last checkbox is still open).
 - [ ] P-07 Research notes list `[VERIFY]` items that need a dated "verified on" line once checked.
 - [ ] P-08 `docs/compliance.md` Gate B rows B1 to B7 all Blocked or Open.
-- [ ] P-09 Document the hybrid state honestly in `ARCHITECTURE.md`: a "current implementation versus target" section so the doc is not
+- [x] P-09 (done 2026-11-16) Document the hybrid state honestly in `ARCHITECTURE.md`: a "current implementation versus target" section so the doc is not
   read as a description of the code.
 - [ ] P-10 Annual task: transcribe the next year's NSE holiday calendar into `packages/config` before January (the bundled list covers 2025
   and 2026; 2027 is missing; entries from aggregators are marked "secondary" until checked against NSE's circular).
@@ -1048,7 +1048,7 @@ workflow, a frontend test.
 - [ ] Q-02 `Claude outputs/` directory in the repo root is not mentioned in any doc; decide whether it belongs in version control.
 - [ ] Q-03 `backend/replay/reports/*.md` are checked in; decide a retention policy.
 - [ ] Q-04 Dev-only default secrets in settings (A-32).
-- [ ] Q-05 `DEFAULT_USER_ID` sentinel appears in the gateway docstring; remove with tenancy.
+- [x] Q-05 (done 2026-11-16) `DEFAULT_USER_ID` sentinel appears in the gateway docstring; remove with tenancy.
 - [ ] Q-06 `services/sample` is a convention reference; keep it updated as conventions change.
 - [ ] Q-07 Universe tier is T2 (Nifty 50) per ADR-0009; T3 (Nifty 500) requires multiple feed connections, stream-engine partitioning,
   an incremental screener and an LLM priority queue.

@@ -1,6 +1,9 @@
 # ADR 0015: Per-tenant secret encryption and key management
 
-Status: proposed (recommendation); the key custody question is the owner's decision
+Status: proposed (recommendation); the key custody question is the owner's decision. Envelope
+encryption implemented 2026-11-17 in `packages/security/envelope.py` (AES-256-GCM, tenant-bound context,
+unwrap needs a reason and is reported). The master key is supplied by the operator; where it is kept and
+backed up is still undecided.
 Date: 2026-11-16
 
 Context: Broker credentials are stored per tenant. A database leak must not expose them, and tenant

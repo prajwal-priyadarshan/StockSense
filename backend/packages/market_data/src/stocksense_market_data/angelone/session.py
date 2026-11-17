@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-import pyotp
 from stocksense_config import Settings
+from stocksense_security import totp_code
 
 DEFAULT_API_ROOT = "https://apiconnect.angelone.in"
 DEFAULT_WS_ROOT = "wss://smartapisocket.angelone.in/smart-stream"
@@ -81,7 +81,7 @@ def login(
     smart_factory: SmartConnectFactory = _default_smart_factory,
 ) -> AngelOneSession:
     """Blocking; call via `asyncio.to_thread`. `now` (from the injected Clock) seeds the TOTP."""
-    totp = pyotp.TOTP(credentials.totp_secret).at(now)
+    totp = totp_code(credentials.totp_secret, now)
     smart = smart_factory(credentials.api_key, credentials.api_root)
     try:
         response = smart.generateSession(credentials.client_code, credentials.pin, totp)

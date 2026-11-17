@@ -27,6 +27,7 @@ from stocksense_agents.narrator import Fact, narrate
 from stocksense_clock import IST
 from stocksense_data_access import MessageRow
 
+from stocksense_gateway.auth import require_writer
 from stocksense_gateway.routers.calibration import calibration_windows
 from stocksense_gateway.sse import sse_event
 
@@ -49,24 +50,27 @@ class MessageIn(BaseModel):
 @router.post("/chat/sessions", response_model=SessionCreated, status_code=201)
 async def create_session(request: Request) -> SessionCreated:
     state = request.app.state.app_state
-    session_id = await state.conversations_repo.create_session(state.default_user_id)
+    ctx = require_writer(request)
+    session_id = await state.conversations_repo.create_session(ctx, ctx.user_id)
     return SessionCreated(session_id=str(session_id))
 
 
 @router.post("/chat/sessions/{session_id}/messages")
 async def post_message(session_id: str, body: MessageIn, request: Request) -> StreamingResponse:
     state = request.app.state.app_state
+    ctx = require_writer(request)
     try:
         sid = uuid.UUID(session_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="unknown session") from exc
-    if not await state.conversations_repo.session_exists(sid, state.default_user_id):
+    if not await state.conversations_repo.session_exists(ctx, sid, ctx.user_id):
         raise HTTPException(status_code=404, detail="unknown session")
 
-    await state.conversations_repo.append(sid, MessageRow(role="user", content=body.content))
+    await state.conversations_repo.append(ctx, sid, MessageRow(role="user", content=body.content))
     routed = route(body.content, await state.known_symbols())
     answer, facts, source, reasons = await _answer(state, routed)
     await state.conversations_repo.append(
+        ctx,
         sid,
         MessageRow(
             role="assistant",
