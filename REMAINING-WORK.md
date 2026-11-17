@@ -432,24 +432,24 @@ The docs describe a long-running **Belief engine service** reacting to `evidence
 (`packages/belief`) and runs it inside the EOD batch (`services/auditor/beliefs.py`, 430 lines). There is no belief-engine service and
 no event flow.
 
-- [ ] E-01 `services/belief_engine` as a consumer service (class S; must contain no reference to `tenant_id`, with a test asserting it).
-- [ ] E-02 New topics and schemas: `evidence.created`, `challenge.raised`, `belief.updated`, `reliability.updated`, `model.output`,
+- [x] E-01 (done 2026-11-17: services/belief_engine, class S with a test that it never mentions a tenant; runs under run_services on port 8005, consumes evidence.created, challenge.raised and reliability.updated) `services/belief_engine` as a consumer service (class S; must contain no reference to `tenant_id`, with a test asserting it).
+- [~] E-02 (done 2026-11-17: evidence.created, challenge.raised, reliability.updated and belief.updated with schemas and exports; model.output, screener.updated and calibration.report not yet) New topics and schemas: `evidence.created`, `challenge.raised`, `belief.updated`, `reliability.updated`, `model.output`,
   `screener.updated`, `calibration.report`.
-- [ ] E-03 Wire the existing `BeliefPublisher` (rate limiter) into a live process. The 2026-10-13 note explains it is only meaningful in a
+- [x] E-03 (done 2026-11-17: a BeliefPublisher per (symbol, horizon) guards the bus; pending updates are flushed so rate limiting delays and never loses one) Wire the existing `BeliefPublisher` (rate limiter) into a live process. The 2026-10-13 note explains it is only meaningful in a
   long-running intraday process; it becomes meaningful once E-01 exists.
-- [ ] E-04 **Decay tick**: a clock-driven periodic pass that re-evaluates beliefs with no new evidence so stale confidence drifts to the prior.
-- [ ] E-05 **Rebuild command**: reconstruct belief state from the ledger up to an `as_of`; the rebuild-equals-live test.
-- [ ] E-06 In-memory state per (symbol, horizon), persisted as `ledger.belief_versions`, projected to `projection.belief_state_current`,
+- [x] E-04 (done 2026-11-17: decay tick every 15 minutes (BELIEF_DECAY_SECONDS); evidence past the look-back is dropped; tested that beliefs move monotonically back toward the prior) **Decay tick**: a clock-driven periodic pass that re-evaluates beliefs with no new evidence so stale confidence drifts to the prior.
+- [x] E-05 (done 2026-11-17: backend/scripts/rebuild_beliefs recomputes from ledger.evidence and the fitted tables in force on a date. On real data it matched the stored official beliefs exactly on 2026-10-05 (150 of 150), 2026-06-11 (150 of 150) and 2026-04-17 (50 of 50)) **Rebuild command**: reconstruct belief state from the ledger up to an `as_of`; the rebuild-equals-live test.
+- [~] E-06 (migration 0027: live versions in ledger.belief_versions (live and version columns, excluded from the reliability fit), projection.belief_state_current, Redis hot copy; the in-memory state is rebuilt from the ledger on start) In-memory state per (symbol, horizon), persisted as `ledger.belief_versions`, projected to `projection.belief_state_current`,
   hot copy in Redis (hot copy built; projection missing).
-- [ ] E-07 Determinism rules: process evidence in `(known_time, event_id)` order, fixed-order floating-point accumulation, and a
+- [x] E-07 (done 2026-11-17: evidence processed in (known_time, event_id) order, summed in the fixed order compute_belief already guarantees, and test_determinism_lint.py forbids unordered iteration in the belief paths (each exception marked order-independent)) Determinism rules: process evidence in `(known_time, event_id)` order, fixed-order floating-point accumulation, and a
   dedicated **lint forbidding iteration over unordered collections** in output-affecting paths.
-- [ ] E-08 Replaying a recorded week twice produces byte-identical belief versions.
+- [~] E-08 (two rebuilds are byte-identical in a test; a recorded week replayed twice is not yet run) Replaying a recorded week twice produces byte-identical belief versions.
 
 ### E.2 Ledger and projections
 
-- [ ] E-09 `projection` schema is created but **has no tables**. Missing: `projection.belief_state_current`,
+- [~] E-09 (migration 0027 adds projection.belief_state_current and projection.evidence_active (kept in step on each decay tick); screener_lists and calibration_current are not built) `projection` schema is created but **has no tables**. Missing: `projection.belief_state_current`,
   `projection.evidence_active`, `projection.screener_lists`, `projection.calibration_current`.
-- [ ] E-10 `ledger.challenges` table (challenges are stored only as a JSON column on `belief_versions`).
+- [~] E-10 (ledger.challenges exists and engine-side challenges write to it; the end-of-day job still stores its challenges only as JSON on the belief) `ledger.challenges` table (challenges are stored only as a JSON column on `belief_versions`).
 - [ ] E-11 `ledger.evidence` exists; confirm it carries `quotes`, `raw_refs`, `falsifier`, `corroboration`, `model_version`,
   `prompt_version`, `correlation_id` as in TRD §8.3.
 - [ ] E-12 `ledger.reliability_weights` (code has `ledger.reliability`); reconcile naming and `weight_sd`, `n_obs`.
@@ -460,12 +460,12 @@ no event flow.
 
 Reject rather than repair, with `evidence_rejected_total{reason}`:
 
-- [ ] E-14 `known_time` not before `valid_time` for an observed fact.
-- [ ] E-15 Source registered with a reliability entry (new sources start at a low prior).
-- [ ] E-16 LR table exists for (source, type, strength bucket, horizon, regime); a fabricated or missing LR entry is rejected, not defaulted.
-- [ ] E-17 `half_life` present and within bounds.
-- [ ] E-18 `valid_time` does not postdate the snapshot watermark.
-- [ ] E-19 The `evidence_rejected_total` counter itself (not among the five metrics found).
+- [x] E-14 (done 2026-11-17: rejected as known_time_before_valid_time) `known_time` not before `valid_time` for an observed fact.
+- [x] E-15 (done 2026-11-17: rejected as unregistered_source) Source registered with a reliability entry (new sources start at a low prior).
+- [~] E-16 (done 2026-11-17: unknown evidence types are rejected; keys the fitted table never saw are rejected when strict_lr is on (off when loading from the database, because the ledger stores only keys with enough observations and a rarer key is correctly neutral)) LR table exists for (source, type, strength bucket, horizon, regime); a fabricated or missing LR entry is rejected, not defaulted.
+- [x] E-17 (done 2026-11-17: half_life_out_of_bounds (0 to 60 sessions)) `half_life` present and within bounds.
+- [x] E-18 (done 2026-11-17: valid_time_after_snapshot_watermark) `valid_time` does not postdate the snapshot watermark.
+- [x] E-19 (done 2026-11-17: stocksense_evidence_rejected_total{reason}) The `evidence_rejected_total` counter itself (not among the five metrics found).
 
 ### E.4 Evidence producers
 
@@ -508,29 +508,29 @@ Built (batch, from daily bars): `technical.breakout_20d`, `breakdown_20d`, `cros
 - [ ] E-37 Improve evidence informativeness: more producers (flows, news, fundamentals), regime-conditioned LRs, more history, fix
   thin-sample downweighting. Decide honestly, per the Phase 04 acceptance criterion, whether to publish the belief-vs-model comparison
   even when beliefs are worse (the docs require publishing it).
-- [ ] E-38 Property tests (Hypothesis): simplex preserved; neutral evidence is a no-op; decay monotonic; five items in one cluster move the
+- [~] E-38 (simplex, neutral no-op, decay monotonic, cluster discount, supporting evidence monotone and arrival-order independence are tested (Hypothesis for rebuild equals live); a few remain) Property tests (Hypothesis): simplex preserved; neutral evidence is a no-op; decay monotonic; five items in one cluster move the
   belief less than five independent; adding evidence for scenario k never decreases `p_k`; order of arrival irrelevant for distinct
   `known_time`s; no probability outside (0, 1). Confirm which exist.
-- [ ] E-39 Adversarial fixtures: contradictory equal-strength evidence produces no-edge; one cluster dominating total weight; future
+- [x] E-39 (contradictory evidence gives no edge, one story dominating is challenged, a 500-item storm carries under a tenth of the weight, future valid_time rejected; done 2026-11-17) Adversarial fixtures: contradictory equal-strength evidence produces no-edge; one cluster dominating total weight; future
   `valid_time` rejected; evidence storm from one source.
-- [ ] E-40 Flood test: 1,000 evidence items for one symbol in one second produces no more than the rate-limited number of `belief.updated`.
+- [x] E-40 (done 2026-11-17: 1,000 evidence items for one symbol in a second publish once per horizon, then the final state is flushed; test_service.py) Flood test: 1,000 evidence items for one symbol in one second produces no more than the rate-limited number of `belief.updated`.
 - [ ] E-41 No-edge reasons render verbatim in the UI as plain text (not greyed).
 - [ ] E-42 Evidence-to-belief and belief-to-evidence traceability: every belief version links evidence IDs; every evidence item links raw
   data or a model output (confirm DB constraints).
 
 ### E.8 Ranking service (`services/ranking`, NOT BUILT)
 
-- [ ] E-43 Lists: `belief_shift_15m`, `regime_unusual_activity`, `evidence_trend_conflict`, `strongest_calibrated_setups`,
+- [x] E-43 (done 2026-11-17: services/ranking with all five lists) Lists: `belief_shift_15m`, `regime_unusual_activity`, `evidence_trend_conflict`, `strongest_calibrated_setups`,
   `no_edge_universe`. The gateway `screener.py` router (60 lines) serves some list from stored data; confirm which lists exist.
-- [ ] E-44 Incremental updates on `belief.updated` and `market.signals`, periodic full recompute, Redis sorted sets, `screener.updated`.
-- [ ] E-45 Each list item carries the reason it ranks; scoring functions documented beside code.
-- [ ] E-46 Lists computed over the full universe; gateway filters per tenant entitlement.
+- [~] E-44 (done 2026-11-17: updates on belief.updated plus a 60 s full recompute; Redis sorted sets replaced atomically; screener.updated published when the order changes; the market.signals input is not used yet) Incremental updates on `belief.updated` and `market.signals`, periodic full recompute, Redis sorted sets, `screener.updated`.
+- [x] E-45 (done 2026-11-17: each item carries its reasons and the scoring is documented in the module docstring) Each list item carries the reason it ranks; scoring functions documented beside code.
+- [x] E-46 (done 2026-11-17: lists are computed over the whole universe; GET /v1/screener/lists/{name}?scope=watchlist narrows to the caller) Lists computed over the full universe; gateway filters per tenant entitlement.
 
 ### E.9 APIs
 
 - [ ] E-47 `GET /v1/evidence/{id}` (only `/stocks/{symbol}/evidence` exists).
 - [ ] E-48 `GET /v1/stocks/{symbol}/forecasts` (historical forecasts and resolutions; not in the route list).
-- [ ] E-49 WebSocket channels `belief:{symbol}:{h}` and `screener:*` (message types are defined in `protocol.py`; nothing produces them).
+- [~] E-49 (screener.updated is produced and consumed; the WebSocket belief and screener channels still have no producer) WebSocket channels `belief:{symbol}:{h}` and `screener:*` (message types are defined in `protocol.py`; nothing produces them).
 
 ---
 
@@ -666,7 +666,7 @@ Existing: `DeepAnalysisWorkflow` (3 stages: gather facts, narrate, save), `EodWo
 - [ ] G-03 **DeepAnalysisWorkflow stages**: spec has seven (`pin_snapshot`, `refresh_inputs`, `run_analysts` in parallel,
   `skeptic_review` with code checks and LLM critique, `update_beliefs`, `narrate`, `cache_result`). Code has three. Add the other four
   plus per-stage `progress` events and the labelled partial result when a budget is exhausted mid-run.
-- [ ] G-04 EodWorkflow stages: spec lists finalise bars, EOD features, EOD models, evidence refresh, belief recomputation, forecasts,
+- [~] G-04 (the end-of-day workflow now has a refresh step before the cycle; the cycle itself is still one activity) EodWorkflow stages: spec lists finalise bars, EOD features, EOD models, evidence refresh, belief recomputation, forecasts,
   resolutions, reliability and tempering, drift checks, calibration report, retraining trigger. Today one activity wraps the script; split
   into discrete idempotent activities with timeouts and partial-completion reporting.
 - [ ] G-05 Task queues: separate queues `analysis`, `chat`, `eod`, `replay` and one worker per queue (`worker_main.py`, `task_queues.py`,
@@ -715,7 +715,7 @@ Existing: rule DSL as `metric op threshold` (for example `belief.derate.5 > 0.40
 ### G.4 Phase 06 acceptance still open
 
 - [ ] G-30 Killing a worker mid-analysis resumes without duplicate evidence (proven for the 3-stage version; re-prove after expansion).
-- [ ] G-31 EOD auto-runs after close on trading days and skips holidays (scheduled for 16:00 IST weekdays; verify it has run unattended
+- [~] G-31 (2026-11-17: the whole chain now exists and was run for real: Temporal server started by make up, worker managed by run_services, refresh_daily_bars step (retries about 4 hours for the broker's candle), EOD, proposals; schedule eod-daily with an 18 hour catch-up window, next run 2026-11-18 16:00 IST. Today's run through Temporal succeeded (350 bars, 150 beliefs, 0 failures). Not yet seen running unattended on consecutive days; the Mac must be awake at 16:00) EOD auto-runs after close on trading days and skips holidays (scheduled for 16:00 IST weekdays; verify it has run unattended
   on consecutive days).
 - [ ] G-32 Rule "de-rating over 40 percent on any holding" fires once with cause links and respects cooldown (needs holdings).
 - [ ] G-33 Alerts arrive in the browser in real time over WebSocket (built for the dev dashboard; the `frontend` AlertsPage uses polling,
@@ -932,7 +932,7 @@ Missing from the spec:
 Schemas that exist: sample, config.changed, drift.detected, forecast.issued and resolved, market ticks, bars (1s, 1m, 1d), signals, gap,
 view.subscriptions.
 
-- [ ] L-01 Missing payload schemas and topics (all in `topics.yaml` terms): `evidence.created`, `challenge.raised`, `belief.updated`,
+- [~] L-01 (evidence.created, challenge.raised, reliability.updated and belief.updated done 2026-11-17; the other topics in the list are still open) Missing payload schemas and topics (all in `topics.yaml` terms): `evidence.created`, `challenge.raised`, `belief.updated`,
   `reliability.updated`, `model.output`, `calibration.report`, `screener.updated`, `news.raw`, `filings.raw`, `flows.raw`, `corp.actions`
   (corporate actions are written to a table but not published), `alert.triggered`, `alert_rule.changed`, `analysis.requested`,
   `proposal.created`, `approval.given`, `approval.rejected`, `order.*`, `killswitch.toggled`, `watchlist.changed`, `portfolio.synced`,
@@ -1121,7 +1121,7 @@ actual dependencies rather than the nominal phase numbers.
 | B Platform and repository | 25 |
 | C Real-time data | 29 |
 | D Uncertainty core | 15 |
-| E Belief layer | 49 |
+| E Belief layer (11 done or partly done 2026-11-17) | 49 |
 | F Agents, LLM, chat | 52 |
 | G Workflows, alerts, deep analysis | 34 |
 | H Risk, OMS, paper trading | 21 |
