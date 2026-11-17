@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useScreener } from "../queries/useScreener";
 import { useDashboardQuotes } from "../queries/useDashboard";
+import { useLiveQuotes } from "../api/useLiveQuotes";
 import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
@@ -46,6 +47,10 @@ interface Row extends ScreenerItem {
 export function DashboardPage() {
   const screener = useScreener(HORIZON);
   const dashboard = useDashboardQuotes();
+  const quotes = dashboard.data?.quotes;
+  const watchedSymbols = useMemo(() => (quotes ?? []).map((q) => q.symbol), [quotes]);
+  // The live feed opens only after the first snapshot (UI-SPEC §9) and then patches the cache.
+  useLiveQuotes(watchedSymbols, dashboard.data !== undefined);
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("symbol");
