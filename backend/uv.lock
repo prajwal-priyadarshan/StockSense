@@ -51,6 +51,7 @@ members = [
     "stocksense-tenancy",
     "stocksense-tenant",
     "stocksense-tick-ingest",
+    "stocksense-tools",
     "stocksense-trading",
     "stocksense-workflows",
 ]
@@ -3545,6 +3546,21 @@ requires-dist = [
     { name = "stocksense-security", editable = "packages/security" },
     { name = "stocksense-tenancy", editable = "packages/tenancy" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
+]
+
+[[package]]
+name = "stocksense-tools"
+version = "0.1.0"
+source = { editable = "packages/tools" }
+dependencies = [
+    { name = "stocksense-documents" },
+    { name = "stocksense-tenancy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "stocksense-documents", editable = "packages/documents" },
+    { name = "stocksense-tenancy", editable = "packages/tenancy" },
 ]
 
 [[package]]
