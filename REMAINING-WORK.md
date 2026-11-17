@@ -214,7 +214,7 @@ the next free numbers (currently `0021` onward) and update the docs.
 - [~] A-42 (done 2026-11-17: packages/quotas, eight dimensions, plans free and pro; storage and trading limits not yet enforced anywhere) Quota dimensions with windows and plan limits: API requests per minute, WebSocket connections, symbols watched, chat turns
   per day, deep analyses per day, alert rules, alerts per hour, storage, trading.
 - [x] A-43 (done 2026-11-17: atomic Redis INCR with expiry, window in the key, tested against real Redis with 50 concurrent calls) Redis counters at `t:{tenant}:quota:{dim}:{window}`, atomic, window encoded in the key.
-- [~] A-44 (done 2026-11-17: QuotaExceeded carries limit, observed and reset time; @enforces_quota decorator; not yet applied to chat, analysis or watchlist writes) `@enforces_quota("dimension")` decorator raising a typed `QuotaExceeded` carrying limit, observed value and reset time.
+- [~] A-44 (done 2026-11-17: applied to chat turns, deep analyses (rate), and watched symbols and alert rules (count); 429 carries X-Quota-Reset; alerts per hour, storage and trading orders are not enforced yet) (done 2026-11-17: QuotaExceeded carries limit, observed and reset time; @enforces_quota decorator; not yet applied to chat, analysis or watchlist writes) `@enforces_quota("dimension")` decorator raising a typed `QuotaExceeded` carrying limit, observed value and reset time.
 - [~] A-45 (done 2026-11-17: per-tenant API limit in the gateway, 429 with Retry-After; per-user limit not built) Token-bucket API rate limiter (per tenant and per user) in the gateway. Currently none exists.
 - [ ] A-46 `usage` service: consume usage events, write `platform.usage_*`, run the daily rollup, cost attribution, shared-compute
   ratio, `quota.exceeded` events.
@@ -626,7 +626,7 @@ fact list directly from stored results.
   one clarifying question when ambiguous.
 - [ ] F-40 Chat API contract: `POST /chat/sessions` and `/messages` exist; SSE event types `token`, `citation`, `stage`, `quota`, `error`,
   `done` (confirm `quota` and `stage`).
-- [ ] F-41 Chat consumption counting against the tenant quota and a visible remaining quota (AC3.7).
+- [x] F-41 (done 2026-11-17: each chat turn is counted against the plan and a quota SSE event reports what is left) Chat consumption counting against the tenant quota and a visible remaining quota (AC3.7).
 - [ ] F-42 Staleness policy by question type with fast-refresh hook (built for the 4-day threshold only).
 - [ ] F-43 First-token latency p95 measured (NFR-4).
 
@@ -919,7 +919,7 @@ Missing from the spec:
 - [ ] K-04 `POST /analysis/{symbol}` and `GET /analysis/runs/{run_id}` and `/stream` in the documented shape.
 - [x] K-05 (done 2026-11-17: see G-20) `GET|POST|PUT|DELETE /alerts/rules` (full CRUD), `POST /alerts/{id}/read`.
 - [ ] K-06 Platform: `/admin/v1/tenants`, suspend, unsuspend, quota override, support sessions, `killswitch/platform`, `health/detail`.
-- [ ] K-07 SSE event types `stage`, `quota` and `error` across chat and analysis streams (confirm).
+- [~] K-07 (chat now emits route, token, quota and done; stage and error events are not emitted) SSE event types `stage`, `quota` and `error` across chat and analysis streams (confirm).
 - [ ] K-08 WebSocket: `subscribe {channels, last_seq}`, `unsubscribe`, `ping`; server messages `belief`, `screener`, `order`, `quota`.
   `quote`, `status`, `resync_required` and `alert` are the only ones with producers.
 - [ ] K-09 `Idempotency-Key`, ETag, cursor pagination, RFC 7807 (see A-74, A-75).

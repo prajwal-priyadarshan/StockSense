@@ -10,9 +10,11 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from stocksense_alerts.sentinel import Rule
 from stocksense_data_access.alerts_repo import RuleRow
+from stocksense_quotas import Dimension
 
 from stocksense_gateway.auth import require_writer
 from stocksense_gateway.auth import tenant_of as ctx_of
+from stocksense_gateway.quota import ensure_room
 
 router = APIRouter()
 
@@ -37,6 +39,7 @@ async def create_rule(body: RuleIn, request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     state = request.app.state.app_state
     ctx = require_writer(request)
+    await _ensure_rule_room(request, ctx, body.rule_id)
     await state.alerts_repo.save_rule(
         ctx,
         RuleRow(
@@ -47,6 +50,12 @@ async def create_rule(body: RuleIn, request: Request) -> dict[str, Any]:
         ),
     )
     return {"rule_id": body.rule_id, "expression": body.expression}
+
+
+async def _ensure_rule_room(request: Request, ctx: Any, rule_id: str) -> None:
+    """A new rule needs room under the plan's limit; replacing an existing one does not."""
+    existing = {r["rule_id"] for r in await request.app.state.app_state.alerts_repo.list_rules(ctx)}
+    ensure_room(request, ctx, Dimension.ALERT_RULES, len(existing | {rule_id}))
 
 
 def _validate(body: RuleIn) -> None:
@@ -87,6 +96,7 @@ async def put_rule(rule_id: str, body: RuleUpdate, request: Request) -> dict[str
     full = RuleIn(rule_id=rule_id, **body.model_dump())
     _validate(full)
     ctx = require_writer(request)
+    await _ensure_rule_room(request, ctx, rule_id)
     await request.app.state.app_state.alerts_repo.save_rule(
         ctx,
         RuleRow(

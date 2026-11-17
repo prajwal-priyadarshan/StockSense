@@ -7,6 +7,7 @@ from stocksense_quotas.core import (
     QuotaExceeded,
     QuotaService,
     WindowCounter,
+    check_count,
     enforces_quota,
     limit_for,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "QuotaExceeded",
     "QuotaService",
     "WindowCounter",
+    "check_count",
     "enforces_quota",
     "limit_for",
 ]

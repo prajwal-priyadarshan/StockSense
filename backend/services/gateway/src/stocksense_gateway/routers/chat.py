@@ -26,8 +26,10 @@ from stocksense_agents.facts import (
 from stocksense_agents.narrator import Fact, narrate
 from stocksense_clock import IST
 from stocksense_data_access import MessageRow
+from stocksense_quotas import Dimension
 
 from stocksense_gateway.auth import require_writer
+from stocksense_gateway.quota import spend
 from stocksense_gateway.routers.calibration import calibration_windows
 from stocksense_gateway.sse import sse_event
 
@@ -66,6 +68,7 @@ async def post_message(session_id: str, body: MessageIn, request: Request) -> St
     if not await state.conversations_repo.session_exists(ctx, sid, ctx.user_id):
         raise HTTPException(status_code=404, detail="unknown session")
 
+    quota = await spend(request, ctx, Dimension.CHAT_TURNS)
     await state.conversations_repo.append(ctx, sid, MessageRow(role="user", content=body.content))
     routed = route(body.content, await state.known_symbols())
     answer, facts, source, reasons = await _answer(state, routed)
@@ -83,7 +86,8 @@ async def post_message(session_id: str, body: MessageIn, request: Request) -> St
         ),
     )
     return StreamingResponse(
-        _events(routed, answer, facts, source, reasons), media_type="text/event-stream"
+        _events(routed, answer, facts, source, reasons, quota),
+        media_type="text/event-stream",
     )
 
 
@@ -192,7 +196,12 @@ async def _facts(state: Any, routed: Route) -> list[Fact]:
 
 
 async def _events(
-    routed: Route, answer: str, facts: list[Fact], source: str, reasons: tuple[str, ...]
+    routed: Route,
+    answer: str,
+    facts: list[Fact],
+    source: str,
+    reasons: tuple[str, ...],
+    quota: dict[str, Any] | None = None,
 ) -> AsyncIterator[bytes]:
     yield sse_event(
         "route", {"intent": routed.intent, "symbol": routed.symbol, "horizon": routed.horizon}
@@ -202,6 +211,8 @@ async def _events(
         chunk = " ".join(words[start : start + TOKEN_WORDS])
         suffix = " " if start + TOKEN_WORDS < len(words) else ""
         yield sse_event("token", {"text": chunk + suffix})
+    if quota is not None:
+        yield sse_event("quota", quota)  # what is left today, so the client can show it
     yield sse_event(
         "done",
         {"source": source, "reasons": list(reasons), "facts": [f.text for f in facts]},

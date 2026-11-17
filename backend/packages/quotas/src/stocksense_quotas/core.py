@@ -115,6 +115,15 @@ class QuotaService:
         return observed
 
 
+def check_count(ctx: TenantContext, dimension: Dimension, count: int, now: datetime) -> None:
+    """For a quota on how many things a tenant holds at once (watched symbols, alert rules), not
+    how often it does something: refuse when `count` is over the limit. Nothing is counted in a
+    window, so there is nothing to reset; `reset_at` is `now`: "as soon as you remove some"."""
+    limit = limit_for(ctx, dimension)
+    if count > limit.limit:
+        raise QuotaExceeded(dimension, limit.limit, count, now)
+
+
 def enforces_quota(
     dimension: Dimension, service_of: Callable[[Any], QuotaService] | None = None
 ) -> Callable[[Callable[..., Awaitable[T]]], Callable[..., Awaitable[T]]]:

@@ -12,9 +12,11 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from stocksense_clock import IST
+from stocksense_quotas import Dimension
 
 from stocksense_gateway.auth import require_writer
 from stocksense_gateway.auth import tenant_of as ctx_of
+from stocksense_gateway.quota import spend
 from stocksense_gateway.sse import sse_event
 
 router = APIRouter()
@@ -40,6 +42,7 @@ async def start_analysis(
         raise HTTPException(status_code=422, detail="horizon must be 1, 5 or 20")
     state = request.app.state.app_state
     ctx = require_writer(request)
+    await spend(request, ctx, Dimension.DEEP_ANALYSES)
     snapshot = state.clock.now().astimezone(IST).date()
     workflow_id = await state.start_analysis(ctx, symbol.upper(), horizon, snapshot)
     return AnalysisStarted(workflow_id=workflow_id, status="started")

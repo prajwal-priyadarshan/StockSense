@@ -1243,3 +1243,60 @@ def test_trading_policy_needs_the_disclosure_an_owner_and_limits_within_the_plat
         assert ok.status_code == 200 and ok.json()["version"] == 1
         on = client.get("/v1/tenant/trading", headers=_auth_headers()).json()
         assert on["trading_enabled"] is True and on["limits"]["max_position_value"] == 50_000
+
+
+class _CountingQuota:
+    """A QuotaService stand-in: allows `allowed` uses, then refuses like the real one."""
+
+    def __init__(self, allowed: int) -> None:
+        self.allowed, self.used = allowed, 0
+
+    async def consume(self, ctx: TenantContext, dimension: object, amount: int = 1) -> int:
+        from stocksense_quotas import Dimension, QuotaExceeded
+
+        if dimension is Dimension.API_REQUESTS:
+            return 0  # the per-minute rate limit is tested elsewhere
+        self.used += 1
+        if self.used > self.allowed:
+            raise QuotaExceeded(dimension, self.allowed, self.used, NOW)  # type: ignore[arg-type]
+        return self.used
+
+
+def test_chat_turns_are_counted_shown_and_refused_over_the_limit() -> None:
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
+    state.quota = _CountingQuota(allowed=1)  # type: ignore[attr-defined]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = client.post("/v1/chat/sessions", headers=_auth_headers()).json()["session_id"]
+        url = f"/v1/chat/sessions/{sid}/messages"
+        first = client.post(url, json={"content": "belief INFY"}, headers=_auth_headers())
+        assert first.status_code == 200 and "event: quota" in first.text
+        second = client.post(url, json={"content": "belief INFY"}, headers=_auth_headers())
+        assert second.status_code == 429 and "chat turns limit" in second.json()["detail"]
+        assert "x-quota-reset" in second.headers
+
+
+def test_deep_analyses_watchlist_size_and_rule_count_have_limits() -> None:
+    state = _FakeAppState()
+    state.quota = _CountingQuota(allowed=0)  # type: ignore[attr-defined]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        blocked = client.post("/v1/analysis?symbol=INFY&horizon=5", headers=_auth_headers())
+        assert blocked.status_code == 429
+        too_many = [f"SYM{i}" for i in range(51)]  # the free plan allows 50
+        big = client.put("/v1/watchlist", json={"symbols": too_many}, headers=_auth_headers())
+        assert big.status_code == 429 and "symbols watched" in big.json()["detail"]
+        ok = client.put("/v1/watchlist", json={"symbols": too_many[:50]}, headers=_auth_headers())
+        assert ok.status_code == 200
+        for i in range(25):  # fill the plan's 25 rules
+            state.alerts_repo.rules.append(  # type: ignore[attr-defined]
+                type("R", (), {"rule_id": f"r{i}", "expression": "x", "severity": "info",
+                               "cooldown_seconds": 0})()
+            )  # fmt: skip
+        body = {"rule_id": "one-more", "expression": "belief.derate.5 > 0.40"}
+        over = client.post("/v1/alert-rules", json=body, headers=_auth_headers())
+        assert over.status_code == 429 and "alert rules limit" in over.json()["detail"]
+        replace = {"rule_id": "r3", "expression": "belief.derate.5 > 0.40"}
+        assert (
+            client.post("/v1/alert-rules", json=replace, headers=_auth_headers()).status_code == 201
+        )
