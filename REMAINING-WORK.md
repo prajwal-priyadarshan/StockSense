@@ -861,9 +861,9 @@ LoadingBlock. Hand-written API types, `tokens.css`, a copy module, one test file
 ### J.3 Missing or partial components
 
 - [ ] J-07 `Sparkline`, `QuantileTable`, `EvidenceRow`, `RiskCheckList` as standalone components (confirm which are inline in pages).
-- [ ] J-08 Primitives: `Button`, `Input`, `Select`, `Textarea`, `Toggle`, `Dialog` (focus-trapped), **`Drawer`** (evidence detail with quoted span,
+- [~] J-08 (2026-11-17: Dialog (labelled, focus-trapped, Escape, focus returns), Drawer, Tabs (arrow keys, Home, End) and Toast (polite) in frontend/src/components/ui with tests; Button, Input, Select, Textarea, Toggle, Table and Tooltip are plain elements still) Primitives: `Button`, `Input`, `Select`, `Textarea`, `Toggle`, `Dialog` (focus-trapped), **`Drawer`** (evidence detail with quoted span,
   raw document link, falsifier, cluster), `Table`, `Tabs`, `Tooltip`, `Toast`.
-- [ ] J-09 State components: `StaleBadge`, `NoEdgeBadge`, `QuotaBanner`, a suspended-tenant page, a disconnected banner.
+- [~] J-09 (2026-11-17: StaleBadge, NoEdgeBadge (reasons verbatim, not greyed), QuotaBanner, DisconnectedBanner and SuspendedPage added; not yet placed in the pages) State components: `StaleBadge`, `NoEdgeBadge`, `QuotaBanner`, a suspended-tenant page, a disconnected banner.
 - [ ] J-10 Layout: `SideNav`, `TopBar`, `PageHeader` as separate components; top bar must show workspace, market status with IST time, feed
   status dot with label, and `PAPER`/`LIVE`; quota summary at the bottom of the nav.
 - [ ] J-11 Evidence drawer on the stock page (the Evidence section exists; drawer not found).
