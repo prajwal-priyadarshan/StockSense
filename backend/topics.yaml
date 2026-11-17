@@ -117,3 +117,9 @@ topics:
   - name: screener.updated.dlq
     partitions: 1
     retention_ms: -1
+  - name: alert.triggered
+    partitions: 3
+    retention_ms: 2592000000 # 30 days; ledger.alerts holds the durable record
+  - name: alert.triggered.dlq
+    partitions: 1
+    retention_ms: -1

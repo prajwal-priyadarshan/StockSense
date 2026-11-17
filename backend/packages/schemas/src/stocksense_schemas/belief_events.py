@@ -83,3 +83,19 @@ class ScreenerUpdatedPayload(EventPayload):
     horizon: int
     items: list[str]  # symbols, best first
     computed_at: datetime
+
+
+@register_payload
+class AlertTriggeredPayload(EventPayload):
+    EVENT_TYPE: ClassVar[str] = "alert.triggered"
+
+    alert_id: str
+    rule_id: str
+    subject: str  # the symbol
+    severity: str
+    value: float
+    fired_at: datetime
+    causes: list[str] = []  # ids of the belief versions or evidence that caused it
+    # Class T: an alert belongs to one workspace, so the event names it. Consumers refuse an
+    # alert without one (L-02).
+    tenant_id: str

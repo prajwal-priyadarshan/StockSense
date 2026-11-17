@@ -1,0 +1,57 @@
+{
+  "event_type": "alert.triggered",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "alert_id": {
+        "title": "Alert Id",
+        "type": "string"
+      },
+      "causes": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "title": "Causes",
+        "type": "array"
+      },
+      "fired_at": {
+        "format": "date-time",
+        "title": "Fired At",
+        "type": "string"
+      },
+      "rule_id": {
+        "title": "Rule Id",
+        "type": "string"
+      },
+      "severity": {
+        "title": "Severity",
+        "type": "string"
+      },
+      "subject": {
+        "title": "Subject",
+        "type": "string"
+      },
+      "tenant_id": {
+        "title": "Tenant Id",
+        "type": "string"
+      },
+      "value": {
+        "title": "Value",
+        "type": "number"
+      }
+    },
+    "required": [
+      "alert_id",
+      "rule_id",
+      "subject",
+      "severity",
+      "value",
+      "fired_at",
+      "tenant_id"
+    ],
+    "title": "AlertTriggeredPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}
