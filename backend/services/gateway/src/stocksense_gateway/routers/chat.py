@@ -174,7 +174,8 @@ async def _stale_belief_reasons(state: Any, routed: Route) -> tuple[str, ...]:
         return ()
     workflow_id = await state.refresh_stale_belief()
     return (
-        f"this {routed.intent} is {age_days} days old; a refresh has been triggered ({workflow_id})",
+        f"this {routed.intent} is {age_days} days old; a refresh has been triggered "
+        f"({workflow_id})",
     )
 
 
