@@ -40,7 +40,8 @@ async def main() -> int:
                     "INSERT INTO platform.usage_metered (tenant_id, day, dimension, amount) "
                     "SELECT $1, $2, $3, $4 WHERE EXISTS "
                     "(SELECT 1 FROM platform.tenants WHERE tenant_id = $1) "
-                    "ON CONFLICT (tenant_id, day, dimension) DO UPDATE SET amount = EXCLUDED.amount",
+                    "ON CONFLICT (tenant_id, day, dimension) "
+                    "DO UPDATE SET amount = EXCLUDED.amount",
                     tenant, day, dimension, amount,
                 )  # fmt: skip
         print(f"rolled up {len(rows)} counter(s)")
