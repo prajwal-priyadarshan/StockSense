@@ -123,3 +123,34 @@ def test_a_failing_usage_counter_never_breaks_the_quota_check() -> None:
 
     service = QuotaService(Flaky(), lambda: T0)
     assert asyncio.run(service.consume(ctx(), Dimension.CHAT_TURNS)) == 1
+
+
+def test_a_wiped_counter_store_is_noticed_and_reported_once_per_reset() -> None:
+    class Store(MemoryCounter):
+        async def set_if_absent(self, key: str, value: str, ttl_seconds: int) -> bool:
+            if key in self.values:
+                return False
+            self.values[key] = 1
+            return True
+
+    store = Store()
+    resets: list[str] = []
+    clock = {"now": T0}
+    service = QuotaService(store, lambda: clock["now"], on_store_reset=resets.append)
+    c = ctx()
+
+    async def go() -> None:
+        await service.consume(c, Dimension.CHAT_TURNS)
+        assert resets == []  # the first sight of the heartbeat is just startup
+        clock["now"] += timedelta(seconds=40)
+        await service.consume(c, Dimension.CHAT_TURNS)
+        assert resets == []  # still there
+        store.values.clear()  # Redis restarted without its data
+        clock["now"] += timedelta(seconds=40)
+        await service.consume(c, Dimension.CHAT_TURNS)
+        assert len(resets) == 1 and "reset" in resets[0]
+        clock["now"] += timedelta(seconds=40)
+        await service.consume(c, Dimension.CHAT_TURNS)
+        assert len(resets) == 1  # reported once, not on every request
+
+    asyncio.run(go())

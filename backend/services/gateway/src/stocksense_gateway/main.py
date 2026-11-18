@@ -38,6 +38,7 @@ from stocksense_observability import (
     HealthCheck,
     configure_logging,
     configure_tracing,
+    get_logger,
     render_latest,
     run_checks,
 )
@@ -71,6 +72,11 @@ from stocksense_gateway.routers import auth as auth_router
 SERVICE_NAME = "gateway"
 
 
+def _log_store_reset(message: str) -> None:
+    """A wiped counter store means limits were not enforced for a while: say so visibly."""
+    get_logger(__name__).error("quota_store_reset", extra={"detail": message})
+
+
 class AppState:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings if settings is not None else Settings()
@@ -91,7 +97,7 @@ class AppState:
         self.llm = _build_llm(self.settings, self.clock)
         self.watchlist_repo = WatchlistRepository(self.postgres)
         self.live_state = LiveStateStore(self.redis)
-        self.quota = QuotaService(self.redis, self.clock.now)
+        self.quota = QuotaService(self.redis, self.clock.now, on_store_reset=_log_store_reset)
         self.belief_hot_copy = BeliefHotCopy(self.redis)
         # The single-password login (REMAINING-WORK A-34) authenticates as this owner workspace.
         # It is used only to mint the token; every request then acts for the tenant in its token.

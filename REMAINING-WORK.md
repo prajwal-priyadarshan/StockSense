@@ -218,7 +218,7 @@ the next free numbers (currently `0021` onward) and update the docs.
 - [~] A-45 (done 2026-11-17: per-tenant API limit in the gateway, 429 with Retry-After; per-user limit not built) Token-bucket API rate limiter (per tenant and per user) in the gateway. Currently none exists.
 - [~] A-46 (2026-11-18: every metered use also bumps a per-day Redis counter and backend/scripts/usage_rollup copies the totals into platform.usage_metered (safe to run repeatedly); no scheduled run, no LLM cost attribution table, no shared-compute ratio and no quota.exceeded event) `usage` service: consume usage events, write `platform.usage_*`, run the daily rollup, cost attribution, shared-compute
   ratio, `quota.exceeded` events.
-- [ ] A-47 Redis-loss behaviour: counters reset to a safe default and the event is logged visibly.
+- [x] A-47 (done 2026-11-18: counters restart at zero when the store is lost (fails safe) and the quota service now notices via a heartbeat key and logs quota_store_reset once per reset; an alert rule on that log line is not written) Redis-loss behaviour: counters reset to a safe default and the event is logged visibly.
 - [ ] A-48 Plan definitions and the billing seam (plans, quotas, metering, attribution). Payment processing itself is explicitly out of
   scope.
 
@@ -598,7 +598,7 @@ proposal sanity, LLM narrative critique).
 - [ ] F-27 **Contradiction** code plus LLM (opposing claims about the same fact: downweight both and flag). A coarse `conflict` check exists.
 - [ ] F-28 Skeptic as a **service** emitting `challenge.raised {target, type, severity, effect, rationale}`; belief engine applies effects.
 - [ ] F-29 Resolved challenges marked and collapsed in the UI.
-- [ ] F-30 Property test: challenges never increase confidence (confirm it exists).
+- [x] F-30 (done: test_challenges.py checks that downweights never raise total weight and never move a belief away from its base rate (the real guarantee); the spec's stronger wording that the leader's probability never rises is false for this model and the difference is documented in the test) Property test: challenges never increase confidence (confirm it exists).
 - [ ] F-31 Wire the LLM Skeptic critique into the deep-analysis report (documented as not wired).
 
 ### F.6 Narrator

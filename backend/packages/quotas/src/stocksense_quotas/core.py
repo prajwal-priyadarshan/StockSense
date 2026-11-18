@@ -110,7 +110,20 @@ class WindowCounter(Protocol):
         ...
 
 
+HEARTBEAT_KEY = "platform:quota:heartbeat"
+HEARTBEAT_EVERY = timedelta(seconds=30)
+
+
 class QuotaService:
+    """Counts uses and refuses over-limit ones.
+
+    A lost counter store (Redis flushed or restarted without its data) silently resets every
+    counter to zero, which fails safe (nobody is wrongly blocked) but hides that limits stopped
+    being enforced for a while (A-47). A heartbeat key is written with a long expiry; if the
+    service has seen it before and it is gone, the store was reset, and `on_store_reset` is called
+    once per reset with a message so it can be logged and alerted on.
+    """
+
     def __init__(
         self,
         counter: WindowCounter,
@@ -120,12 +133,30 @@ class QuotaService:
         self._counter = counter
         self._now = now
         self._on_store_reset = on_store_reset
+        self._heartbeat_seen = False
+        self._next_heartbeat: datetime | None = None
+
+    async def _check_store_alive(self, now: datetime) -> None:
+        """Notice a wiped counter store. Cheap: at most one call every HEARTBEAT_EVERY."""
+        claim = getattr(self._counter, "set_if_absent", None)
+        if claim is None or (self._next_heartbeat is not None and now < self._next_heartbeat):
+            return
+        self._next_heartbeat = now + HEARTBEAT_EVERY
+        try:
+            created = await claim(HEARTBEAT_KEY, now.isoformat(), 30 * 86_400)
+        except Exception:  # noqa: BLE001 - the heartbeat must never break a request
+            return
+        if created and self._heartbeat_seen and self._on_store_reset is not None:
+            self._on_store_reset("quota counters were reset: the counter store lost its data")
+        if created or not self._heartbeat_seen:
+            self._heartbeat_seen = True
 
     async def consume(self, ctx: TenantContext, dimension: Dimension, amount: int = 1) -> int:
         """Count `amount` against the tenant. Raises `QuotaExceeded` over the limit; the over-limit
         attempt is counted too, which is what a rate limiter wants."""
         limit = limit_for(ctx, dimension)
         now = self._now()
+        await self._check_store_alive(now)
         window = int(now.timestamp()) // limit.window_seconds
         key = tenant_key(ctx, "quota", dimension.value, str(window))
         observed = 0
