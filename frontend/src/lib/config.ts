@@ -5,3 +5,6 @@
  */
 export const GATEWAY_URL: string =
   import.meta.env.VITE_GATEWAY_URL ?? "http://localhost:8004";
+
+/** Login is off for now. Set `VITE_AUTH_ENABLED=true` (and `GATEWAY_AUTH_DISABLED=false`) to bring it back. */
+export const AUTH_ENABLED: boolean = import.meta.env.VITE_AUTH_ENABLED === "true";

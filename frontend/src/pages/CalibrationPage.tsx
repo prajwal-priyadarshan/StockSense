@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useCalibration } from "../queries/useCalibration";
+import { useReliability } from "../queries/useReliability";
 import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
@@ -120,12 +121,61 @@ export function CalibrationPage() {
         </p>
       </section>
 
-      <section style={{ marginTop: "var(--s-5)" }}>
-        <h2 style={{ fontSize: "var(--fs-lg)" }}>Breakdown by regime and evidence source</h2>
-        <p className="muted" title={copy.notComputedYet}>
-          {"—"} not exposed by `GET /v1/calibration` yet.
-        </p>
-      </section>
+      <ReliabilitySection />
     </div>
+  );
+}
+
+/** How much each evidence source is trusted, by horizon, with the resolved sample behind each
+ * weight (E-34). The weights are not yet conditioned on market regime, so there is no regime
+ * breakdown to show. */
+function ReliabilitySection() {
+  const reliability = useReliability();
+  const data = reliability.data;
+  return (
+    <section style={{ marginTop: "var(--s-5)" }}>
+      <h2 style={{ fontSize: "var(--fs-lg)" }}>Evidence source reliability</h2>
+      {reliability.isLoading && <LoadingBlock height={80} label="Loading reliability" />}
+      {reliability.isError && (
+        <ErrorState
+          detail={reliability.error instanceof ApiError ? reliability.error.detail : copy.unexpectedError("n/a")}
+          onRetry={() => reliability.refetch()}
+        />
+      )}
+      {data && data.sources.length === 0 && (
+        <p className="muted">No weights fitted yet. They arrive once enough forecasts have resolved.</p>
+      )}
+      {data && data.sources.length > 0 && (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Source</th>
+                <th scope="col" className="numeric">Horizon (sessions)</th>
+                <th scope="col" className="numeric">Weight</th>
+                <th scope="col" className="numeric">Resolved beliefs</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.sources.map((r) => (
+                <tr key={`${r.source}-${r.horizon}`}>
+                  <td>{r.source}</td>
+                  <td className="numeric">{r.horizon}</td>
+                  <td className="numeric">{r.weight.toFixed(2)}</td>
+                  <td className="numeric">
+                    {r.n_resolved < MIN_SAMPLE ? copy.sampleTooSmall : r.n_resolved.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted">
+            Tempering by horizon:{" "}
+            {data.tempering.map((t) => `${t.horizon} sessions ${t.tau.toFixed(2)}`).join(", ")}. A value near
+            0 means the evidence adds little over the model alone. Regime-conditioned weights are not built yet.
+          </p>
+        </div>
+      )}
+    </section>
   );
 }

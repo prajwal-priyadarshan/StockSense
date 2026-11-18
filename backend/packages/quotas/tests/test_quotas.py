@@ -89,3 +89,68 @@ async def _test_decorator_refuses_before_running_the_body() -> None:
     with pytest.raises(QuotaExceeded):
         await run(c, quota=service)
     assert calls == [1]
+
+
+def test_every_use_also_counts_toward_the_days_total_and_the_key_round_trips() -> None:
+    from datetime import date
+
+    from stocksense_quotas import parse_usage_key, usage_key
+
+    counter = MemoryCounter()
+    service = QuotaService(counter, lambda: T0)
+    c = ctx()
+
+    async def go() -> None:
+        for _ in range(3):
+            await service.consume(c, Dimension.CHAT_TURNS)
+
+    asyncio.run(go())
+    day = date(2026, 11, 17)
+    assert counter.values[usage_key(c, Dimension.CHAT_TURNS, day)] == 3
+    assert parse_usage_key(usage_key(c, Dimension.CHAT_TURNS, day)) == (
+        c.tenant_id, "chat_turns", day,
+    )  # fmt: skip
+    assert parse_usage_key("t:not-a-uuid:usage:x:20261117") is None
+    assert parse_usage_key("t:" + str(c.tenant_id) + ":quota:chat_turns:99") is None
+
+
+def test_a_failing_usage_counter_never_breaks_the_quota_check() -> None:
+    class Flaky(MemoryCounter):
+        async def incr(self, key: str, ttl_seconds: int) -> int:
+            if ":usage:" in key:
+                raise ConnectionError("redis blip")
+            return await super().incr(key, ttl_seconds)
+
+    service = QuotaService(Flaky(), lambda: T0)
+    assert asyncio.run(service.consume(ctx(), Dimension.CHAT_TURNS)) == 1
+
+
+def test_a_wiped_counter_store_is_noticed_and_reported_once_per_reset() -> None:
+    class Store(MemoryCounter):
+        async def set_if_absent(self, key: str, value: str, ttl_seconds: int) -> bool:
+            if key in self.values:
+                return False
+            self.values[key] = 1
+            return True
+
+    store = Store()
+    resets: list[str] = []
+    clock = {"now": T0}
+    service = QuotaService(store, lambda: clock["now"], on_store_reset=resets.append)
+    c = ctx()
+
+    async def go() -> None:
+        await service.consume(c, Dimension.CHAT_TURNS)
+        assert resets == []  # the first sight of the heartbeat is just startup
+        clock["now"] += timedelta(seconds=40)
+        await service.consume(c, Dimension.CHAT_TURNS)
+        assert resets == []  # still there
+        store.values.clear()  # Redis restarted without its data
+        clock["now"] += timedelta(seconds=40)
+        await service.consume(c, Dimension.CHAT_TURNS)
+        assert len(resets) == 1 and "reset" in resets[0]
+        clock["now"] += timedelta(seconds=40)
+        await service.consume(c, Dimension.CHAT_TURNS)
+        assert len(resets) == 1  # reported once, not on every request
+
+    asyncio.run(go())

@@ -94,6 +94,8 @@ export interface Evidence {
   cluster_id: string;
   valid_date: string;
   half_life_sessions: number;
+  /** Past cases behind this evidence's likelihood ratio (5 sessions); null means too few to use. */
+  n_obs?: number | null;
 }
 
 export interface ScreenerItem {
@@ -147,6 +149,7 @@ export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;
   source_health: Record<string, string>;
+  trading_mode?: "paper" | "live" | string;
 }
 
 // ---- alerts.py ----------------------------------------------------------------------------------

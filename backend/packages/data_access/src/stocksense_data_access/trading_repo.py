@@ -6,6 +6,7 @@ repeat them: proposals and orders are keyed by deterministic ids, and transition
 from __future__ import annotations
 
 import json
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -198,6 +199,58 @@ class TradingRepository:
                 client_order_id,
             )
         return [_plain(r) for r in rows]
+
+    # --- policy -------------------------------------------------------------------------------
+
+    async def get_policy(self, ctx: TenantContext) -> dict[str, Any] | None:
+        """The tenant's trading policy, or None when it has never been set (trading is then off)."""
+        async with with_tenant(self._pool, ctx) as conn:
+            row = await conn.fetchrow(
+                "SELECT trading_enabled, disclosure_acknowledged_at, limits, version, "
+                "updated_by, updated_known_time FROM trading.policies"
+            )
+        if row is None:
+            return None
+        limits = row["limits"]
+        return {
+            "trading_enabled": bool(row["trading_enabled"]),
+            "disclosure_acknowledged_at": row["disclosure_acknowledged_at"],
+            "limits": json.loads(limits) if isinstance(limits, str) else dict(limits),
+            "version": int(row["version"]),
+            "updated_by": row["updated_by"],
+            "updated_known_time": row["updated_known_time"],
+        }
+
+    async def save_policy(
+        self,
+        ctx: TenantContext,
+        *,
+        trading_enabled: bool,
+        limits: dict[str, Any],
+        acknowledged_at: datetime | None,
+        updated_by: uuid.UUID,
+        at: datetime,
+    ) -> int:
+        """Create or replace the policy and return its new version. Every change bumps the version
+        so a replay can say which policy was in force."""
+        async with with_tenant(self._pool, ctx) as conn:
+            return int(
+                await conn.fetchval(
+                    "INSERT INTO trading.policies (trading_enabled, disclosure_acknowledged_at, "
+                    "limits, updated_by, updated_known_time) VALUES ($1, $2, $3::jsonb, $4, $5) "
+                    "ON CONFLICT (tenant_id) DO UPDATE SET "
+                    "trading_enabled = EXCLUDED.trading_enabled, "
+                    "disclosure_acknowledged_at = COALESCE(EXCLUDED.disclosure_acknowledged_at, "
+                    "trading.policies.disclosure_acknowledged_at), limits = EXCLUDED.limits, "
+                    "version = trading.policies.version + 1, updated_by = EXCLUDED.updated_by, "
+                    "updated_known_time = EXCLUDED.updated_known_time RETURNING version",
+                    trading_enabled,
+                    acknowledged_at,
+                    json.dumps(limits),
+                    updated_by,
+                    at,
+                )
+            )
 
     # --- positions ----------------------------------------------------------------------------
 

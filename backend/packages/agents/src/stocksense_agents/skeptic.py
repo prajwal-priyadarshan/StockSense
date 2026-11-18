@@ -24,6 +24,7 @@ CONCENTRATION_LIMIT = (
     0.6  # one cluster carrying more than this share of weight looks like one story
 )
 CONFLICT_MIN_WEIGHT = 0.25  # bullish and bearish keys both this heavy means real disagreement
+SINGLE_SOURCE_FACTOR = 0.7  # weight kept by an event claim only one outlet reported
 THIN_SAMPLE_OBS = 100  # a key fitted on fewer observations than this is not trusted
 
 
@@ -55,6 +56,7 @@ def run_skeptic(
     cluster_keys: Mapping[str, Sequence[str]],
     observations: Mapping[str, int],
     total_weight: float,
+    cluster_sources: Mapping[str, int] | None = None,
 ) -> list[Challenge]:
     challenges: list[Challenge] = []
 
@@ -84,6 +86,23 @@ def run_skeptic(
     )
     if thin:
         challenges.append(Challenge("thin_sample", "downweight", thin, 0.5))
+
+    if cluster_sources:
+        # F-24: an event claim reported by one outlet only is weaker than one that several
+        # independent outlets agree on. Only event evidence has sources to count.
+        single = sorted(
+            {
+                k
+                for cluster, keys in cluster_keys.items()
+                if cluster_sources.get(cluster) == 1
+                for k in keys
+                if k.startswith("event.") and key_weights.get(k, 0.0) > 0
+            }
+        )
+        if single:
+            challenges.append(
+                Challenge("single_source", "downweight", tuple(single), SINGLE_SOURCE_FACTOR)
+            )
 
     bull = sum(w for k, w in key_weights.items() if k in BULLISH_KEYS)
     bear = sum(w for k, w in key_weights.items() if k in BEARISH_KEYS)

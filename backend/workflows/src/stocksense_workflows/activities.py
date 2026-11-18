@@ -7,6 +7,7 @@ is an upsert on the workflow id. A retried activity therefore cannot duplicate e
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -29,9 +30,14 @@ from stocksense_data_access import (
     RedisClient,
     TradingRepository,
 )
+from stocksense_events import EventProducer
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
+from stocksense_price_scout.main import build_client, load_universe
+from stocksense_price_scout.refresh import refresh_daily
 from stocksense_tenancy import TenantContext
+from stocksense_trading.platform_switch import read_platform_switch
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 
 from stocksense_workflows.paths import PRODUCTION_PATH, REPORTS_DIR
 
@@ -62,6 +68,46 @@ def _gateway(settings: Settings, clock: LiveClock) -> LLMGateway | None:
     )
 
 
+@activity.defn(name="refresh_daily_bars")
+async def refresh_daily_bars(as_of_iso: str | None) -> dict[str, Any]:
+    """Pull the day's daily bars from the broker before the end-of-day cycle forecasts from them.
+
+    The broker publishes a session's daily candle some time after the close, so a thin result is
+    not a failure of the run but of timing: it raises a retryable error and Temporal tries again
+    after a back-off (see the workflow's retry policy), instead of forecasting from yesterday's data
+    and calling it today's. Weekends and holidays are a clean no-op.
+    """
+    clock = LiveClock()
+    now = clock.now()
+    as_of = date.fromisoformat(as_of_iso) if as_of_iso else now.astimezone(IST).date()
+    if as_of.weekday() >= 5 or as_of in load_holidays():
+        return {"as_of": as_of.isoformat(), "skipped": "not a trading day"}
+
+    settings = _settings()
+    pool = PostgresPool(settings.postgres_dsn)
+    await pool.open()
+    try:
+        client, _window = await asyncio.to_thread(build_client, settings, now)
+        universe = await load_universe(pool, "nifty50", now)
+        result = await refresh_daily(client, pool, universe, as_of=as_of, now=now)
+    finally:
+        await pool.close()
+    summary = {
+        "as_of": as_of.isoformat(),
+        "universe": result.universe,
+        "with_bar": result.with_bar_today,
+        "written": result.written,
+        "failed": list(result.failed),
+    }
+    if not result.ready:
+        raise ApplicationError(
+            f"only {result.with_bar_today} of {result.universe} symbols have a daily bar for "
+            f"{as_of}; the broker may not have published it yet",
+            summary,
+        )
+    return summary
+
+
 @activity.defn(name="run_eod_for_day")
 async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
     """The end-of-day cycle for one trading day. Weekends and holidays are skipped, so a
@@ -84,13 +130,25 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
             BarsRepository(pool), symbols, until=clock.now() + timedelta(days=1)
         )
         redis = RedisClient(settings.redis_url)
+        # A real producer, so the day's evidence, fit and forecasts reach the live belief engine
+        # and everything else listening. The bus being down must not stop the day's cycle, which
+        # writes the ledger first: fall back to no events and say so.
+        producer: EventProducer | None = EventProducer(
+            settings.kafka_bootstrap_servers, "auditor", clock
+        )
+        try:
+            assert producer is not None
+            await producer.start()
+        except Exception:  # noqa: BLE001
+            activity.logger.exception("eod_event_bus_unavailable")
+            producer = None
         try:
             summary = await run_eod(
                 as_of,
                 pool=pool,
                 holidays=holidays,
                 production=load_production(PRODUCTION_PATH),
-                producer=None,
+                producer=producer,
                 report_dir=REPORTS_DIR,
                 known_time=clock.now(),
                 origin="live",
@@ -99,6 +157,8 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
             )
             sentinel = await run_sentinel(pool, ctx, clock.now(), redis)
         finally:
+            if producer is not None:
+                await producer.stop()
             await redis.close()
         reconciliation = await reconcile_positions(TradingRepository(pool), ctx, clock.now())
     finally:
@@ -126,9 +186,12 @@ async def propose_trades_for_day(as_of_iso: str) -> dict[str, Any]:
     ctx = settings.owner_context()
     pool = PostgresPool(settings.postgres_dsn)
     await pool.open()
+    redis = RedisClient(settings.redis_url)
     try:
-        created = await propose_trades(pool, ctx, LiveClock().now())
+        platform = await read_platform_switch(redis)  # unreadable counts as halted
+        created = await propose_trades(pool, ctx, LiveClock().now(), platform=platform)
     finally:
+        await redis.close()
         await pool.close()
     return {"tenant_id": str(ctx.tenant_id), "proposal_ids": [c.proposal_id for c in created]}
 

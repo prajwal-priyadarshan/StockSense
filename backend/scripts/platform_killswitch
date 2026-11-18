@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Halt or resume all trading on the platform (REMAINING-WORK H-05, PRD AC6.7).
+
+While halted, no workspace gets a proposal through the Risk Warden and no order is submitted;
+workspaces cannot lift it. A reason is required to halt, and every change is written to the
+platform audit chain. Run it from the repository root so `.env` is found.
+
+Usage:
+    backend/scripts/platform_killswitch status
+    backend/scripts/platform_killswitch on  --reason "broker outage" [--by name]
+    backend/scripts/platform_killswitch off [--by name]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import getpass
+import sys
+
+from stocksense_clock import LiveClock
+from stocksense_config import Settings
+from stocksense_data_access import PostgresPool, RedisClient
+from stocksense_tenant.audit import AuditLog
+from stocksense_trading.platform_switch import read_platform_switch, set_platform_switch
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    parser.add_argument("command", choices=["status", "on", "off"])
+    parser.add_argument("--reason", default="")
+    parser.add_argument("--by", default=getpass.getuser())
+    args = parser.parse_args()
+
+    settings = Settings()
+    redis = RedisClient(settings.redis_url)
+    try:
+        if args.command == "status":
+            state = await read_platform_switch(redis)
+            print(
+                f"platform trading is {'HALTED' if state.active else 'running'}"
+                + (f": {state.reason} (by {state.by} at {state.at})" if state.active else "")
+            )
+            return 0
+        clock = LiveClock()
+        active = args.command == "on"
+        try:
+            state = await set_platform_switch(
+                redis, active=active, reason=args.reason, by=args.by, at=clock.now()
+            )
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        pool = PostgresPool(settings.postgres_dsn)
+        await pool.open()
+        try:
+            async with pool.transaction() as conn:
+                await AuditLog().record(
+                    conn,
+                    tenant_id=None,
+                    actor_type="platform",
+                    action="platform.killswitch.on" if active else "platform.killswitch.off",
+                    at=clock.now(),
+                    target="trading",
+                    after={"reason": state.reason, "by": args.by},
+                )
+        finally:
+            await pool.close()
+        print(f"platform trading {'HALTED' if active else 'resumed'}")
+        return 0
+    finally:
+        await redis.close()
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

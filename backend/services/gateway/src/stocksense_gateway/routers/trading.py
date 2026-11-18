@@ -13,6 +13,7 @@ from stocksense_clock import IST
 from stocksense_trading.policy import PolicyProposal, TradingPolicy
 from stocksense_trading.positions import Position, portfolio_pnl
 
+from stocksense_gateway.audit import audit_after, audit_before
 from stocksense_gateway.auth import require_trader
 from stocksense_gateway.auth import tenant_of as ctx_of
 
@@ -112,6 +113,13 @@ async def _decide(request: Request, proposal_id: str, decision: str) -> dict[str
                 status_code=409,
                 detail=f"proposal_sanity blocks approval: {[c['check'] for c in blocking]}",
             )
+    await audit_before(
+        request,
+        ctx,
+        f"proposal.{decision}",
+        target=proposal_id,
+        after={"symbol": row.get("symbol"), "side": row.get("side")},
+    )
     await state.signal_proposal(proposal_id, decision, by)
     return {"proposal_id": proposal_id, "signal": decision, "status": "sent"}
 
@@ -218,4 +226,84 @@ async def set_killswitch(body: KillSwitchIn, request: Request) -> dict[str, Any]
     cancelled = await state.set_killswitch(
         ctx, active=body.active, reason=body.reason, by=str(ctx.user_id)
     )
+    await audit_after(
+        request,
+        ctx,
+        "killswitch.on" if body.active else "killswitch.off",
+        target="trading",
+        after={"reason": body.reason, "cancelled_orders": len(cancelled)},
+    )
     return {"active": body.active, "cancelled_orders": cancelled}
+
+
+class TradingPolicyIn(BaseModel):
+    trading_enabled: bool
+    acknowledge_risk: bool = False
+    limits: dict[str, float] = {}
+
+
+@router.get("/tenant/trading")
+async def get_trading_policy(request: Request) -> dict[str, Any]:
+    """The workspace's trading switch and its limits, with the platform maxima beside them."""
+    from stocksense_trading.risk import PLATFORM_MAXIMA, limits_from_policy
+
+    state = request.app.state.app_state
+    ctx = ctx_of(request)
+    stored = await state.trading_repo.get_policy(ctx)
+    limits = limits_from_policy(stored["limits"] if stored else {})
+    return {
+        "trading_enabled": bool(stored and stored["trading_enabled"]),
+        "disclosure_acknowledged_at": (
+            stored["disclosure_acknowledged_at"].isoformat()
+            if stored and stored["disclosure_acknowledged_at"]
+            else None
+        ),
+        "version": stored["version"] if stored else 0,
+        "limits": limits.__dict__ | {"session_open": None, "session_close": None},
+        "platform_maximum": PLATFORM_MAXIMA.__dict__
+        | {"session_open": None, "session_close": None},
+    }
+
+
+@router.put("/tenant/trading")
+async def put_trading_policy(body: TradingPolicyIn, request: Request) -> dict[str, Any]:
+    """Enable or disable trading and set limits. Owners only. Enabling needs the risk disclosure
+    acknowledged; limits may be tightened but never raised past the platform maximum."""
+    from stocksense_trading.risk import limits_from_policy
+
+    state = request.app.state.app_state
+    ctx = ctx_of(request)
+    if ctx.role.value != "owner":
+        raise HTTPException(status_code=403, detail="only the workspace owner can change trading")
+    if body.trading_enabled and not body.acknowledge_risk:
+        raise HTTPException(
+            status_code=422,
+            detail="enabling trading requires acknowledging the risk disclosure "
+            "(acknowledge_risk: true)",
+        )
+    try:
+        limits_from_policy(body.limits)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    before = await state.trading_repo.get_policy(ctx)
+    now = state.clock.now()
+    await audit_before(
+        request,
+        ctx,
+        "trading.enabled" if body.trading_enabled else "trading.disabled",
+        target="trading",
+        after={"limits": body.limits},
+    )
+    version = await state.trading_repo.save_policy(
+        ctx,
+        trading_enabled=body.trading_enabled,
+        limits=body.limits,
+        acknowledged_at=now if body.trading_enabled and body.acknowledge_risk else None,
+        updated_by=ctx.user_id,
+        at=now,
+    )
+    return {
+        "trading_enabled": body.trading_enabled,
+        "version": version,
+        "was_enabled": bool(before and before["trading_enabled"]),
+    }

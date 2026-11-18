@@ -11,6 +11,7 @@ Usage: backend/scripts/temporal_schedule
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 
 from stocksense_config import Settings
 from stocksense_workflows.workflows import TASK_QUEUE
@@ -19,6 +20,8 @@ from temporalio.client import (
     Schedule,
     ScheduleActionStartWorkflow,
     ScheduleAlreadyRunningError,
+    ScheduleOverlapPolicy,
+    SchedulePolicy,
     ScheduleSpec,
     ScheduleUpdate,
 )
@@ -38,6 +41,11 @@ async def main() -> None:
             task_queue=TASK_QUEUE,
         ),
         spec=ScheduleSpec(cron_expressions=[CRON], time_zone_name="Asia/Kolkata"),
+        # If the machine or the worker was off at 16:00, run the missed day when it comes back
+        # (up to 18 hours later) instead of silently skipping it. A run still going is not doubled.
+        policy=SchedulePolicy(
+            catchup_window=timedelta(hours=18), overlap=ScheduleOverlapPolicy.SKIP
+        ),
     )
     try:
         await client.create_schedule(SCHEDULE_ID, schedule)

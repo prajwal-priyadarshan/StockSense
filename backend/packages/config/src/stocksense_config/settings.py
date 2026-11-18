@@ -129,6 +129,8 @@ class Settings(BaseSettings):
 
     gateway_jwt_secret: SecretStr = SecretStr(_DEV_JWT_SECRET)
     gateway_login_password: SecretStr = SecretStr(_DEV_LOGIN_PASSWORD)
+    # Local-only escape hatch: skip login and act as the owner workspace. Ignored outside `local`.
+    gateway_auth_disabled: bool = False
     # Retired signing secrets still accepted for verification during a key rotation overlap
     # window (ADR-0014). Remove a secret here once the longest token lifetime has passed.
     gateway_jwt_retired_secrets: list[SecretStr] = []
@@ -168,6 +170,11 @@ class Settings(BaseSettings):
                 "live: a superuser connection bypasses row-level security"
             )
         return self
+
+    @property
+    def auth_disabled(self) -> bool:
+        """True only in `local`: the flag is ignored in every other environment, so auth stays on."""
+        return self.gateway_auth_disabled and self.stocksense_env is Environment.LOCAL
 
     @model_validator(mode="after")
     def _no_dev_secrets_outside_local(self) -> Settings:

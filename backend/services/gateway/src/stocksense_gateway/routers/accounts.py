@@ -217,6 +217,118 @@ async def list_members(request: Request, ctx: Ctx) -> list[dict[str, Any]]:
     return await _service(request).list_members(ctx)
 
 
+class BrokerConnectIn(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    provider: str
+    credentials: str
+
+
+@private.get("/tenant/broker-connections")
+async def list_connections(request: Request, ctx: Ctx) -> list[dict[str, Any]]:
+    return await _service(request).list_broker_connections(ctx)
+
+
+@private.post("/tenant/broker-connections", status_code=201)
+async def connect_broker(body: BrokerConnectIn, request: Request, ctx: Ctx) -> dict[str, str]:
+    """Store a broker credential, encrypted under the workspace's own key. The credential is never
+    returned or logged; only the connection's id and provider come back."""
+    try:
+        connection_id = await _service(request).connect_broker(
+            ctx, body.provider, body.credentials, request_id=_meta(request)["request_id"]
+        )
+    except TenantError as exc:
+        raise _fail(exc) from exc
+    return {"connection_id": str(connection_id), "provider": body.provider}
+
+
+@private.delete("/tenant/broker-connections/{connection_id}", status_code=204)
+async def disconnect_broker(connection_id: uuid.UUID, request: Request, ctx: Ctx) -> Response:
+    try:
+        await _service(request).disconnect_broker(
+            ctx, connection_id, request_id=_meta(request)["request_id"]
+        )
+    except TenantError as exc:
+        raise _fail(exc) from exc
+    return Response(status_code=204)
+
+
+@private.post("/tenant/export")
+async def export_workspace(request: Request, ctx: Ctx) -> dict[str, Any]:
+    """Everything the workspace owns, as one JSON document (owners only; audited)."""
+    try:
+        return await _service(request).export_tenant(ctx, request_id=_meta(request)["request_id"])
+    except TenantError as exc:
+        raise _fail(exc) from exc
+
+
+class DeleteIn(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    confirm_name: str
+
+
+@private.post("/tenant/delete", status_code=202)
+async def delete_workspace(body: DeleteIn, request: Request, ctx: Ctx) -> dict[str, Any]:
+    """Start deleting the workspace. The owner types its name to confirm; it is suspended now and
+    destroyed by the platform after the retention window."""
+    try:
+        requested = await _service(request).request_deletion(
+            ctx, confirm_name=body.confirm_name, request_id=_meta(request)["request_id"]
+        )
+    except TenantError as exc:
+        raise _fail(exc) from exc
+    return {"status": "pending_deletion", "requested_at": requested.isoformat()}
+
+
+@private.get("/tenant/support-sessions")
+async def support_sessions(request: Request, ctx: Ctx) -> list[dict[str, Any]]:
+    """Who has asked to look at this workspace, and what was approved (owners only)."""
+    try:
+        return await _service(request).list_support_sessions(ctx)
+    except TenantError as exc:
+        raise _fail(exc) from exc
+
+
+class SupportApproveIn(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    minutes: int = 60
+
+
+@private.post("/tenant/support-sessions/{session_id}/approve")
+async def approve_support(
+    session_id: uuid.UUID, body: SupportApproveIn, request: Request, ctx: Ctx
+) -> dict[str, str]:
+    """Let a requested support session in, read-only, for a limited time (at most four hours)."""
+    try:
+        expires = await _service(request).approve_support_session(
+            ctx, session_id, minutes=body.minutes, request_id=_meta(request)["request_id"]
+        )
+    except TenantError as exc:
+        raise _fail(exc) from exc
+    return {"expires_at": expires.isoformat()}
+
+
+@private.delete("/tenant/support-sessions/{session_id}", status_code=204)
+async def end_support(session_id: uuid.UUID, request: Request, ctx: Ctx) -> Response:
+    try:
+        await _service(request).end_support_session(
+            ctx, session_id, request_id=_meta(request)["request_id"]
+        )
+    except TenantError as exc:
+        raise _fail(exc) from exc
+    return Response(status_code=204)
+
+
+@private.get("/tenant/audit")
+async def tenant_audit(
+    request: Request, ctx: Ctx, before: int | None = None, limit: int = 50
+) -> dict[str, Any]:
+    """The workspace's own audit trail, newest first (A-52). Owners only."""
+    try:
+        return await _service(request).audit_entries(ctx, before=before, limit=limit)
+    except TenantError as exc:
+        raise _fail(exc) from exc
+
+
 @private.post("/tenant/members", status_code=201)
 async def add_member(body: MemberRequest, request: Request, ctx: Ctx) -> dict[str, str]:
     try:

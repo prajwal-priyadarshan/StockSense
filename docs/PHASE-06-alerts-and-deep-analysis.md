@@ -219,6 +219,16 @@ V9.
 | EOD duration | |
 | Date completed | |
 
+### 14.x Follow-up (2026-11-17): the daily run, end to end
+
+| Item | Result |
+|---|---|
+| EOD duration | 78.6 s for the whole workflow on 2026-11-17, including refreshing 350 daily bars (50 symbols) from the broker, 150 forecasts and 150 beliefs, the Sentinel and reconciliation |
+| Scheduled run | The `eod-daily` schedule fired and completed on its own through its catch-up window after the worker came up; it had not run before because Temporal and the worker were not started and no step refreshed the daily bars |
+
+The workflow is now `refresh_daily_bars` (retries about four hours for the broker's candle), then the
+EOD cycle, then proposals. Alerts per day and deep-analysis p95 and cost are not measured yet.
+
 ## 15. Handoff to Phase 07
 
 Phase 07 needs: Temporal signals and timers (approval waits), the Sentinel/notification channel for

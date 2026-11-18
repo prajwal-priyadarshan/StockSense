@@ -23,6 +23,7 @@ from typing import Any, Literal
 from stocksense_clock import IST
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
 from stocksense_data_access.belief_hot_copy import BeliefHotCopy
+from stocksense_data_access.belief_repo import EvidenceRow
 from stocksense_domain import Symbol
 from stocksense_events import EventProducer
 from stocksense_quant.auditor import (
@@ -40,7 +41,12 @@ from stocksense_quant.forecaster import (
     production_models,
     resolve_forecast,
 )
-from stocksense_schemas import DriftDetectedPayload, ForecastResolvedPayload
+from stocksense_schemas import (
+    DriftDetectedPayload,
+    EvidenceCreatedPayload,
+    ForecastResolvedPayload,
+    ReliabilityUpdatedPayload,
+)
 
 from stocksense_auditor.beliefs import BELIEF_MODEL, SymbolHistory, run_beliefs_for_day
 from stocksense_auditor.forecast_io import from_stored, issued_payload, to_new
@@ -145,7 +151,18 @@ async def run_eod(
             known_time=known_time,
             origin=origin,
             hot_copy=belief_hot_copy,
+            on_evidence=(lambda rows: _publish_evidence(producer, rows)) if producer else None,
         )
+        if producer is not None:
+            await producer.publish(
+                "reliability.updated",
+                ReliabilityUpdatedPayload(
+                    as_of=as_of,
+                    weights={f"{src}:{h}": w for (src, h), w in beliefs.reliability.items()},
+                    tau={str(h): t for h, t in beliefs.tempering.items()},
+                    lr_table_version=beliefs.lr_table.version,
+                ),
+            )
         summary.beliefs = beliefs.beliefs
         summary.no_edge = beliefs.no_edge
         for forecast in beliefs.forecasts:
@@ -192,6 +209,27 @@ async def _calibration_failing(
         ]
         failing[horizon] = abs(recent.coverage["80"] - NOMINAL["80"]) > CALIBRATION_TOLERANCE
     return failing
+
+
+async def _publish_evidence(producer: EventProducer, rows: list[EvidenceRow]) -> None:
+    """One `evidence.created` per ledger row, with the ledger's own id, so the engine sees the
+    same fact the ledger holds and a redelivery changes nothing."""
+    for row in rows:
+        await producer.publish(
+            "evidence.created",
+            EvidenceCreatedPayload(
+                evidence_id=row.evidence_id,
+                symbol=row.symbol,
+                evidence_key=row.evidence_key,
+                evidence_type=row.evidence_type,
+                strength=row.strength,
+                source=row.source,
+                cluster_id=row.cluster_id,
+                valid_date=row.valid_date,
+                half_life_sessions=row.half_life_sessions,
+            ),
+            symbol=row.symbol,
+        )
 
 
 async def _issue(

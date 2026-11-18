@@ -102,6 +102,9 @@ class EvidenceModel(BaseModel):
     cluster_id: str
     valid_date: date
     half_life_sessions: float
+    # Past cases behind this evidence's likelihood ratio at the 5 session horizon. None means too
+    # few to use (the ratio is 1, so it carries no information): shown as "n too small".
+    n_obs: int | None = None
 
 
 class ScreenerItem(BaseModel):
@@ -157,6 +160,33 @@ class CalibrationResponse(BaseModel):
     windows: list[CalibrationWindowModel]
 
 
+class ReliabilityItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    source: str
+    horizon: int
+    weight: float  # 1.0 trusts the source fully; less means its evidence counts for less
+    n_resolved: int  # resolved beliefs the weight was fitted on
+
+
+class TemperingItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    horizon: int
+    tau: float  # how much of the evidence's pull is applied; near 0 means it adds little
+    n_resolved: int
+
+
+class ReliabilityResponse(BaseModel):
+    """The newest fitted source reliability and tempering (REMAINING-WORK E-34)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    as_of: date | None
+    sources: list[ReliabilityItem]
+    tempering: list[TemperingItem]
+
+
 class WatchlistResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -175,3 +205,5 @@ class SystemStatusResponse(BaseModel):
     feed_status: str
     market_session: str
     source_health: dict[str, str]
+    # `paper` unless the deployment is configured live; every trading surface shows it (I-12).
+    trading_mode: str = "paper"

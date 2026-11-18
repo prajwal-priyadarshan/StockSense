@@ -28,6 +28,7 @@ from stocksense_data_access import (
     ConversationsRepository,
     ForecastsRepository,
     LiveStateStore,
+    ObjectStoreClient,
     PostgresPool,
     RedisClient,
     TradingRepository,
@@ -38,6 +39,7 @@ from stocksense_observability import (
     HealthCheck,
     configure_logging,
     configure_tracing,
+    get_logger,
     render_latest,
     run_checks,
 )
@@ -71,6 +73,11 @@ from stocksense_gateway.routers import auth as auth_router
 SERVICE_NAME = "gateway"
 
 
+def _log_store_reset(message: str) -> None:
+    """A wiped counter store means limits were not enforced for a while: say so visibly."""
+    get_logger(__name__).error("quota_store_reset", extra={"detail": message})
+
+
 class AppState:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings if settings is not None else Settings()
@@ -91,13 +98,19 @@ class AppState:
         self.llm = _build_llm(self.settings, self.clock)
         self.watchlist_repo = WatchlistRepository(self.postgres)
         self.live_state = LiveStateStore(self.redis)
-        self.quota = QuotaService(self.redis, self.clock.now)
+        self.quota = QuotaService(self.redis, self.clock.now, on_store_reset=_log_store_reset)
         self.belief_hot_copy = BeliefHotCopy(self.redis)
         # The single-password login (REMAINING-WORK A-34) authenticates as this owner workspace.
         # It is used only to mint the token; every request then acts for the tenant in its token.
         self.owner_ctx = self.settings.owner_context()
         # Accounts (A-34): its own pool, as the `stocksense_tenantsvc` login, and only when the
         # password and master key are configured.
+        self.objects = ObjectStoreClient(
+            self.settings.s3_endpoint_url,
+            self.settings.s3_access_key,
+            self.settings.s3_secret_key.get_secret_value() if self.settings.s3_secret_key else None,
+            self.settings.s3_bucket,
+        )
         self.tenant_pool: PostgresPool | None = None
         self.tenant_service: TenantService | None = None
         dsn = self.settings.tenant_service_dsn
@@ -111,12 +124,17 @@ class AppState:
                     s.get_secret_value() for s in self.settings.gateway_jwt_retired_secrets
                 ),
                 clock=self.clock,
+                objects=self.objects,
             )
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
         configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
         await self.postgres.open()
+        try:  # exports live here: a missing bucket is created, an unreachable store is not fatal
+            await self.objects.ensure_bucket()
+        except Exception:  # noqa: BLE001
+            get_logger(__name__).warning("object_store_unavailable", exc_info=True)
         if self.tenant_pool is not None:
             await self.tenant_pool.open()
 

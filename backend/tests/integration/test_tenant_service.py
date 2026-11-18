@@ -542,3 +542,265 @@ def test_service_unit_helpers_do_not_import_rls_bypassing_roles(scratch_dsn: str
 
 
 _ = with_tenant
+
+
+# --------------------------------------------------------------------------- export and deletion
+
+
+def test_export_contains_the_workspaces_data_never_credentials_or_other_tenants(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        mine = await w.svc.register(_email(), PASSWORD, "Mine")
+        other = await w.svc.register(_email(), PASSWORD, "Theirs")
+        ctx = w.ctx(mine.user_id, mine.tenant_id)
+        await w.svc.connect_broker(ctx, "angelone", "super-secret-credential")
+        await w.svc.connect_broker(
+            w.ctx(other.user_id, other.tenant_id), "angelone", "other-secret"
+        )
+
+        with pytest.raises(ForbiddenError):
+            await w.svc.export_tenant(w.ctx(mine.user_id, mine.tenant_id, Role.VIEWER))
+        data = await w.svc.export_tenant(ctx)
+
+        assert data["tenant_id"] == str(mine.tenant_id)
+        assert "app.watchlists" in data["tables"] and data["members"][0]["role"] == "owner"
+        assert data["broker_connections"][0]["provider"] == "angelone"
+        text = str(data)
+        assert "super-secret-credential" not in text and "other-secret" not in text
+        assert str(other.tenant_id) not in text  # nothing of the other workspace
+        assert any(a["action"] == "broker.connected" for a in data["audit"])
+        again = await w.svc.export_tenant(ctx)
+        assert any(
+            a["action"] == "tenant.exported" for a in again["audit"]
+        )  # the export is audited
+
+    _with_world(logins, go)
+
+
+def test_deletion_needs_the_typed_name_then_the_retention_window_then_leaves_nothing(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        email = _email()
+        reg = await w.svc.register(email, PASSWORD, "Doomed Workspace")
+        ctx = w.ctx(reg.user_id, reg.tenant_id)
+        await w.svc.connect_broker(ctx, "angelone", "secret")
+        admin = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_ADMIN
+        )
+
+        with pytest.raises(ValidationError):
+            await w.svc.request_deletion(ctx, confirm_name="wrong name")
+        with pytest.raises(NotFoundError):  # not pending yet
+            await w.svc.purge_tenant(admin, reg.tenant_id)
+
+        await w.svc.request_deletion(ctx, confirm_name="Doomed Workspace")
+        assert await w.svc.tenant_status(reg.tenant_id) == "pending_deletion"
+        with pytest.raises(AuthenticationError):  # the session ended at once
+            await w.svc.refresh(reg.tokens.refresh_token)
+        with pytest.raises(ForbiddenError):  # the owner cannot purge
+            await w.svc.purge_tenant(ctx, reg.tenant_id)
+        with pytest.raises(ValidationError):  # too early
+            await w.svc.purge_tenant(admin, reg.tenant_id)
+
+        w.clock.advance_to(START + timedelta(days=31))
+        result = await w.svc.purge_tenant(admin, reg.tenant_id)
+        assert result == {"rows_remaining": 0}
+        assert await w.svc.tenant_status(reg.tenant_id) == "deleted"
+
+        async with w.pool.transaction() as conn:
+            await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(reg.tenant_id))
+            for table in ("app.watchlists", "tenant.members", "tenant.broker_connections"):
+                assert await conn.fetchval(f"SELECT count(*) FROM {table}") == 0
+            assert (
+                await conn.fetchval(
+                    "SELECT count(*) FROM tenant.data_keys WHERE wrapped_key IS NOT NULL"
+                )
+                == 0
+            )  # the key is destroyed, so any backup copy is unreadable
+            assert await AuditLog().verify_chain(conn, reg.tenant_id) == []  # the record remains
+
+    _with_world(logins, go)
+
+
+# --------------------------------------------------------------------------- support sessions
+
+
+def test_a_support_session_needs_the_owners_approval_expires_and_is_read_only(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        owner = await w.svc.register(_email(), PASSWORD, "Needs Help")
+        owner_ctx = w.ctx(owner.user_id, owner.tenant_id)
+        staff = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_SUPPORT
+        )
+        async with w.pool.transaction() as conn:  # staff need a user row for the foreign key
+            await conn.execute(
+                "INSERT INTO platform.users (user_id, email, platform_role) VALUES ($1, $2, $3)",
+                staff.user_id, f"staff-{uuid.uuid4().hex[:6]}@example.com", "platform_support",
+            )  # fmt: skip
+
+        with pytest.raises(ForbiddenError):  # an ordinary owner cannot open a session on others
+            await w.svc.request_support_session(owner_ctx, owner.tenant_id, "x")
+        with pytest.raises(ValidationError):
+            await w.svc.request_support_session(staff, owner.tenant_id, "  ")
+
+        session = await w.svc.request_support_session(staff, owner.tenant_id, "investigating a bug")
+        with pytest.raises(ForbiddenError):  # no token before the owner approves
+            await w.svc.support_token(staff, session)
+        pending = await w.svc.list_support_sessions(owner_ctx)
+        assert pending[0]["status"] == "pending"  # the workspace sees the request
+
+        with pytest.raises(ValidationError):  # at most four hours
+            await w.svc.approve_support_session(owner_ctx, session, minutes=500)
+        with pytest.raises(ForbiddenError):  # only an owner approves
+            await w.svc.approve_support_session(
+                w.ctx(owner.user_id, owner.tenant_id, Role.VIEWER), session
+            )
+        expires = await w.svc.approve_support_session(owner_ctx, session, minutes=30)
+        assert expires == START + timedelta(minutes=30)
+
+        token = await w.svc.support_token(staff, session)
+        claims = w.claims(token)
+        assert (claims.role, claims.scope, claims.tid) == (
+            "platform_support",
+            "read_only",
+            owner.tenant_id,
+        )
+        ctx = TenantContext(claims.tid, claims.sub, Role.PLATFORM_SUPPORT)
+        assert not ctx.can_write() and not ctx.can_trade()  # read-only by construction
+
+        w.clock.advance_to(START + timedelta(minutes=31))  # the session lapses
+        with pytest.raises(ForbiddenError):
+            await w.svc.support_token(staff, session)
+        assert (await w.svc.list_support_sessions(owner_ctx))[0]["status"] == "expired"
+
+        async with w.pool.transaction() as conn:
+            await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(owner.tenant_id))
+            actions = [
+                r["action"]
+                for r in await conn.fetch(
+                    "SELECT action FROM platform.audit_log WHERE tenant_id = $1 "
+                    "AND action LIKE 'support_session.%' ORDER BY audit_id",
+                    owner.tenant_id,
+                )
+            ]
+            assert await AuditLog().verify_chain(conn, owner.tenant_id) == []
+        assert actions == [
+            "support_session.requested", "support_session.approved", "support_session.accessed",
+        ]  # fmt: skip
+
+    _with_world(logins, go)
+
+
+def test_either_side_can_end_a_session_and_nobody_else(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        owner = await w.svc.register(_email(), PASSWORD, "Ends It")
+        stranger = await w.svc.register(_email(), PASSWORD, "Someone Else")
+        staff = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_SUPPORT
+        )
+        async with w.pool.transaction() as conn:
+            await conn.execute(
+                "INSERT INTO platform.users (user_id, email, platform_role) VALUES ($1, $2, $3)",
+                staff.user_id, f"staff-{uuid.uuid4().hex[:6]}@example.com", "platform_support",
+            )  # fmt: skip
+        owner_ctx = w.ctx(owner.user_id, owner.tenant_id)
+
+        first = await w.svc.request_support_session(staff, owner.tenant_id, "look")
+        with pytest.raises(ForbiddenError):  # another workspace's owner cannot end it
+            await w.svc.end_support_session(w.ctx(stranger.user_id, stranger.tenant_id), first)
+        await w.svc.end_support_session(owner_ctx, first)  # the owner refuses it
+        with pytest.raises(NotFoundError):
+            await w.svc.approve_support_session(owner_ctx, first)  # an ended request stays ended
+
+        second = await w.svc.request_support_session(staff, owner.tenant_id, "look again")
+        await w.svc.approve_support_session(owner_ctx, second)
+        await w.svc.end_support_session(staff, second)  # the requester can finish early
+        with pytest.raises(ForbiddenError):
+            await w.svc.support_token(staff, second)
+
+    _with_world(logins, go)
+
+
+class MemoryObjects:
+    """An in-memory object store with the calls the tenant service uses."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+
+    async def put_object(self, key: str, data: bytes, *, content_type: str | None = None) -> None:
+        self.objects[key] = data
+
+    async def list_keys(self, prefix: str) -> list[str]:
+        return sorted(k for k in self.objects if k.startswith(prefix))
+
+    async def delete_prefix(self, prefix: str) -> int:
+        doomed = [k for k in self.objects if k.startswith(prefix)]
+        for k in doomed:
+            del self.objects[k]
+        return len(doomed)
+
+    async def presign_get(self, key: str, ttl_seconds: int = 900) -> str:
+        return f"https://objects.example/{key}?ttl={ttl_seconds}"
+
+
+def test_the_export_archive_lives_under_the_workspaces_prefix_and_the_purge_empties_it(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        objects = MemoryObjects()
+        w.svc._objects = objects  # type: ignore[assignment]  # noqa: SLF001
+        mine = await w.svc.register(_email(), PASSWORD, "Archive Me")
+        other = await w.svc.register(_email(), PASSWORD, "Keep Me")
+        objects.objects[f"tenants/{other.tenant_id}/exports/theirs.json"] = b"{}"
+        ctx = w.ctx(mine.user_id, mine.tenant_id)
+
+        data = await w.svc.export_tenant(ctx)
+        assert data["download_url"].startswith("https://objects.example/tenants/")
+        assert (
+            str(mine.tenant_id) in data["download_url"]
+            and data["download_expires_in_seconds"] == 900
+        )
+        mine_keys = await objects.list_keys(f"tenants/{mine.tenant_id}/")
+        assert len(mine_keys) == 1 and "exports/export-" in mine_keys[0]
+
+        admin = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_ADMIN
+        )
+        await w.svc.request_deletion(ctx, confirm_name="Archive Me")
+        w.clock.advance_to(START + timedelta(days=31))
+        await w.svc.purge_tenant(admin, mine.tenant_id)
+        assert await objects.list_keys(f"tenants/{mine.tenant_id}/") == []  # all of mine gone
+        assert await objects.list_keys(f"tenants/{other.tenant_id}/") != []  # theirs untouched
+
+    _with_world(logins, go)
+
+
+def test_a_purge_stops_before_touching_the_database_if_the_store_cannot_be_emptied(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        class Stuck(MemoryObjects):
+            async def delete_prefix(self, prefix: str) -> int:
+                return 0  # claims success but deletes nothing
+
+        objects = Stuck()
+        w.svc._objects = objects  # type: ignore[assignment]  # noqa: SLF001
+        reg = await w.svc.register(_email(), PASSWORD, "Stuck Store")
+        ctx = w.ctx(reg.user_id, reg.tenant_id)
+        objects.objects[f"tenants/{reg.tenant_id}/exports/x.json"] = b"{}"
+        admin = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_ADMIN
+        )
+        await w.svc.request_deletion(ctx, confirm_name="Stuck Store")
+        w.clock.advance_to(START + timedelta(days=31))
+        with pytest.raises(RuntimeError, match="object"):
+            await w.svc.purge_tenant(admin, reg.tenant_id)
+        assert await w.svc.tenant_status(reg.tenant_id) == "pending_deletion"  # nothing was purged
+
+    _with_world(logins, go)

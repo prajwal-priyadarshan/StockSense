@@ -1,0 +1,58 @@
+{
+  "event_type": "challenge.raised",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "title": "Action",
+        "type": "string"
+      },
+      "challenge_id": {
+        "title": "Challenge Id",
+        "type": "string"
+      },
+      "check": {
+        "title": "Check",
+        "type": "string"
+      },
+      "factor": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Factor"
+      },
+      "rationale": {
+        "default": "",
+        "title": "Rationale",
+        "type": "string"
+      },
+      "symbol": {
+        "title": "Symbol",
+        "type": "string"
+      },
+      "target_keys": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Target Keys",
+        "type": "array"
+      }
+    },
+    "required": [
+      "challenge_id",
+      "symbol",
+      "check",
+      "action",
+      "target_keys"
+    ],
+    "title": "ChallengeRaisedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

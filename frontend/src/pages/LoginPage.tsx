@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { AUTH_ENABLED } from "../lib/config";
 import { useAuth } from "../lib/AuthContext";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
@@ -22,6 +23,8 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  if (!AUTH_ENABLED) return <Navigate to="/dashboard" replace />;
 
   const from = (location.state as { from?: Location })?.from?.pathname ?? "/dashboard";
 

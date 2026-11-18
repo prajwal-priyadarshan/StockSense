@@ -53,6 +53,34 @@ class RedisClient:
     async def zrange(self, key: str, start: int, stop: int, *, desc: bool = False) -> list[str]:
         return cast("list[str]", await self._redis.zrange(key, start, stop, desc=desc))
 
+    async def replace_ranked(
+        self,
+        list_key: str,
+        scores: dict[str, float],
+        reasons_key: str,
+        reasons: dict[str, str],
+    ) -> None:
+        """Replace a ranked list and its reasons in one transaction, so a reader never sees a list
+        half old and half new, or an empty one between the delete and the write."""
+        async with self._redis.pipeline(transaction=True) as pipe:
+            pipe.delete(list_key, reasons_key)
+            if scores:
+                pipe.zadd(list_key, scores)
+                pipe.hset(reasons_key, mapping=reasons)  # type: ignore[arg-type]
+            await pipe.execute()
+
+    async def zrange_with_scores(
+        self, key: str, start: int, stop: int, *, desc: bool = False
+    ) -> list[tuple[str, float]]:
+        raw = cast(
+            "list[tuple[str, float]]",
+            await self._redis.zrange(key, start, stop, desc=desc, withscores=True),
+        )
+        return [(str(member), float(score)) for member, score in raw]
+
+    async def hmget(self, key: str, fields: list[str]) -> list[str | None]:
+        return cast("list[str | None]", await self._redis.hmget(key, fields))
+
     # --- Pub/sub (e.g. `live:{symbol}`, `screener:*`, `alerts:{user}`, `orders:{user}`) ---
     async def publish(self, channel: str, message: str) -> None:
         await self._redis.publish(channel, message)
@@ -100,6 +128,10 @@ class RedisClient:
 
     async def set(self, key: str, value: str, ttl_seconds: int) -> None:
         await self._redis.set(key, value, ex=ttl_seconds)
+
+    async def scan_keys(self, pattern: str) -> list[str]:
+        """Keys matching a glob, by cursor (never `KEYS`, which blocks the server)."""
+        return [str(k) async for k in self._redis.scan_iter(match=pattern, count=500)]
 
     async def incr(self, key: str, ttl_seconds: int) -> int:
         """Atomically add one, setting the expiry on first use (a quota window counter)."""

@@ -13,6 +13,9 @@ _NUMBER = re.compile(
 )
 
 
+_EMBEDDED_DIGITS = re.compile(r"(?<=[A-Za-z_])(\d+)(?=[A-Za-z_])")
+
+
 def extract_numbers(text: str) -> list[tuple[float, int, bool]]:
     """(value, decimals, is_percent) for every number in `text`. Commas are thousands separators."""
     out: list[tuple[float, int, bool]] = []
@@ -29,6 +32,9 @@ def unsupported_numbers(answer: str, facts: str) -> list[str]:
     """Numbers in `answer` that no number in `facts` supports. A percentage matches either the
     percentage of a fact or the fact itself, and matching is done at the answer's precision."""
     fact_values = [value for value, _, _ in extract_numbers(facts)]
+    # Digits inside an identifier ("breakout_20d") are numbers the facts contain too: the model
+    # restating that as "a 20-day breakout" is faithful, not invented. They count as supported.
+    fact_values += [float(d) for d in _EMBEDDED_DIGITS.findall(facts)]
     violations: list[str] = []
     for value, decimals, is_percent in extract_numbers(answer):
         candidates: Iterable[float] = fact_values

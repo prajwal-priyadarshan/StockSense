@@ -35,8 +35,9 @@ export function formatQuantity(value: number | null | undefined): string {
 
 export function formatMoney(value: number | null | undefined): string {
   if (value === null || value === undefined) return MISSING;
-  const rounded = Math.abs(value) > 1000 ? Math.round(value) : value;
-  return `₹${INR_INT.format(rounded)}`;
+  // No decimals above ₹1,000 (§10); at or below it the paise are kept.
+  if (Math.abs(value) > 1000) return `₹${INR_INT.format(value)}`;
+  return `₹${INR_NUMBER.format(value)}`;
 }
 
 export function formatReturnRange(low: number | null | undefined, high: number | null | undefined): string {

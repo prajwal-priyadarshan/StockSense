@@ -15,10 +15,11 @@ from typing import Any
 
 from stocksense_clock import IST, LiveClock
 from stocksense_config import Settings
-from stocksense_data_access import PostgresPool, TradingRepository
+from stocksense_data_access import PostgresPool, RedisClient, TradingRepository
 from stocksense_tenancy import TenantContext
 from stocksense_trading.killswitch import KillSwitch
 from stocksense_trading.oms import OrderBook
+from stocksense_trading.platform_switch import read_platform_switch
 from stocksense_trading.positions import Position
 from stocksense_trading.simbroker import Market, SimBroker
 from stocksense_trading.state import Event, State, transition
@@ -150,7 +151,16 @@ async def submit_proposal(
         },
     )
     kill = await repo.killswitch(ctx)
-    switch = KillSwitch(active=bool(kill["active"]), reason=str(kill["reason"]))
+    redis = RedisClient(Settings().redis_url)
+    try:
+        platform = await read_platform_switch(redis)
+    finally:
+        await redis.close()
+    # Either switch stops an order: the tenant's own, or the platform's (a tenant cannot lift it).
+    switch = KillSwitch(
+        active=bool(kill["active"]) or platform.active,
+        reason=str(kill["reason"]) if kill["active"] else f"platform halt: {platform.reason}",
+    )
     snapshot = await repo.market_snapshot(order.symbol)
     if snapshot is None:
         raise LookupError(f"no daily bars for {order.symbol}")

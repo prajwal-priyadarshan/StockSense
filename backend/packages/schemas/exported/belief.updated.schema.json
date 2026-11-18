@@ -1,0 +1,102 @@
+{
+  "event_type": "belief.updated",
+  "json_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "as_of": {
+        "format": "date",
+        "title": "As Of",
+        "type": "string"
+      },
+      "challenge_checks": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "title": "Challenge Checks",
+        "type": "array"
+      },
+      "computed_at": {
+        "format": "date-time",
+        "title": "Computed At",
+        "type": "string"
+      },
+      "horizon": {
+        "title": "Horizon",
+        "type": "integer"
+      },
+      "lr_table_version": {
+        "title": "Lr Table Version",
+        "type": "string"
+      },
+      "no_edge": {
+        "title": "No Edge",
+        "type": "boolean"
+      },
+      "no_edge_reasons": {
+        "items": {
+          "type": "string"
+        },
+        "title": "No Edge Reasons",
+        "type": "array"
+      },
+      "probabilities": {
+        "additionalProperties": {
+          "type": "number"
+        },
+        "title": "Probabilities",
+        "type": "object"
+      },
+      "symbol": {
+        "title": "Symbol",
+        "type": "string"
+      },
+      "tau": {
+        "title": "Tau",
+        "type": "number"
+      },
+      "top_keys": {
+        "items": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "title": "Top Keys",
+        "type": "array"
+      },
+      "total_weight": {
+        "title": "Total Weight",
+        "type": "number"
+      },
+      "version": {
+        "title": "Version",
+        "type": "string"
+      }
+    },
+    "required": [
+      "symbol",
+      "horizon",
+      "as_of",
+      "probabilities",
+      "total_weight",
+      "top_keys",
+      "no_edge",
+      "no_edge_reasons",
+      "lr_table_version",
+      "tau",
+      "version",
+      "computed_at"
+    ],
+    "title": "BeliefUpdatedPayload",
+    "type": "object"
+  },
+  "schema_version": 1
+}

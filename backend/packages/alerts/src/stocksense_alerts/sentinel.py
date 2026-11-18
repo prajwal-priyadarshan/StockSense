@@ -24,6 +24,7 @@ _OPS: dict[str, Callable[[float, float], bool]] = {
     "<": operator.lt,
     "<=": operator.le,
 }
+SCOPES = frozenset({"universe", "watchlist", "holdings"})
 _RULE = re.compile(r"^\s*([a-z_][a-z0-9_.]*)\s*(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$")
 
 
@@ -35,6 +36,7 @@ class Rule:
     threshold: float
     severity: Severity = "warning"
     cooldown: timedelta = timedelta(hours=24)
+    scope: str = "universe"  # universe, watchlist or holdings (G-15)
 
     @classmethod
     def parse(
@@ -44,12 +46,15 @@ class Rule:
         *,
         severity: Severity = "warning",
         cooldown: timedelta = timedelta(hours=24),
+        scope: str = "universe",
     ) -> Rule:
         match = _RULE.match(expression)
         if match is None:
             raise ValueError(f"cannot parse rule {expression!r}; expected 'metric op number'")
+        if scope not in SCOPES:
+            raise ValueError(f"scope must be one of {sorted(SCOPES)}")
         metric, op, threshold = match.groups()
-        return cls(rule_id, metric, op, float(threshold), severity, cooldown)
+        return cls(rule_id, metric, op, float(threshold), severity, cooldown, scope)
 
     def holds(self, value: float) -> bool:
         return _OPS[self.op](value, self.threshold)

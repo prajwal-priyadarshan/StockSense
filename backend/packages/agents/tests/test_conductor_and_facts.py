@@ -28,8 +28,9 @@ def test_a_missing_stock_gets_a_question() -> None:
 
 
 def test_two_stocks_for_one_question_get_a_question() -> None:
-    r = route("compare the belief for INFY and TCS", SYMBOLS)
+    r = route("what is the belief for INFY and TCS", SYMBOLS)
     assert r.clarify == "Which one: INFY or TCS?"
+    assert route("compare the belief for INFY and TCS", SYMBOLS).intent == "compare"
 
 
 def test_an_unsupported_horizon_is_asked_about_not_silently_changed() -> None:
@@ -37,9 +38,23 @@ def test_an_unsupported_horizon_is_asked_about_not_silently_changed() -> None:
     assert r.clarify is not None and "1, 5 and 20" in r.clarify
 
 
-def test_a_request_for_a_trade_call_gets_the_capability_question() -> None:
+def test_a_request_for_a_trade_call_is_answered_with_the_belief_never_a_call() -> None:
     r = route("should I buy INFY now?", SYMBOLS)
-    assert not r.answerable and r.clarify is not None and "Which would you like" in r.clarify
+    assert r.answerable and r.intent == "belief" and r.symbol == "INFY" and r.advice is True
+    assert route("is TCS a good buy over 20 days", SYMBOLS).horizon == 20
+
+
+def test_advice_questions_without_one_clear_stock_ask_which() -> None:
+    assert route("should I buy something", SYMBOLS).clarify == "Which stock do you mean?"
+    both = route("should I buy INFY or TCS", SYMBOLS)
+    assert both.clarify is not None and both.advice
+
+
+def test_comparison_needs_two_to_five_named_stocks() -> None:
+    ok = route("compare TCS and INFY over 5 days", SYMBOLS)
+    assert ok.answerable and ok.intent == "compare" and ok.symbols == ("INFY", "TCS")
+    one = route("compare INFY", SYMBOLS)
+    assert one.clarify is not None and "two to five" in one.clarify
 
 
 def test_empty_or_greeting_messages_get_a_question() -> None:

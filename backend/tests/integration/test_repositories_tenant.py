@@ -169,3 +169,86 @@ async def _ensure_tenant(pool: PostgresPool, tenant_id: uuid.UUID) -> None:
         )
     finally:
         await admin.close()
+
+
+def test_rule_crud_is_per_tenant_and_deleting_keeps_past_alerts(tenants: str) -> None:
+    async def go(pool: PostgresPool) -> None:
+        repo = AlertsRepository(pool)
+        rule = RuleRow("crud-rule", "belief.derate.5 > 0.40", "warning", 3600)
+        await repo.save_rule(A, rule)
+        assert [r["rule_id"] for r in await repo.list_rules(A) if r["rule_id"] == "crud-rule"]
+        assert not [r for r in await repo.list_rules(B) if r["rule_id"] == "crud-rule"]
+
+        assert await repo.set_rule_enabled(A, "crud-rule", False) is True
+        assert await repo.set_rule_enabled(B, "crud-rule", False) is False  # B cannot touch A's
+        assert "crud-rule" not in [r.rule_id for r in await repo.enabled_rules(A)]
+
+        assert await repo.delete_rule(B, "crud-rule") is False
+        assert await repo.delete_rule(A, "crud-rule") is True
+        assert await repo.delete_rule(A, "crud-rule") is False  # already gone
+        assert "crud-rule" not in [r["rule_id"] for r in await repo.list_rules(A)]
+
+        await repo.save_rule(A, rule)  # the same id comes back enabled
+        assert "crud-rule" in [r.rule_id for r in await repo.enabled_rules(A)]
+        assert await repo.acknowledge_alert(A, "no-such-alert") is False
+
+    _with_pool(tenants, go)
+
+
+def test_trading_policy_is_per_tenant_versioned_and_off_without_a_row(tenants: str) -> None:
+    async def go(pool: PostgresPool) -> None:
+        repo = TradingRepository(pool)
+        assert await repo.get_policy(B) is None  # no row means trading is off
+        v1 = await repo.save_policy(
+            A, trading_enabled=True, limits={"max_position_value": 50_000},
+            acknowledged_at=NOW, updated_by=USER, at=NOW,
+        )  # fmt: skip
+        v2 = await repo.save_policy(
+            A, trading_enabled=False, limits={}, acknowledged_at=None, updated_by=USER, at=NOW
+        )
+        assert (v1, v2) == (1, 2)
+        mine = await repo.get_policy(A)
+        assert mine is not None and mine["trading_enabled"] is False and mine["version"] == 2
+        assert mine["disclosure_acknowledged_at"] is not None  # an earlier acknowledgement stays
+        assert await repo.get_policy(B) is None  # A's change never reaches B
+
+    _with_pool(tenants, go)
+
+
+def test_the_cross_tenant_watchlist_function_returns_only_active_workspaces_symbols(
+    tenants: str, scratch_dsn: str
+) -> None:
+    import asyncio
+
+    import asyncpg
+    from stocksense_data_access import WatchlistRepository as Repo
+
+    async def go() -> None:
+        admin = await asyncpg.connect(scratch_dsn)
+        try:
+            pool = PostgresPool(scratch_dsn)
+            await pool.open()
+            try:
+                repo = WatchlistRepository(pool)
+                await repo.set_watchlist(A, USER, ["INFY", "TCS"], NOW.replace(hour=13))
+                await repo.set_watchlist(B, USER, ["TCS", "SBIN"], NOW.replace(hour=13))
+                got = await Repo(pool).active_symbols_by_tenant(NOW.replace(hour=14))
+                assert got[TENANT_A] == {"INFY", "TCS"} and got[TENANT_B] == {"TCS", "SBIN"}
+
+                await admin.execute(
+                    "UPDATE platform.tenants SET status = 'suspended' WHERE tenant_id = $1",
+                    TENANT_B,
+                )
+                again = await Repo(pool).active_symbols_by_tenant(NOW.replace(hour=14))
+                assert (
+                    TENANT_B not in again and TENANT_A in again
+                )  # a suspended workspace drops out
+                await admin.execute(
+                    "UPDATE platform.tenants SET status = 'active' WHERE tenant_id = $1", TENANT_B
+                )
+            finally:
+                await pool.close()
+        finally:
+            await admin.close()
+
+    asyncio.run(go())

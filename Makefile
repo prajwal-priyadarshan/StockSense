@@ -22,7 +22,7 @@ test:
 	$(BACKEND) uv run pytest
 
 up:
-	docker compose -f $(COMPOSE_FILE) up -d
+	docker compose -f $(COMPOSE_FILE) --profile workflows up -d
 	$(BACKEND) uv run scripts/wait_for_infra
 
 down:

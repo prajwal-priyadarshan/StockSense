@@ -1,0 +1,75 @@
+"""The daily refresh: pull recent daily bars for the universe and report how complete they are.
+
+This is what the scheduled end-of-day run calls before it forecasts. The first backfill filled
+history once; nothing refreshed it afterwards, so by the time anyone looked the newest bar was
+weeks old. A short look-back (days, not a year) keeps the run fast and still heals a gap left by
+a missed day or a broker hiccup, because `write_bar` ignores bars it already has.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+from stocksense_clock import IST
+from stocksense_data_access import BarsRepository, PostgresPool
+from stocksense_domain import Symbol
+from stocksense_market_data import MarketDataClient
+
+from stocksense_price_scout.backfill_daily import backfill_daily
+
+MIN_COVERAGE = 0.9  # a day with bars for fewer than this share of the universe is not ready
+
+
+@dataclass(frozen=True)
+class RefreshResult:
+    as_of: date
+    universe: int
+    with_bar_today: int
+    written: int
+    failed: tuple[str, ...]
+
+    @property
+    def coverage(self) -> float:
+        return self.with_bar_today / self.universe if self.universe else 0.0
+
+    @property
+    def ready(self) -> bool:
+        return self.coverage >= MIN_COVERAGE
+
+
+async def refresh_daily(
+    client: MarketDataClient,
+    postgres: PostgresPool,
+    universe: list[tuple[int, str]],
+    *,
+    as_of: date,
+    now: datetime,
+    lookback_days: int = 10,
+) -> RefreshResult:
+    """Fetch `lookback_days` of daily bars for each symbol, then count who has a bar for `as_of`.
+    One symbol failing never stops the rest; it is reported and counted against coverage."""
+    bars = BarsRepository(postgres)
+    written = 0
+    failed: list[str] = []
+    for instrument_token, symbol in universe:
+        try:
+            written += await backfill_daily(
+                client,
+                bars,
+                instrument_token,
+                Symbol(symbol),
+                now.date() - timedelta(days=lookback_days),
+                now.date(),
+            )
+        except Exception:  # noqa: BLE001 - report it and carry on with the other symbols
+            failed.append(symbol)
+    day_start = datetime.combine(as_of, datetime.min.time(), tzinfo=IST)
+    async with postgres.connection() as conn:
+        have = await conn.fetchval(
+            "SELECT count(DISTINCT symbol) FROM market.bars_1d "
+            "WHERE bar_start >= $1 AND bar_start < $2",
+            day_start,
+            day_start + timedelta(days=1),
+        )
+    return RefreshResult(as_of, len(universe), int(have or 0), written, tuple(sorted(failed)))

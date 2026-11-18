@@ -28,6 +28,8 @@ class ReadyReport:
     ready: bool
     checks: tuple[CheckResult, ...]
     live_checks: tuple[CheckResult, ...] = field(default_factory=tuple)
+    # Things worth knowing that do not stop a paper day (for example, no backup is configured).
+    warnings: tuple[CheckResult, ...] = field(default_factory=tuple)
 
     def failing(self) -> list[CheckResult]:
         return [c for c in self.checks if not c.ok]
@@ -40,6 +42,11 @@ class ChecklistStore(Protocol):
     async def killswitch(self) -> dict[str, Any]: ...
     async def latest_reconciliation(self) -> dict[str, Any] | None: ...
     async def stuck_proposals(self, now: datetime) -> int: ...
+
+    # The next three are optional: a store that does not have them skips those checks.
+    async def feed_status(self) -> str | None: ...
+    async def platform_halt(self) -> tuple[bool, str] | None: ...
+    async def trading_policy_loaded(self) -> bool | None: ...
 
 
 def expected_migrations(directory: Path) -> set[str]:
@@ -112,18 +119,89 @@ async def run_checklist(
             )
         )
 
+        await _extra_checks(store, now, checks)
+
     live = tuple(
         CheckResult("live guard", False, failure) for failure in (live_guard_failures or [])
     )
     ready = all(c.ok for c in checks)
-    return ReadyReport(ready=ready, checks=tuple(checks), live_checks=live)
+    warnings = (
+        CheckResult(
+            "backups current",
+            False,
+            "no backup is configured, so nothing is recoverable if the database is lost "
+            "(REMAINING-WORK I-25)",
+        ),
+    )
+    return ReadyReport(ready=ready, checks=tuple(checks), live_checks=live, warnings=warnings)
+
+
+_FEED_SESSIONS = frozenset({"pre_open", "normal", "closing"})
+
+
+async def _extra_checks(store: Any, now: datetime, checks: list[CheckResult]) -> None:
+    """Feed connected, platform switch off, trading policy loaded (PHASE-08 §9, I-16). Each is
+    skipped when the store cannot answer it, so older stores keep working."""
+    from stocksense_clock import session_state
+
+    feed = getattr(store, "feed_status", None)
+    status = await feed() if callable(feed) else None
+    if status is not None:
+        in_session = session_state(now, load_holidays()).value in _FEED_SESSIONS
+        if not in_session:
+            checks.append(CheckResult("feed connected", True, f"{status}; outside the session"))
+        else:
+            checks.append(CheckResult("feed connected", status == "connected", f"feed is {status}"))
+    halt_fn = getattr(store, "platform_halt", None)
+    halt = await halt_fn() if callable(halt_fn) else None
+    if halt is not None:
+        halted, reason = halt
+        checks.append(
+            CheckResult(
+                "platform kill switch off", not halted, "off" if not halted else f"on: {reason}"
+            )
+        )
+    policy_fn = getattr(store, "trading_policy_loaded", None)
+    loaded = await policy_fn() if callable(policy_fn) else None
+    if loaded is not None:
+        checks.append(
+            CheckResult(
+                "trading policy and limits loaded",
+                loaded,
+                "loaded" if loaded else "no policy row: trading is off for this workspace",
+            )
+        )
 
 
 class PostgresChecklistStore:
     """The checklist's view of the live database."""
 
-    def __init__(self, pool: Any) -> None:
+    def __init__(self, pool: Any, redis: Any = None, ctx: Any = None) -> None:
         self._pool = pool
+        self._redis = redis  # for the feed and the platform switch; optional
+        self._ctx = ctx  # the workspace whose policy is checked; optional
+
+    async def feed_status(self) -> str | None:
+        """None means it cannot be known here (no Redis given), so the check is skipped."""
+        if self._redis is None:
+            return None
+        fields: dict[str, str] = await self._redis.hgetall("status:feed")
+        return fields.get("status", "unknown")
+
+    async def platform_halt(self) -> tuple[bool, str] | None:
+        if self._redis is None:
+            return None
+        from stocksense_trading.platform_switch import read_platform_switch
+
+        state = await read_platform_switch(self._redis)
+        return state.active, state.reason
+
+    async def trading_policy_loaded(self) -> bool | None:
+        if self._ctx is None:
+            return None
+        from stocksense_data_access import TradingRepository
+
+        return await TradingRepository(self._pool).get_policy(self._ctx) is not None
 
     async def ping(self) -> bool:
         async with self._pool.connection() as conn:

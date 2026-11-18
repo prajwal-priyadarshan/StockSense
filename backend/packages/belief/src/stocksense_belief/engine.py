@@ -52,7 +52,9 @@ class BeliefResult:
 
 def softmax(log_scores: Mapping[Scenario, float]) -> dict[Scenario, float]:
     peak = max(log_scores.values())
-    exps = {s: math.exp(v - peak) for s, v in log_scores.items()}
+    exps = {
+        s: math.exp(v - peak) for s, v in log_scores.items()
+    }  # order-independent: built in Scenario order
     total = sum(exps.values())
     return {s: exps[s] / total for s in Scenario}
 

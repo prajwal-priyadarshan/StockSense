@@ -19,7 +19,7 @@ from stocksense_auditor.checklist import (
 )
 from stocksense_clock import LiveClock
 from stocksense_config import Settings
-from stocksense_data_access import PostgresPool
+from stocksense_data_access import PostgresPool, RedisClient
 from stocksense_trading.live import LiveGuards
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
@@ -28,11 +28,14 @@ MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 async def main() -> int:
     settings = Settings()
     pool = PostgresPool(settings.postgres_dsn)
+    redis = RedisClient(settings.redis_url)
     await pool.open()
     try:
         now = LiveClock().now()
         report = await run_checklist(
-            PostgresChecklistStore(pool), now=now, migrations_dir=MIGRATIONS
+            PostgresChecklistStore(pool, redis=redis, ctx=settings.owner_context()),
+            now=now,
+            migrations_dir=MIGRATIONS,
         )
         # Live guards come after the checklist, so the checklist's own verdict feeds them.
         guards = LiveGuards(
@@ -50,11 +53,14 @@ async def main() -> int:
             tuple(CheckResult("live guard", False, f) for f in guards.failures()),
         )
     finally:
+        await redis.close()
         await pool.close()
 
     print(f"pre-session check at {datetime.now(UTC).isoformat()}")
     for check in report.checks:
         print(f"  [{'ok' if check.ok else 'FAIL'}] {check.name}: {check.detail}")
+    for warning in report.warnings:
+        print(f"  [warn] {warning.name}: {warning.detail}")
     for check in report.live_checks:
         print(f"  [live] {check.detail}")
     print("READY for paper trading" if report.ready else "NOT READY")

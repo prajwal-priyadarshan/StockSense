@@ -1,0 +1,36 @@
+[project]
+name = "stocksense_sentinel"
+version = "0.1.0"
+description = "StockSense Sentinel - evaluates alert rules the moment a belief changes (PHASE-06 §6.3, REMAINING-WORK G-13, G-17, G-22)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "stocksense_alerts",
+    "stocksense_clock",
+    "stocksense_config",
+    "stocksense_data_access",
+    "stocksense_events",
+    "stocksense_observability",
+    "stocksense_quotas",
+    "stocksense_schemas",
+    "stocksense_tenancy",
+]
+
+[tool.uv.sources]
+stocksense_alerts = { workspace = true }
+stocksense_clock = { workspace = true }
+stocksense_config = { workspace = true }
+stocksense_data_access = { workspace = true }
+stocksense_events = { workspace = true }
+stocksense_observability = { workspace = true }
+stocksense_quotas = { workspace = true }
+stocksense_schemas = { workspace = true }
+stocksense_tenancy = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stocksense_sentinel"]

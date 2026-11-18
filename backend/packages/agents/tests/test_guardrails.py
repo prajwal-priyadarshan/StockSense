@@ -208,3 +208,52 @@ def test_with_no_model_configured_the_template_is_used_and_says_so() -> None:
 def test_recommendation_language_is_rejected_even_with_correct_numbers() -> None:
     problems = check_narrative("Re-rating is 61% likely, so buy [F1].", FACTS[:1])
     assert "recommendation language: buy" in problems
+
+
+def test_an_empty_model_answer_falls_back_to_the_template() -> None:
+    import asyncio
+
+    from stocksense_agents.narrator import narrate
+
+    class Gateway:
+        async def complete(self, request: object) -> object:
+            return type("R", (), {"text": "   "})()
+
+    narrative = asyncio.run(narrate(FACTS[:1], gateway=Gateway(), model="m"))  # type: ignore[arg-type]
+    assert narrative.source == "template" and narrative.reasons == (
+        "model returned no usable text",
+    )
+    assert "[F1]" in narrative.text
+
+
+def test_a_number_inside_an_identifier_supports_a_faithful_restatement_but_nothing_else() -> None:
+    from stocksense_agents.numbers import unsupported_numbers
+
+    facts = "Evidence technical.breakout_20d:strong carries weight 0.77."
+    assert unsupported_numbers("A 20-day breakout carries 0.77 of the weight.", facts) == []
+    assert unsupported_numbers("A 30-day breakout carries 0.77 of the weight.", facts) == ["30"]
+
+
+def test_an_event_claim_only_one_outlet_made_is_downweighted_and_a_corroborated_one_is_not() -> (
+    None
+):
+    from datetime import date
+
+    from stocksense_agents.skeptic import SINGLE_SOURCE_FACTOR, run_skeptic
+
+    common = {
+        "as_of": date(2026, 11, 17),
+        "last_bar": date(2026, 11, 17),
+        "evidence_dates": {"event.order_win:strong": date(2026, 11, 17)},
+        "key_weights": {"event.order_win:strong": 1.0},
+        "cluster_weights": {"story-1": 1.0},
+        "cluster_keys": {"story-1": ("event.order_win:strong",)},
+        "observations": {"event.order_win:strong": 500},
+        "total_weight": 1.0,
+    }
+    one = run_skeptic(**common, cluster_sources={"story-1": 1})  # type: ignore[arg-type]
+    hit = [c for c in one if c.check == "single_source"]
+    assert hit and hit[0].factor == SINGLE_SOURCE_FACTOR and hit[0].action == "downweight"
+    several = run_skeptic(**common, cluster_sources={"story-1": 3})  # type: ignore[arg-type]
+    assert not [c for c in several if c.check == "single_source"]
+    assert not [c for c in run_skeptic(**common) if c.check == "single_source"]  # no data: no claim

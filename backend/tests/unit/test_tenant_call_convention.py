@@ -34,6 +34,10 @@ TENANT_REPOSITORIES = [
 # (class name, method) -> why it is allowed to take no context.
 CROSS_TENANT_METHODS: dict[tuple[str, str], str] = {
     ("TradingRepository", "market_snapshot"): "reads market.bars_1d only, a shared class S table",
+    ("WatchlistRepository", "active_symbols_by_tenant"): (
+        "the tick ingestor's union over active workspaces; goes through "
+        "platform.active_watchlist_symbols, which returns only (workspace, symbol)"
+    ),
 }
 
 

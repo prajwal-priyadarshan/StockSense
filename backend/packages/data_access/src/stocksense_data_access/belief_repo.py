@@ -59,6 +59,8 @@ class BeliefRow:
     no_edge_reasons: list[str]
     known_time: datetime
     challenges: list[dict[str, Any]] = field(default_factory=list)
+    live: bool = False  # an intraday version from the engine; never feeds the reliability fit
+    version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -144,9 +146,11 @@ class BeliefRepository:
         query = (
             "INSERT INTO ledger.belief_versions (belief_id, forecast_id, symbol, horizon, "
             "issue_date, tau, lr_table_version, prior, raw, raw_by_source, probabilities, "
-            "total_weight, top_keys, no_edge, no_edge_reasons, known_time, challenges) VALUES "
+            "total_weight, top_keys, no_edge, no_edge_reasons, known_time, challenges, live, "
+            "version) VALUES "
             "($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, $12, "
-            "$13::jsonb, $14, $15::jsonb, $16, $17::jsonb) ON CONFLICT (belief_id) DO NOTHING "
+            "$13::jsonb, $14, $15::jsonb, $16, $17::jsonb, $18, $19) "
+            "ON CONFLICT (belief_id) DO NOTHING "
             "RETURNING belief_id"
         )
         async with self._pool.connection() as conn:
@@ -169,6 +173,8 @@ class BeliefRepository:
                 json.dumps(row.no_edge_reasons),
                 row.known_time,
                 json.dumps(row.challenges),
+                row.live,
+                row.version,
             )
         return found is not None
 
@@ -179,7 +185,7 @@ class BeliefRepository:
             "SELECT b.symbol, b.horizon, f.maturity_date, f.realised_scenario, b.tau, b.prior, "
             "b.raw, b.raw_by_source, b.probabilities, b.no_edge FROM ledger.belief_versions b "
             "JOIN ledger.forecasts f ON f.forecast_id = b.forecast_id "
-            "WHERE f.status = 'resolved' AND f.maturity_date <= $1 "
+            "WHERE f.status = 'resolved' AND f.maturity_date <= $1 AND NOT b.live "
             "ORDER BY f.maturity_date, b.symbol, b.horizon"
         )
         async with self._pool.connection() as conn:
@@ -240,7 +246,7 @@ class BeliefRepository:
             "SELECT DISTINCT ON (symbol, horizon) symbol, horizon, issue_date, tau, prior, "
             "probabilities, total_weight, top_keys, no_edge, no_edge_reasons, challenges "
             f"FROM ledger.belief_versions {where} "
-            "ORDER BY symbol, horizon, issue_date DESC"
+            "ORDER BY symbol, horizon, issue_date DESC, known_time DESC"
         )
         async with self._pool.connection() as conn:
             rows = await conn.fetch(query, symbol) if symbol else await conn.fetch(query)
@@ -268,3 +274,209 @@ class BeliefRepository:
         async with self._pool.connection() as conn:
             rows = await conn.fetch(query, symbol, since)
         return [EvidenceRow(**dict(row)) for row in rows]
+
+    # --- belief engine: configuration, ledger rebuild, projections ---
+
+    async def latest_lr_rows(self, as_of: date | None = None) -> list[LRRow]:
+        """Every row of the newest likelihood-ratio table fitted on or before `as_of` (default:
+        the newest of all). Passing a date reproduces the table a past run used."""
+        query = (
+            "SELECT table_version, evidence_key, horizon, scenario, lr, n_obs, fitted_through "
+            "FROM ledger.lr_tables WHERE table_version = ("
+            "SELECT table_version FROM ledger.lr_tables WHERE ($1::date IS NULL OR "
+            "fitted_through <= $1) ORDER BY fitted_through DESC, "
+            "table_version DESC LIMIT 1) ORDER BY evidence_key, horizon, scenario"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query, as_of)
+        return [LRRow(**dict(row)) for row in rows]
+
+    async def latest_reliability(self, as_of: date | None = None) -> dict[tuple[str, int], float]:
+        query = (
+            "SELECT source, horizon, weight FROM ledger.reliability WHERE as_of = "
+            "(SELECT max(as_of) FROM ledger.reliability WHERE $1::date IS NULL OR as_of <= $1)"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query, as_of)
+        return {(r["source"], int(r["horizon"])): float(r["weight"]) for r in rows}
+
+    async def latest_tempering(self, as_of: date | None = None) -> dict[int, float]:
+        query = (
+            "SELECT horizon, tau FROM ledger.tempering WHERE as_of = "
+            "(SELECT max(as_of) FROM ledger.tempering WHERE $1::date IS NULL OR as_of <= $1)"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query, as_of)
+        return {int(r["horizon"]): float(r["tau"]) for r in rows}
+
+    async def evidence_since(self, since: date) -> list[EvidenceRow]:
+        """All evidence valid on or after `since`, for rebuilding the engine's state."""
+        query = (
+            "SELECT evidence_id, symbol, evidence_key, evidence_type, strength, source, "
+            "cluster_id, valid_date, known_time, half_life_sessions FROM ledger.evidence "
+            "WHERE valid_date >= $1 ORDER BY known_time, evidence_id"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query, since)
+        return [EvidenceRow(**dict(row)) for row in rows]
+
+    async def insert_challenges(self, rows: list[dict[str, Any]]) -> None:
+        if not rows:
+            return
+        query = (
+            "INSERT INTO ledger.challenges (challenge_id, symbol, as_of, check_name, action, "
+            "target_keys, factor, rationale, raised_at) VALUES "
+            "($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9) ON CONFLICT (challenge_id) DO NOTHING"
+        )
+        async with self._pool.connection() as conn:
+            await conn.executemany(
+                query,
+                [
+                    (
+                        r["challenge_id"],
+                        r["symbol"],
+                        r["as_of"],
+                        r["check_name"],
+                        r["action"],
+                        json.dumps(r["target_keys"]),
+                        r.get("factor"),
+                        r.get("rationale", ""),
+                        r["raised_at"],
+                    )
+                    for r in rows
+                ],
+            )
+
+    async def upsert_belief_state(self, row: dict[str, Any]) -> None:
+        """The projection's current belief for one (symbol, horizon)."""
+        query = (
+            "INSERT INTO projection.belief_state_current (symbol, horizon, as_of, probabilities, "
+            "total_weight, top_keys, no_edge, no_edge_reasons, lr_table_version, tau, version, "
+            "computed_at) VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8::jsonb, $9, $10, "
+            "$11, $12) ON CONFLICT (symbol, horizon) DO UPDATE SET as_of = EXCLUDED.as_of, "
+            "probabilities = EXCLUDED.probabilities, total_weight = EXCLUDED.total_weight, "
+            "top_keys = EXCLUDED.top_keys, no_edge = EXCLUDED.no_edge, "
+            "no_edge_reasons = EXCLUDED.no_edge_reasons, "
+            "lr_table_version = EXCLUDED.lr_table_version, tau = EXCLUDED.tau, "
+            "version = EXCLUDED.version, computed_at = EXCLUDED.computed_at"
+        )
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                query,
+                row["symbol"],
+                row["horizon"],
+                row["as_of"],
+                json.dumps(row["probabilities"]),
+                row["total_weight"],
+                json.dumps(row["top_keys"]),
+                row["no_edge"],
+                json.dumps(row["no_edge_reasons"]),
+                row["lr_table_version"],
+                row["tau"],
+                row["version"],
+                row["computed_at"],
+            )
+
+    async def replace_active_evidence(self, rows: list[EvidenceRow]) -> None:
+        """Make `projection.evidence_active` exactly `rows` (one transaction)."""
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute("DELETE FROM projection.evidence_active")
+            if rows:
+                await conn.executemany(
+                    "INSERT INTO projection.evidence_active (evidence_id, symbol, evidence_key, "
+                    "source, cluster_id, valid_date, known_time, half_life_sessions) "
+                    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                    [
+                        (
+                            r.evidence_id,
+                            r.symbol,
+                            r.evidence_key,
+                            r.source,
+                            r.cluster_id,
+                            r.valid_date,
+                            r.known_time,
+                            r.half_life_sessions,
+                        )
+                        for r in rows
+                    ],
+                )
+
+    async def current_belief_states(self) -> list[dict[str, Any]]:
+        """The projection's current belief for every (symbol, horizon), to seed a reader."""
+        query = (
+            "SELECT symbol, horizon, probabilities, total_weight, top_keys, no_edge, "
+            "no_edge_reasons, computed_at FROM projection.belief_state_current "
+            "ORDER BY symbol, horizon"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query)
+        return [
+            {
+                "symbol": r["symbol"],
+                "horizon": int(r["horizon"]),
+                "probabilities": {k: float(v) for k, v in _json(r["probabilities"]).items()},
+                "total_weight": float(r["total_weight"]),
+                "top_keys": _json(r["top_keys"]),
+                "no_edge": bool(r["no_edge"]),
+                "no_edge_reasons": _json(r["no_edge_reasons"]),
+                "computed_at": r["computed_at"],
+            }
+            for r in rows
+        ]
+
+    async def evidence_by_id(self, evidence_id: str) -> EvidenceRow | None:
+        query = (
+            "SELECT evidence_id, symbol, evidence_key, evidence_type, strength, source, "
+            "cluster_id, valid_date, known_time, half_life_sessions FROM ledger.evidence "
+            "WHERE evidence_id = $1"
+        )
+        async with self._pool.connection() as conn:
+            row = await conn.fetchrow(query, evidence_id)
+        return EvidenceRow(**dict(row)) if row is not None else None
+
+    async def lr_observations(self, keys: list[str], horizon: int) -> dict[str, int]:
+        """For each evidence key, how many past cases the newest fitted table has behind it at
+        `horizon`. A key missing from the result had too few cases to be used (its ratio is 1)."""
+        if not keys:
+            return {}
+        query = (
+            "SELECT DISTINCT evidence_key, n_obs FROM ledger.lr_tables WHERE table_version = ("
+            "SELECT table_version FROM ledger.lr_tables ORDER BY fitted_through DESC, "
+            "table_version DESC LIMIT 1) AND horizon = $1 AND evidence_key = ANY($2::text[])"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query, horizon, keys)
+        return {str(r["evidence_key"]): int(r["n_obs"]) for r in rows}
+
+    async def reliability_snapshot(self) -> dict[str, Any]:
+        """The newest fitted source reliability and tempering, with how many resolved beliefs each
+        was fitted on, for the calibration page (E-34)."""
+        async with self._pool.connection() as conn:
+            sources = await conn.fetch(
+                "SELECT as_of, source, horizon, weight, n_resolved FROM ledger.reliability "
+                "WHERE as_of = (SELECT max(as_of) FROM ledger.reliability) ORDER BY source, horizon"
+            )
+            taus = await conn.fetch(
+                "SELECT horizon, tau, n_resolved FROM ledger.tempering "
+                "WHERE as_of = (SELECT max(as_of) FROM ledger.tempering) ORDER BY horizon"
+            )
+        return {
+            "as_of": sources[0]["as_of"] if sources else None,
+            "sources": [
+                {
+                    "source": r["source"],
+                    "horizon": int(r["horizon"]),
+                    "weight": float(r["weight"]),
+                    "n_resolved": int(r["n_resolved"]),
+                }
+                for r in sources
+            ],
+            "tempering": [
+                {
+                    "horizon": int(r["horizon"]),
+                    "tau": float(r["tau"]),
+                    "n_resolved": int(r["n_resolved"]),
+                }
+                for r in taus
+            ],
+        }

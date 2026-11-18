@@ -1,6 +1,7 @@
 import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from fastapi.testclient import TestClient
 from stocksense_data_access.forecasts_repo import ResolvedRow, StoredForecast
@@ -109,6 +110,19 @@ class _FakeForecastsRepo:
     async def resolved_rows(self) -> list[ResolvedRow]:
         return list(self._resolved)
 
+    async def history_for_symbol(
+        self, symbol: str, limit: int = 100, horizon: int | None = None
+    ) -> list[dict[str, object]]:
+        return [
+            {
+                "forecast_id": "f1", "model": "ewma_normal", "horizon": 5,
+                "issue_date": date(2026, 9, 1), "maturity_date": date(2026, 9, 8),
+                "issue_close": 100.0, "quantiles": {"0.5": 0.0}, "scenario_probs": {},
+                "status": "resolved", "realised_return": 0.01, "realised_scenario": "range",
+                "metrics": None,
+            }
+        ][:limit]  # fmt: skip
+
 
 class _FakeBeliefsRepo:
     def __init__(self, beliefs: list[dict[str, object]], evidence: list[object]) -> None:
@@ -120,6 +134,23 @@ class _FakeBeliefsRepo:
 
     async def recent_evidence(self, symbol: str, since: object) -> list[object]:
         return [e for e in self._evidence if getattr(e, "symbol", None) == symbol]
+
+    async def reliability_snapshot(self) -> dict[str, object]:
+        return {
+            "as_of": date(2026, 11, 17),
+            "sources": [{"source": "technical", "horizon": 5, "weight": 0.62, "n_resolved": 300}],
+            "tempering": [{"horizon": 5, "tau": 0.04, "n_resolved": 300}],
+        }
+
+    async def evidence_by_id(self, evidence_id: str) -> object | None:
+        from stocksense_data_access.belief_repo import EvidenceRow
+
+        if evidence_id != "ev-1":
+            return None
+        return EvidenceRow(
+            "ev-1", "INFY", "technical.breakout_20d:strong", "technical.breakout_20d", "strong",
+            "technical", "c1", date(2026, 9, 1), NOW, 3.0,
+        )  # fmt: skip
 
 
 class _FakeConversationsRepo:
@@ -141,6 +172,20 @@ class _FakeConversationsRepo:
 
 
 class _FakeTradingRepo:
+    policy: dict[str, object] | None = None
+
+    async def get_policy(self, ctx: TenantContext) -> dict[str, object] | None:
+        return self.policy
+
+    async def save_policy(self, ctx: TenantContext, **kw: object) -> int:
+        self.policy = {
+            "trading_enabled": kw["trading_enabled"],
+            "limits": kw["limits"],
+            "disclosure_acknowledged_at": kw["acknowledged_at"],
+            "version": 1,
+        }
+        return 1
+
     def __init__(self) -> None:
         self.proposals: dict[str, dict[str, object]] = {
             "awaiting": {
@@ -218,6 +263,30 @@ class _FakeAlertsRepo:
     async def recent_alerts(self, ctx: TenantContext, limit: int = 50) -> list[dict[str, object]]:
         self.seen.append(ctx)
         return self.alerts[:limit]
+
+    async def list_rules(self, ctx: TenantContext) -> list[dict[str, object]]:
+        return [
+            {
+                "rule_id": r.rule_id,  # type: ignore[attr-defined]
+                "expression": r.expression,  # type: ignore[attr-defined]
+                "severity": r.severity,  # type: ignore[attr-defined]
+                "cooldown_seconds": r.cooldown_seconds,  # type: ignore[attr-defined]
+                "enabled": True,
+                "scope": getattr(r, "scope", "universe"),
+            }
+            for r in self.rules
+        ]
+
+    async def set_rule_enabled(self, ctx: TenantContext, rule_id: str, enabled: bool) -> bool:
+        return any(r.rule_id == rule_id for r in self.rules)  # type: ignore[attr-defined]
+
+    async def delete_rule(self, ctx: TenantContext, rule_id: str) -> bool:
+        before = len(self.rules)
+        self.rules = [r for r in self.rules if r.rule_id != rule_id]  # type: ignore[attr-defined]
+        return len(self.rules) < before
+
+    async def acknowledge_alert(self, ctx: TenantContext, alert_id: str) -> bool:
+        return alert_id == "known"
 
 
 class _FakeAnalysisRepo:
@@ -1045,3 +1114,273 @@ def test_a_trader_can_approve_and_the_decision_names_them() -> None:
         )
     assert response.status_code == 202
     assert state.signals == [("awaiting", "approve", str(USER))]
+
+
+def test_ranked_lists_come_from_redis_and_narrow_to_the_watchlist() -> None:
+    state = _FakeAppState()
+
+    async def zrange(
+        key: str, start: int, stop: int, *, desc: bool = False
+    ) -> list[tuple[str, float]]:
+        assert key == "screener:strongest_calibrated_setups:5"
+        return [("TCS", 0.9), ("INFY", 0.5)]
+
+    async def hmget(key: str, fields: list[str]) -> list[str | None]:
+        known = {"TCS": '{"score": 0.9, "reasons": ["re-rating lead of 0.90"]}'}
+        return [known.get(field) for field in fields]
+
+    state.redis.zrange_with_scores = zrange  # type: ignore[attr-defined]
+    state.redis.hmget = hmget  # type: ignore[attr-defined]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        url = "/v1/screener/lists/strongest_calibrated_setups"
+        everyone = client.get(url, headers=_auth_headers()).json()
+        assert [i["symbol"] for i in everyone["items"]] == ["TCS", "INFY"]
+        assert everyone["items"][0]["reasons"] == ["re-rating lead of 0.90"]
+        mine = client.get(url + "?scope=watchlist", headers=_auth_headers()).json()
+        assert [i["symbol"] for i in mine["items"]] == ["INFY"]  # the fake watchlist holds INFY
+        assert client.get("/v1/screener/lists/nonsense", headers=_auth_headers()).status_code == 404
+
+
+def test_alert_rules_can_be_listed_updated_toggled_deleted_and_alerts_marked_read() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = {"expression": "belief.derate.5 > 0.40", "severity": "warning", "cooldown_hours": 6}
+        put = client.put("/v1/alerts/rules/derate-watch", json=body, headers=_auth_headers())
+        assert put.status_code == 200
+        rules = client.get("/v1/alerts/rules", headers=_auth_headers()).json()
+        assert rules[0]["rule_id"] == "derate-watch" and rules[0]["cooldown_hours"] == 6
+        bad = client.put(
+            "/v1/alerts/rules/x-rule", json={"expression": "nonsense"}, headers=_auth_headers()
+        )
+        assert bad.status_code == 422
+        toggled = client.patch(
+            "/v1/alerts/rules/derate-watch", json={"enabled": False}, headers=_auth_headers()
+        )
+        assert toggled.status_code == 200
+        assert (
+            client.patch(
+                "/v1/alerts/rules/missing", json={"enabled": True}, headers=_auth_headers()
+            ).status_code
+            == 404
+        )
+        assert (
+            client.delete("/v1/alerts/rules/derate-watch", headers=_auth_headers()).status_code
+            == 204
+        )
+        assert (
+            client.delete("/v1/alerts/rules/derate-watch", headers=_auth_headers()).status_code
+            == 404
+        )
+        assert client.post("/v1/alerts/known/read", headers=_auth_headers()).status_code == 204
+        assert client.post("/v1/alerts/nope/read", headers=_auth_headers()).status_code == 404
+        viewer = _auth_headers(role="viewer")
+        assert client.put("/v1/alerts/rules/r1", json=body, headers=viewer).status_code == 403
+
+
+def test_evidence_by_id_and_forecast_history() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        found = client.get("/v1/evidence/ev-1", headers=_auth_headers())
+        assert found.status_code == 200 and found.json()["evidence_key"].endswith(":strong")
+        assert client.get("/v1/evidence/other", headers=_auth_headers()).status_code == 404
+        history = client.get("/v1/stocks/infy/forecasts", headers=_auth_headers()).json()
+        assert history[0]["status"] == "resolved" and history[0]["realised_scenario"] == "range"
+
+
+def test_trade_decisions_are_audited_and_a_failed_audit_blocks_the_approval() -> None:
+    calls: list[tuple[str, str]] = []
+
+    class Tenant:
+        fail = False
+
+        async def record_action(self, ctx: TenantContext, action: str, **kw: object) -> None:
+            if Tenant.fail:
+                raise RuntimeError("audit store down")
+            calls.append((action, str(kw["target"])))
+
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
+    state.tenant_service = Tenant()  # type: ignore[attr-defined]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    trader = _auth_headers(role="trader")
+    with TestClient(app) as client:
+        ok = client.post("/v1/proposals/awaiting/approve", headers=trader)
+        assert ok.status_code == 202
+        assert calls == [("proposal.approve", "awaiting")]
+        assert state.signals == [("awaiting", "approve", str(USER))]
+
+        Tenant.fail = True
+        blocked = client.post(
+            "/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader")
+        )
+        assert blocked.status_code == 503
+        assert len(state.signals) == 1  # nothing was done without a record
+
+
+def test_trading_policy_needs_the_disclosure_an_owner_and_limits_within_the_platform_maximum() -> (
+    None
+):
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        off = client.get("/v1/tenant/trading", headers=_auth_headers()).json()
+        assert off["trading_enabled"] is False and off["version"] == 0  # no row: off
+
+        no_ack = client.put(
+            "/v1/tenant/trading", json={"trading_enabled": True}, headers=_auth_headers()
+        )
+        assert no_ack.status_code == 422 and "disclosure" in no_ack.json()["detail"]
+        too_high = client.put(
+            "/v1/tenant/trading",
+            json={"trading_enabled": True, "acknowledge_risk": True,
+                  "limits": {"max_position_value": 9_999_999}},
+            headers=_auth_headers(),
+        )  # fmt: skip
+        assert too_high.status_code == 422 and "platform maximum" in too_high.json()["detail"]
+        trader = client.put(
+            "/v1/tenant/trading",
+            json={"trading_enabled": True, "acknowledge_risk": True},
+            headers=_auth_headers(role="trader"),
+        )
+        assert trader.status_code == 403  # only the owner
+
+        ok = client.put(
+            "/v1/tenant/trading",
+            json={"trading_enabled": True, "acknowledge_risk": True,
+                  "limits": {"max_position_value": 50_000}},
+            headers=_auth_headers(),
+        )  # fmt: skip
+        assert ok.status_code == 200 and ok.json()["version"] == 1
+        on = client.get("/v1/tenant/trading", headers=_auth_headers()).json()
+        assert on["trading_enabled"] is True and on["limits"]["max_position_value"] == 50_000
+
+
+class _CountingQuota:
+    """A QuotaService stand-in: allows `allowed` uses, then refuses like the real one."""
+
+    def __init__(self, allowed: int) -> None:
+        self.allowed, self.used = allowed, 0
+
+    async def consume(self, ctx: TenantContext, dimension: object, amount: int = 1) -> int:
+        from stocksense_quotas import Dimension, QuotaExceeded
+
+        if dimension is Dimension.API_REQUESTS:
+            return 0  # the per-minute rate limit is tested elsewhere
+        self.used += 1
+        if self.used > self.allowed:
+            raise QuotaExceeded(dimension, self.allowed, self.used, NOW)  # type: ignore[arg-type]
+        return self.used
+
+
+def test_chat_turns_are_counted_shown_and_refused_over_the_limit() -> None:
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
+    state.quota = _CountingQuota(allowed=1)  # type: ignore[attr-defined]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = client.post("/v1/chat/sessions", headers=_auth_headers()).json()["session_id"]
+        url = f"/v1/chat/sessions/{sid}/messages"
+        first = client.post(url, json={"content": "belief INFY"}, headers=_auth_headers())
+        assert first.status_code == 200 and "event: quota" in first.text
+        second = client.post(url, json={"content": "belief INFY"}, headers=_auth_headers())
+        assert second.status_code == 429 and "chat turns limit" in second.json()["detail"]
+        assert "x-quota-reset" in second.headers
+
+
+def test_deep_analyses_watchlist_size_and_rule_count_have_limits() -> None:
+    state = _FakeAppState()
+    state.quota = _CountingQuota(allowed=0)  # type: ignore[attr-defined]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        blocked = client.post("/v1/analysis?symbol=INFY&horizon=5", headers=_auth_headers())
+        assert blocked.status_code == 429
+        too_many = [f"SYM{i}" for i in range(51)]  # the free plan allows 50
+        big = client.put("/v1/watchlist", json={"symbols": too_many}, headers=_auth_headers())
+        assert big.status_code == 429 and "symbols watched" in big.json()["detail"]
+        ok = client.put("/v1/watchlist", json={"symbols": too_many[:50]}, headers=_auth_headers())
+        assert ok.status_code == 200
+        for i in range(25):  # fill the plan's 25 rules
+            state.alerts_repo.rules.append(  # type: ignore[attr-defined]
+                type("R", (), {"rule_id": f"r{i}", "expression": "x", "severity": "info",
+                               "cooldown_seconds": 0})()
+            )  # fmt: skip
+        body = {"rule_id": "one-more", "expression": "belief.derate.5 > 0.40"}
+        over = client.post("/v1/alert-rules", json=body, headers=_auth_headers())
+        assert over.status_code == 429 and "alert rules limit" in over.json()["detail"]
+        replace = {"rule_id": "r3", "expression": "belief.derate.5 > 0.40"}
+        assert (
+            client.post("/v1/alert-rules", json=replace, headers=_auth_headers()).status_code == 201
+        )
+
+
+def _ask(fake: _FakeAppState, message: str) -> dict[str, Any]:
+    app = create_app(fake, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        response = client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": message},
+            headers=_auth_headers(),
+        )
+    return _sse_events(response.text)[-1][1]  # type: ignore[no-any-return]
+
+
+def test_stale_screener_and_comparison_answers_also_say_so_and_refresh() -> None:
+    old = [
+        _belief("INFY", 5, 0.61, 0.12, issue_date=date(2026, 9, 1)),
+        _belief("TCS", 5, 0.20, 0.50, issue_date=date(2026, 9, 1)),
+    ]
+    fake = _FakeAppState(beliefs=old)
+    done = _ask(fake, "show the top re-rating names over 5 sessions")
+    assert fake.refresh_calls == 1 and any(
+        "screener is" in r and "days old" in r for r in done["reasons"]
+    )
+
+    fake2 = _FakeAppState(beliefs=old)
+    done2 = _ask(fake2, "compare INFY and TCS over 5 sessions")
+    assert fake2.refresh_calls == 1 and any("compare is" in r for r in done2["reasons"])
+
+
+def test_fresh_data_of_any_kind_does_not_trigger_a_refresh() -> None:
+    fresh = [_belief("INFY", 5, 0.61, 0.12), _belief("TCS", 5, 0.2, 0.5)]
+    fake = _FakeAppState(beliefs=fresh)
+    _ask(fake, "show the top re-rating names over 5 sessions")
+    _ask(fake, "compare INFY and TCS over 5 sessions")
+    assert fake.refresh_calls == 0
+
+
+def test_a_second_approval_click_is_refused_without_signalling_again() -> None:
+    class Repo(_FakeTradingRepo):
+        state = "awaiting_approval"
+
+        async def get_proposal(self, ctx: TenantContext, proposal_id: str) -> dict[str, Any] | None:
+            row = await super().get_proposal(ctx, proposal_id)
+            return None if row is None else {**row, "state": Repo.state}
+
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
+    state.trading_repo = Repo()  # type: ignore[assignment]
+    original = state.signal_proposal
+
+    async def signal(proposal_id: str, decision: str, by: str) -> None:
+        await original(proposal_id, decision, by)
+        Repo.state = "approved"  # the workflow moved on after the first signal
+
+    state.signal_proposal = signal  # type: ignore[method-assign]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        first = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader"))
+        second = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader"))
+    assert first.status_code == 202
+    assert second.status_code == 409 and "not awaiting approval" in second.json()["detail"]
+    assert len(state.signals) == 1  # the workflow was signalled once
+
+
+def test_reliability_endpoint_reports_weights_and_tempering_with_their_sample_sizes() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/reliability", headers=_auth_headers()).json()
+    assert body["sources"][0] == {
+        "source": "technical",
+        "horizon": 5,
+        "weight": 0.62,
+        "n_resolved": 300,
+    }
+    assert body["tempering"][0]["tau"] == 0.04 and body["as_of"] == "2026-11-17"

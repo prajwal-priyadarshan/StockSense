@@ -61,6 +61,12 @@ def check_narrative(text: str, facts: list[Fact]) -> list[str]:
     return problems
 
 
+# Reasoning models spend part of this on thinking before they write; 300 left them nothing to
+# answer with. Output is still short because the prompt asks for a few sentences.
+NARRATE_MAX_TOKENS = 900
+MIN_ANSWER_CHARS = 20
+
+
 async def narrate(facts: list[Fact], *, gateway: LLMGateway | None, model: str) -> Narrative:
     fallback = template_narrative(facts)
     if gateway is None:
@@ -70,7 +76,7 @@ async def narrate(facts: list[Fact], *, gateway: LLMGateway | None, model: str) 
         user=_fact_block(facts),
         model=model,
         purpose="narrate",
-        max_tokens=300,
+        max_tokens=NARRATE_MAX_TOKENS,
     )
     try:
         response = await gateway.complete(request)
@@ -78,6 +84,10 @@ async def narrate(facts: list[Fact], *, gateway: LLMGateway | None, model: str) 
         # Any failure (budget stop, network, bad response) falls back to the template, and the
         # reason is kept so the page can say why the plain version is shown.
         return Narrative(fallback, "template", (f"model unavailable: {type(exc).__name__}",))
+    if len(response.text.strip()) < MIN_ANSWER_CHARS:
+        # An empty or near-empty reply is a failed call, not an answer: it would otherwise pass the
+        # number and citation checks because it contains nothing to check.
+        return Narrative(fallback, "template", ("model returned no usable text",))
     problems = check_narrative(response.text, facts)
     if problems:
         return Narrative(fallback, "template", tuple(problems))

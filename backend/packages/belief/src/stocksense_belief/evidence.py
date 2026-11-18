@@ -34,6 +34,18 @@ EVIDENCE_TYPES: dict[str, EvidenceTypeSpec] = {
     "technical.gap_down": EvidenceTypeSpec("technical", 1.0),
     "quant.vol_regime_high": EvidenceTypeSpec("quant", 10.0),
     "quant.vol_regime_low": EvidenceTypeSpec("quant", 10.0),
+    # Intraday price structure, from the stream engine's market.signals via the Technical Analyst
+    # (E-20). Half-lives are in sessions, so half a session. No likelihood ratios are fitted for
+    # these yet (that needs several recorded sessions), so until then they are visible evidence
+    # that moves no belief: an unfitted key is neutral, LR = 1.
+    "technical.intraday_breakout_up": EvidenceTypeSpec("technical", 0.5),
+    "technical.intraday_breakout_down": EvidenceTypeSpec("technical", 0.5),
+    "technical.intraday_trend_up": EvidenceTypeSpec("technical", 0.5),
+    "technical.intraday_trend_down": EvidenceTypeSpec("technical", 0.5),
+    "technical.intraday_vwap_stretch_up": EvidenceTypeSpec("technical", 0.5),
+    "technical.intraday_vwap_stretch_down": EvidenceTypeSpec("technical", 0.5),
+    "technical.intraday_volume_surge": EvidenceTypeSpec("technical", 0.5),
+    "technical.intraday_range_expansion": EvidenceTypeSpec("technical", 0.5),
 }
 
 

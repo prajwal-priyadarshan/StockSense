@@ -7,6 +7,8 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 
+from stocksense_observability.metrics import counter
+
 from stocksense_trading.killswitch import KillSwitch
 from stocksense_trading.simbroker import Market, SimBroker
 from stocksense_trading.state import Event, InvalidTransition, State, transition
@@ -24,6 +26,9 @@ class Order:
     filled_quantity: int = 0
     average_price: float | None = None
     transitions: list[tuple[str, str, str]] = field(default_factory=list)
+
+
+orders_total = counter("orders", "Order state transitions, by the state entered", ["state"])
 
 
 def client_order_id_for(proposal_id: str) -> str:
@@ -63,6 +68,7 @@ class OrderBook:
         order = self._require(client_order_id)
         new_state = transition(order.state, event)
         order.transitions.append((order.state.value, event.value, new_state.value))
+        orders_total.labels(state=new_state.value).inc()
         order.state = new_state
         return order
 

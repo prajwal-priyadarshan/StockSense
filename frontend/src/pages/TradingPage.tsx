@@ -3,20 +3,26 @@ import { useDecideProposal, useKillSwitch, useOrders, useProposals, useSetKillSw
 import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
+import { ModeBadge } from "../components/state/ModeBadge";
+import { ApprovalConfirm } from "../components/ui/ApprovalConfirm";
+import { useSystemStatus } from "../queries/useSystemStatus";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
 import { formatMoney, formatQuantity, formatTimestampIst } from "../lib/format";
 
 /**
  * UI-SPEC §6.8 Proposals and Orders. Trading is paper-only end to end in this build
- * (`trading.py`'s own docstring: "Nothing here can send a live order"), so there is no LIVE-mode
- * typed-symbol confirmation path to build - every approval here is the PAPER path.
+ * (`trading.py`'s own docstring: "Nothing here can send a live order"). The page still shows PAPER or
+ * LIVE and, in LIVE, makes an approval require the symbol typed, so the safeguard exists before the
+ * first live order does.
  */
 export function TradingPage() {
   const proposals = useProposals();
   const orders = useOrders();
   const killSwitch = useKillSwitch();
   const decide = useDecideProposal();
+  const status = useSystemStatus();
+  const mode = status.data?.trading_mode;
   const setKillSwitch = useSetKillSwitch();
 
   const [confirming, setConfirming] = useState<{ proposalId: string; decision: "approve" | "reject" } | null>(null);
@@ -42,6 +48,7 @@ export function TradingPage() {
     <div>
       <div style={{ display: "flex", alignItems: "center", gap: "var(--s-4)", marginBottom: "var(--s-5)" }}>
         <h1 style={{ fontSize: "var(--fs-xl)", margin: 0 }}>Trading</h1>
+        <ModeBadge mode={mode} />
         <button
           type="button"
           onClick={() => setKillDialogOpen(true)}
@@ -154,17 +161,15 @@ export function TradingPage() {
               </div>
             )}
             {confirming?.proposalId === p.proposal_id && (
-              <div role="dialog" aria-modal="true" style={{ marginTop: "var(--s-2)", padding: "var(--s-2)", border: "var(--border-w) dashed var(--border-strong)" }}>
-                <p>
-                  Confirm: {confirming.decision} {formatQuantity(p.quantity)} {p.symbol} @ {formatMoney(p.limit_price)}?
-                </p>
-                <button type="button" onClick={confirmDecision} disabled={decide.isPending}>
-                  Confirm
-                </button>
-                <button type="button" onClick={() => setConfirming(null)}>
-                  Cancel
-                </button>
-              </div>
+              <ApprovalConfirm
+                decision={confirming.decision}
+                symbol={p.symbol}
+                summary={`${formatQuantity(p.quantity)} ${p.symbol} @ ${formatMoney(p.limit_price)}`}
+                mode={mode}
+                pending={decide.isPending}
+                onConfirm={confirmDecision}
+                onCancel={() => setConfirming(null)}
+              />
             )}
           </div>
         ))}

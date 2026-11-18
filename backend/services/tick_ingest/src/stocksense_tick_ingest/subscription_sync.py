@@ -35,6 +35,10 @@ async def handle_view_subscriptions(
     manager.set_viewed(payload.session_id, frozenset(payload.symbols))
 
 
+class AllWatchlistsSource(Protocol):
+    async def active_symbols_by_tenant(self, as_of: datetime) -> dict[uuid.UUID, set[str]]: ...
+
+
 class UniverseSource(Protocol):
     async def current(self, name: str, as_of: datetime) -> list[str]: ...
 
@@ -63,6 +67,7 @@ class SubscriptionSync:
         universe_name: str,
         user_id: uuid.UUID,
         ctx: TenantContext,
+        all_watchlists: AllWatchlistsSource | None = None,
     ) -> None:
         self._clock = clock
         self._manager = manager
@@ -73,15 +78,21 @@ class SubscriptionSync:
         self._instrument_to_symbol = instrument_to_symbol
         self._universe_name = universe_name
         self._user_id = user_id
-        self._ctx = ctx  # single-user bridge; the union over tenants is REMAINING-WORK C-12
+        self._ctx = ctx  # the single-user fallback when no all-workspaces source is given
+        self._all_watchlists = all_watchlists
         self._token_by_symbol: dict[str, int] = {}
 
     async def refresh(self) -> None:
         now = self._clock.now()
         universe = await self._universes.current(self._universe_name, now)
-        watchlist = await self._watchlists.current(self._ctx, self._user_id, now)
         self._manager.set_universe(frozenset(universe))
-        self._manager.set_watchlist(frozenset(watchlist))
+        if self._all_watchlists is not None:
+            # Every active workspace's symbols; one that has gone (suspended, deleted) drops out.
+            by_tenant = await self._all_watchlists.active_symbols_by_tenant(now)
+            self._manager.set_all_watchlists({t: frozenset(s) for t, s in by_tenant.items()})
+        else:
+            watchlist = await self._watchlists.current(self._ctx, self._user_id, now)
+            self._manager.set_watchlist(frozenset(watchlist))
         await self.apply()
 
     async def apply(self) -> None:

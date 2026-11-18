@@ -334,6 +334,20 @@ the first month of real clustered evidence.
 | Replay determinism | |
 | Date completed | |
 
+### 14.x Follow-up (2026-11-17): the engine as a service, and measurements
+
+| Item | Result |
+|---|---|
+| Rebuild equals live state | **Yes, exactly.** `scripts/rebuild_beliefs` recomputed every belief from `ledger.evidence` and the fitted tables in force on a date and matched the batch job's stored beliefs: 150 of 150 on 2026-10-05, 150 of 150 on 2026-06-11, 50 of 50 on 2026-04-17; worst probability gap 2.2e-16 |
+| Replay determinism | Two rebuilds of the same input are byte-identical (tested); a recorded week replayed twice is not yet run |
+| No-edge ratio | 13 percent of the live engine's current beliefs have no edge on 2026-11-18 (gauge `no_edge_ratio`); by-horizon breakdown not recorded |
+| Event-to-belief p95 | Histogram `event_to_belief_seconds` exists; no figure recorded yet |
+
+The belief engine now runs as its own service (`services/belief_engine`), consumes `evidence.created`,
+rejects bad evidence with a counted reason, rate-limits publication without losing the final state,
+and ticks a decay pass every 15 minutes. The belief-versus-model-only comparison is unchanged (beliefs
+are not better than the model alone; see E-36 in `REMAINING-WORK.md`).
+
 ## 15. Handoff to Phase 05
 
 Phase 05 needs: the evidence schema and the LR-table mechanism, since LLM evidence types are added

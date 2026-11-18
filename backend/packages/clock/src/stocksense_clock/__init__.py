@@ -7,6 +7,7 @@ from stocksense_clock.calendar import (
     minute_of_session,
     previous_trading_day,
     session_state,
+    sessions_between,
     trading_session_window,
 )
 from stocksense_clock.live import LiveClock
@@ -24,5 +25,6 @@ __all__ = [
     "minute_of_session",
     "previous_trading_day",
     "session_state",
+    "sessions_between",
     "trading_session_window",
 ]

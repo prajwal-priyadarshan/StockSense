@@ -149,3 +149,98 @@ def test_register_login_refresh_and_members_over_http(
             ).status_code
             == 401
         )
+
+
+def test_the_audit_trail_is_visible_to_its_owner_only_and_pages_by_cursor(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    app = create_app(_State(logins["tenantsvc"]), jwt_secret=SECRET)  # type: ignore[arg-type]
+    with TestClient(app) as client:
+        owner = client.post(
+            "/v1/auth/register",
+            json={"email": "audit-owner@example.com", "password": PASSWORD, "workspace_name": "A"},
+        ).json()
+        other = client.post(
+            "/v1/auth/register",
+            json={"email": "audit-other@example.com", "password": PASSWORD, "workspace_name": "B"},
+        ).json()
+        client.post(
+            "/v1/auth/register", json={"email": "audit-member@example.com", "password": PASSWORD}
+        )
+        client.post(
+            "/v1/tenant/members",
+            json={"email": "audit-member@example.com", "role": "viewer"},
+            headers=_bearer(owner["access_token"]),
+        )
+        page = client.get("/v1/tenant/audit?limit=1", headers=_bearer(owner["access_token"]))
+        assert page.status_code == 200, page.text
+        first = page.json()
+        assert len(first["entries"]) == 1 and first["next_cursor"] is not None
+        second = client.get(
+            f"/v1/tenant/audit?limit=50&before={first['next_cursor']}",
+            headers=_bearer(owner["access_token"]),
+        ).json()
+        assert second["entries"] and second["next_cursor"] is None
+        assert all(e["audit_id"] < first["next_cursor"] for e in second["entries"])
+        # The other workspace's owner sees none of it, and never an id from this one's chain.
+        theirs = client.get("/v1/tenant/audit", headers=_bearer(other["access_token"])).json()
+        mine = {e["audit_id"] for e in first["entries"] + second["entries"]}
+        assert mine.isdisjoint({e["audit_id"] for e in theirs["entries"]})
+        # A member who is not an owner is refused.
+        member = client.post(
+            "/v1/auth/session", json={"email": "audit-member@example.com", "password": PASSWORD}
+        )
+        switched = client.post(
+            f"/v1/me/tenants/{owner['tenant_id']}/token",
+            headers=_bearer(member.json()["access_token"]),
+        )
+        assert switched.status_code == 201 or switched.status_code == 200
+        denied = client.get("/v1/tenant/audit", headers=_bearer(switched.json()["access_token"]))
+        assert denied.status_code == 403
+
+
+def test_export_connections_and_deletion_over_http_and_a_deleted_workspace_is_locked_out(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    from stocksense_gateway import auth
+
+    app = create_app(_State(logins["tenantsvc"]), jwt_secret=SECRET)  # type: ignore[arg-type]
+    with TestClient(app) as client:
+        reg = client.post(
+            "/v1/auth/register",
+            json={
+                "email": "lifecycle@example.com",
+                "password": PASSWORD,
+                "workspace_name": "Gone Soon",
+            },
+        ).json()
+        h = lambda: {**_bearer(reg["access_token"]), "Idempotency-Key": str(uuid.uuid4())}  # noqa: E731
+
+        assert client.get("/v1/tenant/broker-connections", headers=h()).json() == []
+        added = client.post(
+            "/v1/tenant/broker-connections",
+            json={"provider": "angelone", "credentials": "top-secret-value"},
+            headers=h(),
+        )
+        assert added.status_code == 201 and "top-secret-value" not in added.text
+        listed = client.get("/v1/tenant/broker-connections", headers=h()).json()
+        assert listed[0]["active"] and "top-secret-value" not in str(listed)
+
+        exported = client.post("/v1/tenant/export", headers=h())
+        assert exported.status_code == 200 and "app.watchlists" in exported.json()["tables"]
+        assert "top-secret-value" not in exported.text
+
+        gone = client.delete(
+            f"/v1/tenant/broker-connections/{added.json()['connection_id']}", headers=h()
+        )
+        assert gone.status_code == 204
+
+        wrong = client.post("/v1/tenant/delete", json={"confirm_name": "nope"}, headers=h())
+        assert wrong.status_code == 422
+        right = client.post("/v1/tenant/delete", json={"confirm_name": "Gone Soon"}, headers=h())
+        assert right.status_code == 202 and right.json()["status"] == "pending_deletion"
+
+        auth._status_cache.clear()  # let the 30 second status cache lapse
+        locked = client.get("/v1/me", headers=h())
+        assert locked.status_code == 403 and "pending deletion" in locked.json()["detail"]
+        auth._status_cache.clear()
