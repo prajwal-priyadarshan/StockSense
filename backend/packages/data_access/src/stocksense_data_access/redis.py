@@ -129,6 +129,10 @@ class RedisClient:
     async def set(self, key: str, value: str, ttl_seconds: int) -> None:
         await self._redis.set(key, value, ex=ttl_seconds)
 
+    async def scan_keys(self, pattern: str) -> list[str]:
+        """Keys matching a glob, by cursor (never `KEYS`, which blocks the server)."""
+        return [str(k) async for k in self._redis.scan_iter(match=pattern, count=500)]
+
     async def incr(self, key: str, ttl_seconds: int) -> int:
         """Atomically add one, setting the expiry on first use (a quota window counter)."""
         return int(await self._redis.eval(_INCR_WITH_TTL_SCRIPT, 1, key, ttl_seconds))

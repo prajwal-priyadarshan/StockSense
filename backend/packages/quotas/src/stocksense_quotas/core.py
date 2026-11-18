@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import functools
 import inspect
+import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from enum import StrEnum
 from typing import Any, Protocol, TypeVar
 
@@ -71,6 +72,27 @@ def limit_for(ctx: TenantContext, dimension: Dimension) -> Limit:
     return Limit(override, base.window_seconds) if override is not None else base
 
 
+IST = timezone(timedelta(hours=5, minutes=30))
+USAGE_TTL_SECONDS = 3 * 86_400  # long enough for the daily rollup to run late and still see a day
+
+
+def usage_key(ctx: TenantContext, dimension: Dimension, day: date) -> str:
+    """`t:{tenant}:usage:{dimension}:{yyyymmdd}`: one counter per tenant, dimension and IST day,
+    separate from the rate-limit window so a day's total survives the short window keys."""
+    return tenant_key(ctx, "usage", dimension.value, day.strftime("%Y%m%d"))
+
+
+def parse_usage_key(key: str) -> tuple[uuid.UUID, str, date] | None:
+    """The inverse of `usage_key`, or None if `key` is not a usage key."""
+    parts = key.split(":")
+    if len(parts) != 5 or parts[0] != "t" or parts[2] != "usage":
+        return None
+    try:
+        return uuid.UUID(parts[1]), parts[3], datetime.strptime(parts[4], "%Y%m%d").date()
+    except ValueError:
+        return None
+
+
 class QuotaExceeded(Exception):
     """Carries what a client needs: which limit, what was seen, and when it resets."""
 
@@ -109,6 +131,12 @@ class QuotaService:
         observed = 0
         for _ in range(amount):
             observed = await self._counter.incr(key, limit.window_seconds * 2)
+        try:  # the daily total for billing and cost attribution; never allowed to break a request
+            day = now.astimezone(IST).date()
+            for _ in range(amount):
+                await self._counter.incr(usage_key(ctx, dimension, day), USAGE_TTL_SECONDS)
+        except Exception:  # noqa: BLE001
+            pass
         if observed > limit.limit:
             reset = datetime.fromtimestamp((window + 1) * limit.window_seconds, tz=now.tzinfo)
             raise QuotaExceeded(dimension, limit.limit, observed, reset)

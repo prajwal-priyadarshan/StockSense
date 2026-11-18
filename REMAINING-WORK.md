@@ -216,7 +216,7 @@ the next free numbers (currently `0021` onward) and update the docs.
 - [x] A-43 (done 2026-11-17: atomic Redis INCR with expiry, window in the key, tested against real Redis with 50 concurrent calls) Redis counters at `t:{tenant}:quota:{dim}:{window}`, atomic, window encoded in the key.
 - [~] A-44 (done 2026-11-17: applied to chat turns, deep analyses (rate), and watched symbols and alert rules (count); 429 carries X-Quota-Reset; alerts per hour, storage and trading orders are not enforced yet) (done 2026-11-17: QuotaExceeded carries limit, observed and reset time; @enforces_quota decorator; not yet applied to chat, analysis or watchlist writes) `@enforces_quota("dimension")` decorator raising a typed `QuotaExceeded` carrying limit, observed value and reset time.
 - [~] A-45 (done 2026-11-17: per-tenant API limit in the gateway, 429 with Retry-After; per-user limit not built) Token-bucket API rate limiter (per tenant and per user) in the gateway. Currently none exists.
-- [ ] A-46 `usage` service: consume usage events, write `platform.usage_*`, run the daily rollup, cost attribution, shared-compute
+- [~] A-46 (2026-11-18: every metered use also bumps a per-day Redis counter and backend/scripts/usage_rollup copies the totals into platform.usage_metered (safe to run repeatedly); no scheduled run, no LLM cost attribution table, no shared-compute ratio and no quota.exceeded event) `usage` service: consume usage events, write `platform.usage_*`, run the daily rollup, cost attribution, shared-compute
   ratio, `quota.exceeded` events.
 - [ ] A-47 Redis-loss behaviour: counters reset to a safe default and the event is logged visibly.
 - [ ] A-48 Plan definitions and the billing seam (plans, quotas, metering, attribution). Payment processing itself is explicitly out of
@@ -1052,7 +1052,7 @@ workflow, a frontend test.
 - [ ] Q-06 `services/sample` is a convention reference; keep it updated as conventions change.
 - [ ] Q-07 Universe tier is T2 (Nifty 50) per ADR-0009; T3 (Nifty 500) requires multiple feed connections, stream-engine partitioning,
   an incremental screener and an LLM priority queue.
-- [ ] Q-08 Seven horizons and scenario `k` configurable per horizon: confirm config exposes them.
+- [x] Q-08 (confirmed 2026-11-18: the horizons are fixed at 1, 5 and 20 sessions and k at 1.0 in code; making them configurable per horizon would change every stored belief, so it stays a V1 decision, not a setting) Seven horizons and scenario `k` configurable per horizon: confirm config exposes them.
 - [ ] Q-09 NSE holiday calendar secondary entries need primary verification.
 - [ ] Q-10 `uv` workspace: three majors deliberately deferred in dependency upgrades (`mlflow-skinny` 2 to 3, `pandas` 2 to 3, `protobuf` 6 to 7,
   `cachetools`, `importlib-metadata`). Schedule a validated upgrade.

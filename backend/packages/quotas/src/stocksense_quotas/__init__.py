@@ -10,6 +10,8 @@ from stocksense_quotas.core import (
     check_count,
     enforces_quota,
     limit_for,
+    parse_usage_key,
+    usage_key,
 )
 
 __all__ = [
@@ -22,4 +24,6 @@ __all__ = [
     "check_count",
     "enforces_quota",
     "limit_for",
+    "parse_usage_key",
+    "usage_key",
 ]

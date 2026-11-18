@@ -184,11 +184,11 @@ def test_rate_limit_returns_429_with_retry_after() -> None:
     from stocksense_tenancy import Role, TenantContext
 
     class Counter:
-        n = 0
+        values: dict[str, int] = {}
 
         async def incr(self, key: str, ttl_seconds: int) -> int:
-            Counter.n += 1
-            return Counter.n
+            Counter.values[key] = Counter.values.get(key, 0) + 1
+            return Counter.values[key]
 
     ctx = TenantContext(uuid.uuid4(), uuid.uuid4(), Role.OWNER, quotas={"api_requests": 2})
     app = FastAPI()
