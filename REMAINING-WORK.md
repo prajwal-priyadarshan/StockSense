@@ -472,7 +472,7 @@ Reject rather than repair, with `evidence_rejected_total{reason}`:
 Built (batch, from daily bars): `technical.breakout_20d`, `breakdown_20d`, `cross_up`, `cross_down`, `volume_spike`, `gap_up`,
 `gap_down`, `quant.vol_regime_high`, `quant.vol_regime_low`.
 
-- [ ] E-20 Technical Analyst as a service consuming `market.signals` (intraday), mapping signals to type and strength via a **data table**,
+- [~] E-20 (2026-11-18: services/technical_analyst (port 8008) consumes market.signals and maps each to evidence through a data table (breakouts, trend state, VWAP stretch, volume surge, range expansion), stores it in ledger.evidence and publishes evidence.created; the eight new evidence types have no fitted likelihood ratios yet so the engine treats them as neutral until a table is fitted from recorded sessions (X-02); not yet run against a live session) Technical Analyst as a service consuming `market.signals` (intraday), mapping signals to type and strength via a **data table**,
   not branching code. Breakouts, trend state, VWAP-deviation extremes, volume anomalies.
 - [ ] E-21 Quant evidence from `quant_core` on distribution skew change and index regime change (only vol-regime types exist).
 - [ ] E-22 **Flow Scout** (`services/scouts/flow`): daily FII and DII net flows, F&O open-interest changes, bulk and block deals,
