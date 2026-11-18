@@ -1045,8 +1045,8 @@ workflow, a frontend test.
 ## 19. Area Q: Smaller items noticed in the code and docs
 
 - [x] Q-01 (done 2026-11-16: removed `backend/workflows/.gitkeep`; the `pipelines/` and `tests/*` keepfiles stay because those directories are intentionally empty) `backend/pipelines/` and `backend/workflows/` contain `.gitkeep` files alongside real content in `workflows/`; remove stale keepfiles.
-- [ ] Q-02 `Claude outputs/` directory in the repo root is not mentioned in any doc; decide whether it belongs in version control.
-- [ ] Q-03 `backend/replay/reports/*.md` are checked in; decide a retention policy.
+- [x] Q-02 (done 2026-11-18: it held one file, an older draft of docs/PRD.md that nothing referenced; removed (recoverable from git history)) `Claude outputs/` directory in the repo root is not mentioned in any doc; decide whether it belongs in version control.
+- [x] Q-03 (done 2026-11-18: backend/replay/reports/README.md sets the rule: keep everything except daily live reports older than 60 days) `backend/replay/reports/*.md` are checked in; decide a retention policy.
 - [ ] Q-04 Dev-only default secrets in settings (A-32).
 - [x] Q-05 (done 2026-11-16) `DEFAULT_USER_ID` sentinel appears in the gateway docstring; remove with tenancy.
 - [ ] Q-06 `services/sample` is a convention reference; keep it updated as conventions change.
