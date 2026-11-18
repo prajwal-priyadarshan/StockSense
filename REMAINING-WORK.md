@@ -889,8 +889,8 @@ All pages poll with React Query `refetchInterval`; **there is no WebSocket clien
   approval cards never abridged); usable at 200 percent zoom with no horizontal scroll.
 - [ ] J-22 Accessibility: visible focus rings, text alternatives for `ScenarioBar`, `RangeBar` and `Sparkline`, `aria-live="polite"` for streaming chat
   announced once, focus-trapped labelled dialogs, real `<table>` markup with `<th scope>`.
-- [ ] J-23 Number and time formatting rules (Indian digit grouping, IST 24-hour, `—` for missing, sample size beside statistics).
-  `lib/format.ts` exists; confirm every rule.
+- [x] J-23 Number and time formatting rules (Indian digit grouping, IST 24-hour, `—` for missing, sample size beside statistics).
+  Done: `lib/format.test.ts` pins every row of UI-SPEC §10; it found `formatMoney` dropping paise at or below ₹1,000, now fixed.
 - [ ] J-24 All ten state renderings from UI-SPEC §8, including quota exceeded, suspended and disconnected.
 - [ ] J-25 Copy module covering every message in UI-SPEC §13 (20 lines today).
 - [ ] J-26 Dashboard: Regime and Status columns, screener panels, "type `/`" interactions, mobile card mode.
