@@ -96,6 +96,8 @@ async def get_stock_evidence(symbol: str, request: Request, days: int = 30) -> l
     state = request.app.state.app_state
     since = (state.clock.now().astimezone(IST).date()) - timedelta(days=days)
     rows = await state.beliefs_repo.recent_evidence(symbol.upper(), since)
+    lookup = getattr(state.beliefs_repo, "lr_observations", None)
+    observed = await lookup(sorted({r.evidence_key for r in rows}), 5) if lookup else {}
     return [
         EvidenceModel(
             evidence_key=row.evidence_key,
@@ -103,6 +105,7 @@ async def get_stock_evidence(symbol: str, request: Request, days: int = 30) -> l
             cluster_id=row.cluster_id,
             valid_date=row.valid_date,
             half_life_sessions=row.half_life_sessions,
+            n_obs=observed.get(row.evidence_key),
         )
         for row in rows
     ]

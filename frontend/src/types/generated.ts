@@ -87,6 +87,7 @@ export interface EvidenceModel {
   cluster_id: string;
   valid_date: string;
   half_life_sessions: number;
+  n_obs?: number | null;
 }
 
 export interface ForecastModel {
@@ -179,12 +180,14 @@ export interface RuleIn {
   expression: string;
   severity?: string;
   cooldown_hours?: number;
+  scope?: string;
 }
 
 export interface RuleUpdate {
   expression: string;
   severity?: string;
   cooldown_hours?: number;
+  scope?: string;
 }
 
 export interface ScreenerItem {

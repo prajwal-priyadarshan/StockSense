@@ -244,6 +244,9 @@ export function StockPage() {
                   <th scope="col" className="numeric">
                     Half-life (sessions)
                   </th>
+                  <th scope="col" className="numeric">
+                    Past cases
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -258,6 +261,9 @@ export function StockPage() {
                       <td>{claim}</td>
                       <td>{strength}</td>
                       <td className="numeric">{e.half_life_sessions.toFixed(1)}</td>
+                      <td className="numeric">
+                        {e.n_obs == null ? copy.sampleTooSmall : e.n_obs.toLocaleString("en-IN")}
+                      </td>
                     </tr>
                   );
                 })}

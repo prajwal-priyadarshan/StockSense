@@ -13,6 +13,11 @@ Title: StockSense API Gateway
 | GET | `/readyz` | Readyz |  | 200  |
 | POST | `/v1/alert-rules` | Create Rule | RuleIn | 201 object |
 | GET | `/v1/alerts` | List Alerts |  | 200 object[] |
+| GET | `/v1/alerts/rules` | List Rules |  | 200 object[] |
+| PUT | `/v1/alerts/rules/{rule_id}` | Put Rule | RuleUpdate | 200 object |
+| PATCH | `/v1/alerts/rules/{rule_id}` | Toggle Rule | EnabledIn | 200 object |
+| DELETE | `/v1/alerts/rules/{rule_id}` | Remove Rule |  | 204  |
+| POST | `/v1/alerts/{alert_id}/read` | Mark Read |  | 204  |
 | POST | `/v1/analysis` | Start Analysis |  | 202 AnalysisStarted |
 | GET | `/v1/analysis/{workflow_id}` | Get Analysis |  | 200 object |
 | GET | `/v1/analysis/{workflow_id}/stream` | Stream Analysis |  | 200  |
@@ -25,6 +30,7 @@ Title: StockSense API Gateway
 | POST | `/v1/chat/sessions` | Create Session |  | 201 SessionCreated |
 | POST | `/v1/chat/sessions/{session_id}/messages` | Post Message | MessageIn | 200  |
 | GET | `/v1/dashboard` | Get Dashboard |  | 200 DashboardResponse |
+| GET | `/v1/evidence/{evidence_id}` | Get Evidence |  | 200 object |
 | GET | `/v1/killswitch` | Get Killswitch |  | 200 object |
 | POST | `/v1/killswitch` | Set Killswitch | KillSwitchIn | 200 object |
 | GET | `/v1/me` | Me |  | 200 MeResponse |
@@ -39,13 +45,23 @@ Title: StockSense API Gateway
 | POST | `/v1/proposals/{proposal_id}/approve` | Approve |  | 202 object |
 | POST | `/v1/proposals/{proposal_id}/reject` | Reject |  | 202 object |
 | GET | `/v1/screener` | Get Screener |  | 200 ScreenerResponse |
+| GET | `/v1/screener/lists/{name}` | Get Ranked List |  | 200 object |
 | GET | `/v1/stocks/{symbol}` | Get Stock Page |  | 200 StockPageResponse |
 | GET | `/v1/stocks/{symbol}/evidence` | Get Stock Evidence |  | 200 EvidenceModel[] |
+| GET | `/v1/stocks/{symbol}/forecasts` | Get Stock Forecasts |  | 200 object[] |
 | GET | `/v1/system/status` | Get System Status |  | 200 SystemStatusResponse |
+| GET | `/v1/tenant/audit` | Tenant Audit |  | 200 object |
+| GET | `/v1/tenant/broker-connections` | List Connections |  | 200 object[] |
+| POST | `/v1/tenant/broker-connections` | Connect Broker | BrokerConnectIn | 201 object |
+| DELETE | `/v1/tenant/broker-connections/{connection_id}` | Disconnect Broker |  | 204  |
+| POST | `/v1/tenant/delete` | Delete Workspace | DeleteIn | 202 object |
+| POST | `/v1/tenant/export` | Export Workspace |  | 200 object |
 | GET | `/v1/tenant/members` | List Members |  | 200 object[] |
 | POST | `/v1/tenant/members` | Add Member | MemberRequest | 201 object |
 | PATCH | `/v1/tenant/members/{user_id}` | Change Role | RoleRequest | 204  |
 | DELETE | `/v1/tenant/members/{user_id}` | Remove Member |  | 204  |
+| GET | `/v1/tenant/trading` | Get Trading Policy |  | 200 object |
+| PUT | `/v1/tenant/trading` | Put Trading Policy | TradingPolicyIn | 200 object |
 | GET | `/v1/watchlist` | Get Watchlist |  | 200 WatchlistResponse |
 | PUT | `/v1/watchlist` | Put Watchlist | WatchlistUpdateRequest | 200 WatchlistResponse |
 
@@ -95,6 +111,13 @@ Title: StockSense API Gateway
 | `derate` | number | yes |
 | `no_edge` | boolean | yes |
 
+### BrokerConnectIn
+
+| Field | Type | Required |
+|---|---|---|
+| `provider` | string | yes |
+| `credentials` | string | yes |
+
 ### CalibrationResponse
 
 | Field | Type | Required |
@@ -124,6 +147,12 @@ Title: StockSense API Gateway
 | `quotes` | QuoteModel[] | yes |
 | `seq` | integer | yes |
 
+### DeleteIn
+
+| Field | Type | Required |
+|---|---|---|
+| `confirm_name` | string | yes |
+
 ### EmailLoginRequest
 
 | Field | Type | Required |
@@ -131,6 +160,12 @@ Title: StockSense API Gateway
 | `email` | string | yes |
 | `password` | string | yes |
 | `tenant_id` | string/null | no |
+
+### EnabledIn
+
+| Field | Type | Required |
+|---|---|---|
+| `enabled` | boolean | yes |
 
 ### EvidenceModel
 
@@ -141,6 +176,7 @@ Title: StockSense API Gateway
 | `cluster_id` | string | yes |
 | `valid_date` | string | yes |
 | `half_life_sessions` | number | yes |
+| `n_obs` | integer/null | no |
 
 ### ForecastModel
 
@@ -263,6 +299,16 @@ Title: StockSense API Gateway
 | `expression` | string | yes |
 | `severity` | string | no |
 | `cooldown_hours` | number | no |
+| `scope` | string | no |
+
+### RuleUpdate
+
+| Field | Type | Required |
+|---|---|---|
+| `expression` | string | yes |
+| `severity` | string | no |
+| `cooldown_hours` | number | no |
+| `scope` | string | no |
 
 ### ScreenerItem
 
@@ -317,6 +363,14 @@ Title: StockSense API Gateway
 | `expires_in` | integer | yes |
 | `tenant_id` | string | yes |
 | `role` | string | yes |
+
+### TradingPolicyIn
+
+| Field | Type | Required |
+|---|---|---|
+| `trading_enabled` | boolean | yes |
+| `acknowledge_risk` | boolean | no |
+| `limits` | object | no |
 
 ### ValidationError
 

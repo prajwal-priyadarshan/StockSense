@@ -94,6 +94,8 @@ export interface Evidence {
   cluster_id: string;
   valid_date: string;
   half_life_sessions: number;
+  /** Past cases behind this evidence's likelihood ratio (5 sessions); null means too few to use. */
+  n_obs?: number | null;
 }
 
 export interface ScreenerItem {

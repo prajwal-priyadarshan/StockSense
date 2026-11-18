@@ -102,6 +102,9 @@ class EvidenceModel(BaseModel):
     cluster_id: str
     valid_date: date
     half_life_sessions: float
+    # Past cases behind this evidence's likelihood ratio at the 5 session horizon. None means too
+    # few to use (the ratio is 1, so it carries no information): shown as "n too small".
+    n_obs: int | None = None
 
 
 class ScreenerItem(BaseModel):

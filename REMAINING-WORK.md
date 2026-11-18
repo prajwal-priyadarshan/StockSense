@@ -485,7 +485,7 @@ Built (batch, from daily bars): `technical.breakout_20d`, `breakdown_20d`, `cros
 - [ ] E-25 LR tables built per (type, strength, horizon, **regime**). Code keys by (key, horizon) with shrinkage (`ALPHA = 20`,
   `MIN_OBS = 30`); **regime conditioning is not present**. Add or record the deviation.
 - [ ] E-26 Priors `L_k^prior(h, r)` by horizon **and regime** (base rates exist by horizon only).
-- [ ] E-27 Expose `n_obs` in the UI beside each piece of evidence.
+- [x] E-27 (done 2026-11-18: the evidence endpoint returns n_obs (past cases behind each evidence's ratio at 5 sessions, null when too few) and the stock page shows it as a Past cases column, or n too small) Expose `n_obs` in the UI beside each piece of evidence.
 - [ ] E-28 Record a table as neutral when indistinguishable from neutral at the chosen confidence level.
 - [ ] E-29 LR version recorded on every belief that used it (confirm).
 

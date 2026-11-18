@@ -433,3 +433,17 @@ class BeliefRepository:
         async with self._pool.connection() as conn:
             row = await conn.fetchrow(query, evidence_id)
         return EvidenceRow(**dict(row)) if row is not None else None
+
+    async def lr_observations(self, keys: list[str], horizon: int) -> dict[str, int]:
+        """For each evidence key, how many past cases the newest fitted table has behind it at
+        `horizon`. A key missing from the result had too few cases to be used (its ratio is 1)."""
+        if not keys:
+            return {}
+        query = (
+            "SELECT DISTINCT evidence_key, n_obs FROM ledger.lr_tables WHERE table_version = ("
+            "SELECT table_version FROM ledger.lr_tables ORDER BY fitted_through DESC, "
+            "table_version DESC LIMIT 1) AND horizon = $1 AND evidence_key = ANY($2::text[])"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query, horizon, keys)
+        return {str(r["evidence_key"]): int(r["n_obs"]) for r in rows}
