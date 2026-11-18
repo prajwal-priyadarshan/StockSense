@@ -994,7 +994,7 @@ exist per service. Dashboards that exist: `calibration`, `platform`, `realtime-l
   spike, per-tenant quota rejection spike.
 - [ ] N-04 Tracing context propagated through event headers end to end (tick to screen, news to belief); verify traces actually reach a
   backend; the OTel collector and Prometheus are only a profile.
-- [ ] N-05 Structured logs with `correlation_id`, `symbol`, `snapshot_id` (and `tenant_id` as a log field, never a metric label) and a
+- [~] N-05 (2026-11-18: tests/unit/test_no_secrets_in_logs.py scans every logging call in the backend for names that look like credentials and finds none; correlation_id, symbol and snapshot_id fields in logs and a runtime log-scan are not done) Structured logs with `correlation_id`, `symbol`, `snapshot_id` (and `tenant_id` as a log field, never a metric label) and a
   log-scan test proving no secrets or whole request bodies are logged.
 - [ ] N-06 Application services are not in compose, so Prometheus has nothing to scrape in a default `make up` (the 2026-10-13 note
   acknowledges this).
