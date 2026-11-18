@@ -131,7 +131,7 @@ class AppState:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
         configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
         await self.postgres.open()
-        try:  # exports are stored here; a missing bucket is created, an unreachable store is not fatal
+        try:  # exports live here: a missing bucket is created, an unreachable store is not fatal
             await self.objects.ensure_bucket()
         except Exception:  # noqa: BLE001
             get_logger(__name__).warning("object_store_unavailable", exc_info=True)
