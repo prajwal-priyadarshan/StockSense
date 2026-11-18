@@ -892,7 +892,7 @@ All pages poll with React Query `refetchInterval`; **there is no WebSocket clien
 - [x] J-23 Number and time formatting rules (Indian digit grouping, IST 24-hour, `—` for missing, sample size beside statistics).
   Done: `lib/format.test.ts` pins every row of UI-SPEC §10; it found `formatMoney` dropping paise at or below ₹1,000, now fixed.
 - [ ] J-24 All ten state renderings from UI-SPEC §8, including quota exceeded, suspended and disconnected.
-- [ ] J-25 Copy module covering every message in UI-SPEC §13 (20 lines today).
+- [~] J-25 Copy module covering every message in UI-SPEC §13. Module and tests done (`lib/copy.ts`, all 11 lines, tone rules enforced); no page uses it yet, so wiring each page's message to it is open.
 - [ ] J-26 Dashboard: Regime and Status columns, screener panels, "type `/`" interactions, mobile card mode.
 - [ ] J-27 Dashboard and stock pages for horizons including the **nowcast** row.
 - [ ] J-28 Calibration page: reliability diagram SVG, coverage table, breakdown by regime and by source.
