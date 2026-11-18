@@ -44,6 +44,7 @@ Title: StockSense API Gateway
 | GET | `/v1/proposals/{proposal_id}` | Get Proposal |  | 200 object |
 | POST | `/v1/proposals/{proposal_id}/approve` | Approve |  | 202 object |
 | POST | `/v1/proposals/{proposal_id}/reject` | Reject |  | 202 object |
+| GET | `/v1/reliability` | Get Reliability |  | 200 ReliabilityResponse |
 | GET | `/v1/screener` | Get Screener |  | 200 ScreenerResponse |
 | GET | `/v1/screener/lists/{name}` | Get Ranked List |  | 200 object |
 | GET | `/v1/stocks/{symbol}` | Get Stock Page |  | 200 StockPageResponse |
@@ -285,6 +286,23 @@ Title: StockSense API Gateway
 | `role` | string | yes |
 | `user_id` | string | yes |
 
+### ReliabilityItem
+
+| Field | Type | Required |
+|---|---|---|
+| `source` | string | yes |
+| `horizon` | integer | yes |
+| `weight` | number | yes |
+| `n_resolved` | integer | yes |
+
+### ReliabilityResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `as_of` | string/null | yes |
+| `sources` | ReliabilityItem[] | yes |
+| `tempering` | TemperingItem[] | yes |
+
 ### RoleRequest
 
 | Field | Type | Required |
@@ -353,6 +371,14 @@ Title: StockSense API Gateway
 | `feed_status` | string | yes |
 | `market_session` | string | yes |
 | `source_health` | object | yes |
+
+### TemperingItem
+
+| Field | Type | Required |
+|---|---|---|
+| `horizon` | integer | yes |
+| `tau` | number | yes |
+| `n_resolved` | integer | yes |
 
 ### TokenResponse
 

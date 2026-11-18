@@ -498,7 +498,7 @@ Built (batch, from daily bars): `technical.breakout_20d`, `breakdown_20d`, `cros
 - [ ] E-33 Tempering `tau` fitted per (horizon, regime) on rolling windows to minimise log score and ECE, and emitted as a config change
   so replays reproduce the value in force. Current fits "land near zero", which the status note reads as little out-of-sample value in
   the evidence. This is a research finding, not a bug: see E-37.
-- [ ] E-34 Report reliability by source and regime and show it in the UI beside the evidence it affects.
+- [~] E-34 (2026-11-18: GET /v1/reliability returns each source's weight by horizon and the tempering with the resolved-belief counts, and the calibration page shows them as a table; the by-regime breakdown waits on regime-conditioned weights (E-31) and showing reliability beside each piece of evidence on the stock page is open) Report reliability by source and regime and show it in the UI beside the evidence it affects.
 - [ ] E-35 Record how many resolved forecasts were needed before weights stabilised.
 
 ### E.7 Quality of the beliefs themselves (the product risk)

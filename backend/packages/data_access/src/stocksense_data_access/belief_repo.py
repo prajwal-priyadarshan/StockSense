@@ -447,3 +447,36 @@ class BeliefRepository:
         async with self._pool.connection() as conn:
             rows = await conn.fetch(query, horizon, keys)
         return {str(r["evidence_key"]): int(r["n_obs"]) for r in rows}
+
+    async def reliability_snapshot(self) -> dict[str, Any]:
+        """The newest fitted source reliability and tempering, with how many resolved beliefs each
+        was fitted on, for the calibration page (E-34)."""
+        async with self._pool.connection() as conn:
+            sources = await conn.fetch(
+                "SELECT as_of, source, horizon, weight, n_resolved FROM ledger.reliability "
+                "WHERE as_of = (SELECT max(as_of) FROM ledger.reliability) ORDER BY source, horizon"
+            )
+            taus = await conn.fetch(
+                "SELECT horizon, tau, n_resolved FROM ledger.tempering "
+                "WHERE as_of = (SELECT max(as_of) FROM ledger.tempering) ORDER BY horizon"
+            )
+        return {
+            "as_of": sources[0]["as_of"] if sources else None,
+            "sources": [
+                {
+                    "source": r["source"],
+                    "horizon": int(r["horizon"]),
+                    "weight": float(r["weight"]),
+                    "n_resolved": int(r["n_resolved"]),
+                }
+                for r in sources
+            ],
+            "tempering": [
+                {
+                    "horizon": int(r["horizon"]),
+                    "tau": float(r["tau"]),
+                    "n_resolved": int(r["n_resolved"]),
+                }
+                for r in taus
+            ],
+        }

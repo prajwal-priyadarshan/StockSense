@@ -135,6 +135,13 @@ class _FakeBeliefsRepo:
     async def recent_evidence(self, symbol: str, since: object) -> list[object]:
         return [e for e in self._evidence if getattr(e, "symbol", None) == symbol]
 
+    async def reliability_snapshot(self) -> dict[str, object]:
+        return {
+            "as_of": date(2026, 11, 17),
+            "sources": [{"source": "technical", "horizon": 5, "weight": 0.62, "n_resolved": 300}],
+            "tempering": [{"horizon": 5, "tau": 0.04, "n_resolved": 300}],
+        }
+
     async def evidence_by_id(self, evidence_id: str) -> object | None:
         from stocksense_data_access.belief_repo import EvidenceRow
 
@@ -1364,3 +1371,16 @@ def test_a_second_approval_click_is_refused_without_signalling_again() -> None:
     assert first.status_code == 202
     assert second.status_code == 409 and "not awaiting approval" in second.json()["detail"]
     assert len(state.signals) == 1  # the workflow was signalled once
+
+
+def test_reliability_endpoint_reports_weights_and_tempering_with_their_sample_sizes() -> None:
+    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/reliability", headers=_auth_headers()).json()
+    assert body["sources"][0] == {
+        "source": "technical",
+        "horizon": 5,
+        "weight": 0.62,
+        "n_resolved": 300,
+    }
+    assert body["tempering"][0]["tau"] == 0.04 and body["as_of"] == "2026-11-17"

@@ -171,6 +171,19 @@ export interface RegisterResponse {
   user_id: string;
 }
 
+export interface ReliabilityItem {
+  source: string;
+  horizon: number;
+  weight: number;
+  n_resolved: number;
+}
+
+export interface ReliabilityResponse {
+  as_of: string | null;
+  sources: ReliabilityItem[];
+  tempering: TemperingItem[];
+}
+
 export interface RoleRequest {
   role: string;
 }
@@ -222,6 +235,12 @@ export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;
   source_health: Record<string, string>;
+}
+
+export interface TemperingItem {
+  horizon: number;
+  tau: number;
+  n_resolved: number;
 }
 
 export interface TokenResponse {

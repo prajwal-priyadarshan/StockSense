@@ -16,7 +16,7 @@ from fastapi import APIRouter, Request
 from stocksense_data_access.forecasts_repo import ResolvedRow
 from stocksense_observability import gauge
 from stocksense_quant.auditor import ALL_HISTORY, ResolvedRecord, rolling_summaries
-from stocksense_schemas import CalibrationResponse, CalibrationWindowModel
+from stocksense_schemas import CalibrationResponse, CalibrationWindowModel, ReliabilityResponse
 
 router = APIRouter()
 WINDOWS: tuple[int, ...] = (20, 60, 250, ALL_HISTORY)
@@ -86,3 +86,11 @@ async def get_calibration(request: Request) -> CalibrationResponse:
         resolved_forecasts=len(rows),
         windows=[CalibrationWindowModel(**window) for window in windows],
     )
+
+
+@router.get("/reliability", response_model=ReliabilityResponse)
+async def get_reliability(request: Request) -> ReliabilityResponse:
+    """How much each evidence source is trusted right now, and the tempering, with the number of
+    resolved beliefs behind each. Empty until the first fit."""
+    snapshot = await request.app.state.app_state.beliefs_repo.reliability_snapshot()
+    return ReliabilityResponse(**snapshot)
