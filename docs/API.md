@@ -61,6 +61,9 @@ Title: StockSense API Gateway
 | POST | `/v1/tenant/members` | Add Member | MemberRequest | 201 object |
 | PATCH | `/v1/tenant/members/{user_id}` | Change Role | RoleRequest | 204  |
 | DELETE | `/v1/tenant/members/{user_id}` | Remove Member |  | 204  |
+| GET | `/v1/tenant/support-sessions` | Support Sessions |  | 200 object[] |
+| DELETE | `/v1/tenant/support-sessions/{session_id}` | End Support |  | 204  |
+| POST | `/v1/tenant/support-sessions/{session_id}/approve` | Approve Support | SupportApproveIn | 200 object |
 | GET | `/v1/tenant/trading` | Get Trading Policy |  | 200 object |
 | PUT | `/v1/tenant/trading` | Put Trading Policy | TradingPolicyIn | 200 object |
 | GET | `/v1/watchlist` | Get Watchlist |  | 200 WatchlistResponse |
@@ -363,6 +366,12 @@ Title: StockSense API Gateway
 | `bars_1m` | BarModel[] | yes |
 | `forecasts` | ForecastModel[] | no |
 | `beliefs` | BeliefModel[] | no |
+
+### SupportApproveIn
+
+| Field | Type | Required |
+|---|---|---|
+| `minutes` | integer | no |
 
 ### SystemStatusResponse
 

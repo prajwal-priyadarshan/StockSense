@@ -622,3 +622,106 @@ def test_deletion_needs_the_typed_name_then_the_retention_window_then_leaves_not
             assert await AuditLog().verify_chain(conn, reg.tenant_id) == []  # the record remains
 
     _with_world(logins, go)
+
+
+# --------------------------------------------------------------------------- support sessions
+
+
+def test_a_support_session_needs_the_owners_approval_expires_and_is_read_only(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        owner = await w.svc.register(_email(), PASSWORD, "Needs Help")
+        owner_ctx = w.ctx(owner.user_id, owner.tenant_id)
+        staff = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_SUPPORT
+        )
+        async with w.pool.transaction() as conn:  # staff need a user row for the foreign key
+            await conn.execute(
+                "INSERT INTO platform.users (user_id, email, platform_role) VALUES ($1, $2, $3)",
+                staff.user_id, f"staff-{uuid.uuid4().hex[:6]}@example.com", "platform_support",
+            )  # fmt: skip
+
+        with pytest.raises(ForbiddenError):  # an ordinary owner cannot open a session on others
+            await w.svc.request_support_session(owner_ctx, owner.tenant_id, "x")
+        with pytest.raises(ValidationError):
+            await w.svc.request_support_session(staff, owner.tenant_id, "  ")
+
+        session = await w.svc.request_support_session(staff, owner.tenant_id, "investigating a bug")
+        with pytest.raises(ForbiddenError):  # no token before the owner approves
+            await w.svc.support_token(staff, session)
+        pending = await w.svc.list_support_sessions(owner_ctx)
+        assert pending[0]["status"] == "pending"  # the workspace sees the request
+
+        with pytest.raises(ValidationError):  # at most four hours
+            await w.svc.approve_support_session(owner_ctx, session, minutes=500)
+        with pytest.raises(ForbiddenError):  # only an owner approves
+            await w.svc.approve_support_session(
+                w.ctx(owner.user_id, owner.tenant_id, Role.VIEWER), session
+            )
+        expires = await w.svc.approve_support_session(owner_ctx, session, minutes=30)
+        assert expires == START + timedelta(minutes=30)
+
+        token = await w.svc.support_token(staff, session)
+        claims = w.claims(token)
+        assert (claims.role, claims.scope, claims.tid) == (
+            "platform_support",
+            "read_only",
+            owner.tenant_id,
+        )
+        ctx = TenantContext(claims.tid, claims.sub, Role.PLATFORM_SUPPORT)
+        assert not ctx.can_write() and not ctx.can_trade()  # read-only by construction
+
+        w.clock.advance_to(START + timedelta(minutes=31))  # the session lapses
+        with pytest.raises(ForbiddenError):
+            await w.svc.support_token(staff, session)
+        assert (await w.svc.list_support_sessions(owner_ctx))[0]["status"] == "expired"
+
+        async with w.pool.transaction() as conn:
+            await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(owner.tenant_id))
+            actions = [
+                r["action"]
+                for r in await conn.fetch(
+                    "SELECT action FROM platform.audit_log WHERE tenant_id = $1 "
+                    "AND action LIKE 'support_session.%' ORDER BY audit_id",
+                    owner.tenant_id,
+                )
+            ]
+            assert await AuditLog().verify_chain(conn, owner.tenant_id) == []
+        assert actions == [
+            "support_session.requested", "support_session.approved", "support_session.accessed",
+        ]  # fmt: skip
+
+    _with_world(logins, go)
+
+
+def test_either_side_can_end_a_session_and_nobody_else(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        owner = await w.svc.register(_email(), PASSWORD, "Ends It")
+        stranger = await w.svc.register(_email(), PASSWORD, "Someone Else")
+        staff = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_SUPPORT
+        )
+        async with w.pool.transaction() as conn:
+            await conn.execute(
+                "INSERT INTO platform.users (user_id, email, platform_role) VALUES ($1, $2, $3)",
+                staff.user_id, f"staff-{uuid.uuid4().hex[:6]}@example.com", "platform_support",
+            )  # fmt: skip
+        owner_ctx = w.ctx(owner.user_id, owner.tenant_id)
+
+        first = await w.svc.request_support_session(staff, owner.tenant_id, "look")
+        with pytest.raises(ForbiddenError):  # another workspace's owner cannot end it
+            await w.svc.end_support_session(w.ctx(stranger.user_id, stranger.tenant_id), first)
+        await w.svc.end_support_session(owner_ctx, first)  # the owner refuses it
+        with pytest.raises(NotFoundError):
+            await w.svc.approve_support_session(owner_ctx, first)  # an ended request stays ended
+
+        second = await w.svc.request_support_session(staff, owner.tenant_id, "look again")
+        await w.svc.approve_support_session(owner_ctx, second)
+        await w.svc.end_support_session(staff, second)  # the requester can finish early
+        with pytest.raises(ForbiddenError):
+            await w.svc.support_token(staff, second)
+
+    _with_world(logins, go)

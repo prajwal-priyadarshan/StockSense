@@ -231,6 +231,10 @@ export interface StockPageResponse {
   beliefs?: BeliefModel[];
 }
 
+export interface SupportApproveIn {
+  minutes?: number;
+}
+
 export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;

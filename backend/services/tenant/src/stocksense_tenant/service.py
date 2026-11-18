@@ -49,6 +49,7 @@ from stocksense_tenant.errors import (
 )
 from stocksense_tenant.events import EventSink, NullEvents
 
+MAX_SUPPORT_MINUTES = 240  # the longest a support session can be approved for (A-37)
 DELETION_RETENTION = timedelta(days=30)  # how long a deletion can still be undone (A-40)
 
 REFRESH_TTL = timedelta(days=30)
@@ -997,6 +998,169 @@ class TenantService:
             )  # fmt: skip
         await self._after_commit([("tenant.deleted", tenant_id, {"tenant_id": str(tenant_id)})])
         return {"rows_remaining": 0}
+
+    # ------------------------------------------------------------------ support sessions
+
+    async def request_support_session(
+        self,
+        actor: TenantContext,
+        tenant_id: uuid.UUID,
+        reason: str,
+        *,
+        request_id: str | None = None,
+    ) -> uuid.UUID:
+        """Platform staff ask to look at a workspace (A-37). Nothing is visible until its owner
+        approves, and the request itself appears in the workspace's own audit trail."""
+        if actor.role not in {Role.PLATFORM_SUPPORT, Role.PLATFORM_ADMIN}:
+            raise ForbiddenError("platform staff only")
+        if not reason.strip():
+            raise ValidationError("a reason is required")
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            exists = await conn.fetchval(
+                "SELECT 1 FROM platform.tenants WHERE tenant_id = $1 AND status = 'active'",
+                tenant_id,
+            )
+            if exists is None:
+                raise NotFoundError("no such active workspace")
+            session_id = await conn.fetchval(
+                "INSERT INTO platform.support_sessions (tenant_id, requested_by, requested_at) "
+                "VALUES ($1, $2, $3) RETURNING session_id",
+                tenant_id, actor.user_id, now,
+            )  # fmt: skip
+            await self._scope(conn, tenant_id)
+            await self._audit.record(
+                conn, tenant_id=tenant_id, actor_id=actor.user_id, actor_type="support",
+                action="support_session.requested", target=str(session_id),
+                after={"reason": reason}, at=now, request_id=request_id,
+            )  # fmt: skip
+        await self._after_commit(
+            [("support_session.requested", tenant_id, {"session_id": str(session_id)})]
+        )
+        return session_id  # type: ignore[no-any-return]
+
+    async def list_support_sessions(self, ctx: TenantContext) -> list[dict[str, Any]]:
+        """The workspace's own view of who has asked to look at it, and what was approved."""
+        self._require_owner(ctx)
+        async with self._pool.transaction() as conn:
+            rows = await conn.fetch(
+                "SELECT session_id, requested_at, approved_at, expires_at, ended_at "
+                "FROM platform.support_sessions WHERE tenant_id = $1 ORDER BY requested_at DESC",
+                ctx.tenant_id,
+            )
+        now = self._clock.now()
+        return [
+            {
+                "session_id": str(r["session_id"]),
+                "requested_at": r["requested_at"].isoformat(),
+                "approved_at": r["approved_at"].isoformat() if r["approved_at"] else None,
+                "expires_at": r["expires_at"].isoformat() if r["expires_at"] else None,
+                "status": _support_status(r, now),
+            }
+            for r in rows
+        ]
+
+    async def approve_support_session(
+        self,
+        ctx: TenantContext,
+        session_id: uuid.UUID,
+        *,
+        minutes: int = 60,
+        request_id: str | None = None,
+    ) -> datetime:
+        """The owner lets the requester in, read-only, for a limited time (default 60 minutes, at
+        most four hours). Returns when it expires."""
+        self._require_owner(ctx)
+        if not 1 <= minutes <= MAX_SUPPORT_MINUTES:
+            raise ValidationError(f"minutes must be from 1 to {MAX_SUPPORT_MINUTES}")
+        now = self._clock.now()
+        expires = now + timedelta(minutes=minutes)
+        async with self._pool.transaction() as conn:
+            row = await conn.fetchrow(
+                "UPDATE platform.support_sessions SET approved_by = $3, approved_at = $2, "
+                "expires_at = $4 WHERE session_id = $1 AND tenant_id = $5 "
+                "AND approved_at IS NULL AND ended_at IS NULL RETURNING session_id",
+                session_id, now, ctx.user_id, expires, ctx.tenant_id,
+            )  # fmt: skip
+            if row is None:
+                raise NotFoundError("no such pending support request")
+            await self._scope(conn, ctx.tenant_id)
+            await self._audit.record(
+                conn, tenant_id=ctx.tenant_id, actor_id=ctx.user_id, actor_type="user",
+                action="support_session.approved", target=str(session_id),
+                after={"expires_at": expires.isoformat()}, at=now, request_id=request_id,
+            )  # fmt: skip
+        return expires
+
+    async def end_support_session(
+        self, who: TenantContext, session_id: uuid.UUID, *, request_id: str | None = None
+    ) -> None:
+        """Either side can end a session at any time: the owner (a refusal or a revocation) or
+        the staff member who asked."""
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            row = await conn.fetchrow(
+                "SELECT tenant_id, requested_by FROM platform.support_sessions "
+                "WHERE session_id = $1 AND ended_at IS NULL",
+                session_id,
+            )
+            if row is None:
+                raise NotFoundError("no such open support session")
+            is_owner = who.role is Role.OWNER and who.tenant_id == row["tenant_id"]
+            is_requester = who.user_id == row["requested_by"]
+            if not (is_owner or is_requester):
+                raise ForbiddenError("only the workspace owner or the requester can end it")
+            await conn.execute(
+                "UPDATE platform.support_sessions SET ended_at = $2 WHERE session_id = $1",
+                session_id, now,
+            )  # fmt: skip
+            await self._scope(conn, row["tenant_id"])
+            await self._audit.record(
+                conn, tenant_id=row["tenant_id"], actor_id=who.user_id,
+                actor_type="user" if is_owner else "support",
+                action="support_session.ended", target=str(session_id), at=now,
+                request_id=request_id,
+            )  # fmt: skip
+
+    async def support_token(
+        self, actor: TenantContext, session_id: uuid.UUID, *, request_id: str | None = None
+    ) -> str:
+        """A read-only access token for the approved session, valid only until it expires (at
+        most 15 minutes at a time, renewed while the session lasts). The server enforces the
+        expiry: once the session is over or lapsed no token is issued. The role is
+        platform_support, which can read but never write, approve a proposal or place an order."""
+        if actor.role not in {Role.PLATFORM_SUPPORT, Role.PLATFORM_ADMIN}:
+            raise ForbiddenError("platform staff only")
+        now = self._clock.now()
+        async with self._pool.transaction() as conn:
+            row = await conn.fetchrow(
+                "SELECT tenant_id, requested_by, approved_at, expires_at, ended_at "
+                "FROM platform.support_sessions WHERE session_id = $1",
+                session_id,
+            )
+            if row is None or row["requested_by"] != actor.user_id:
+                raise NotFoundError("no such support session")
+            if _support_status(row, now) != "active":
+                raise ForbiddenError("this support session is not active")
+            await self._scope(conn, row["tenant_id"])
+            await self._audit.record(
+                conn, tenant_id=row["tenant_id"], actor_id=actor.user_id, actor_type="support",
+                action="support_session.accessed", target=str(session_id), at=now,
+                request_id=request_id,
+            )  # fmt: skip
+        ttl = min(ACCESS_TTL, row["expires_at"] - now)
+        return issue_access_token(
+            self._keys, user_id=actor.user_id, tenant_id=row["tenant_id"],
+            role=Role.PLATFORM_SUPPORT.value, now=now, scope="read_only", ttl=ttl,
+        )  # fmt: skip
+
+
+def _support_status(row: Any, now: datetime) -> str:
+    if row["ended_at"] is not None:
+        return "ended"
+    if row["approved_at"] is None:
+        return "pending"
+    return "active" if row["expires_at"] > now else "expired"
 
 
 __all__ = [
