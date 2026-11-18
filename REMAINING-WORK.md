@@ -627,7 +627,7 @@ fact list directly from stored results.
 - [ ] F-40 Chat API contract: `POST /chat/sessions` and `/messages` exist; SSE event types `token`, `citation`, `stage`, `quota`, `error`,
   `done` (confirm `quota` and `stage`).
 - [x] F-41 (done 2026-11-17: each chat turn is counted against the plan and a quota SSE event reports what is left) Chat consumption counting against the tenant quota and a visible remaining quota (AC3.7).
-- [ ] F-42 Staleness policy by question type with fast-refresh hook (built for the 4-day threshold only).
+- [x] F-42 (done 2026-11-18: every question type is checked against the age of its own data (belief, forecast, evidence, screener and comparison 4 days, calibration 7) and a stale answer says so and triggers the idempotent fast refresh) Staleness policy by question type with fast-refresh hook (built for the 4-day threshold only).
 - [ ] F-43 First-token latency p95 measured (NFR-4).
 
 ### F.9 LLM evaluation suite

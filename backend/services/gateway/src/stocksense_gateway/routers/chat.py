@@ -117,21 +117,65 @@ async def _answer(state: Any, routed: Route) -> tuple[str, list[Fact], str, tupl
     return (text, facts, narrative.source, narrative.reasons + staleness)
 
 
+# How old, in calendar days, the data behind an answer may be before the answer says so (F-42).
+# The same four-day threshold as the belief engine's own for anything built from daily bars: a
+# long weekend is fine, a longer gap means the feed or the end-of-day run has stalled. Calibration
+# summarises resolved forecasts, which only change daily, so it gets a longer allowance.
+STALENESS_DAYS = {
+    "belief": STALE_CALENDAR_DAYS,
+    "forecast": STALE_CALENDAR_DAYS,
+    "evidence": STALE_CALENDAR_DAYS,
+    "screener": STALE_CALENDAR_DAYS,
+    "compare": STALE_CALENDAR_DAYS,
+    "calibration": 7,
+}
+
+
+async def _data_date(state: Any, routed: Route) -> Any:
+    """The date of the newest data an answer of this kind rests on, or None when unknown."""
+    if routed.intent in {"belief", "evidence", "compare"}:
+        symbols = [routed.symbol] if routed.symbol else list(routed.symbols)
+        dates = []
+        for symbol in symbols:
+            rows = [
+                r
+                for r in await state.beliefs_repo.latest_beliefs(symbol)
+                if r["horizon"] == routed.horizon
+            ]
+            dates += [r["issue_date"] for r in rows]
+        return min(dates) if dates else None  # the stalest of the beliefs involved
+    if routed.intent == "forecast" and routed.symbol:
+        rows = [
+            f
+            for f in await state.forecasts_repo.latest_for_symbol(routed.symbol)
+            if f.horizon == routed.horizon and f.model != "belief_v1"
+        ]
+        return max((f.issue_date for f in rows), default=None)
+    if routed.intent == "screener":
+        rows = [
+            r for r in await state.beliefs_repo.latest_beliefs() if r["horizon"] == routed.horizon
+        ]
+        return max((r["issue_date"] for r in rows), default=None)
+    return None
+
+
 async def _stale_belief_reasons(state: Any, routed: Route) -> tuple[str, ...]:
-    """The fast-refresh hook (PHASE-06 §16 2026-10-13): a belief answer older than the belief
-    engine's own staleness threshold states that fact and triggers a refresh (idempotent - safe
-    to call on every question about it), rather than silently answering from stale data."""
-    if routed.intent != "belief" or not routed.symbol:
+    """The fast-refresh hook (PHASE-06 §16 2026-10-13), for every question type: an answer older
+    than its allowance states that fact and triggers a refresh (idempotent - safe to call on
+    every stale question), rather than silently answering from stale data."""
+    limit = STALENESS_DAYS.get(routed.intent or "")
+    if limit is None:
         return ()
-    rows = await state.beliefs_repo.latest_beliefs(routed.symbol)
-    matching = [r for r in rows if r["horizon"] == routed.horizon]
-    if not matching:
+    newest = await _data_date(state, routed)
+    if newest is None:
         return ()
-    age_days = (state.clock.now().astimezone(IST).date() - matching[0]["issue_date"]).days
-    if age_days <= STALE_CALENDAR_DAYS:
+    age_days = (state.clock.now().astimezone(IST).date() - newest).days
+    if age_days <= limit:
         return ()
     workflow_id = await state.refresh_stale_belief()
-    return (f"this belief is {age_days} days old; a refresh has been triggered ({workflow_id})",)
+    return (
+        f"this {routed.intent} is {age_days} days old; a refresh has been triggered ({workflow_id})",
+    )
 
 
 async def _facts(state: Any, routed: Route) -> list[Fact]:

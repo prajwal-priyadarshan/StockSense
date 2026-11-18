@@ -1,6 +1,7 @@
 import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from fastapi.testclient import TestClient
 from stocksense_data_access.forecasts_repo import ResolvedRow, StoredForecast
@@ -1301,3 +1302,39 @@ def test_deep_analyses_watchlist_size_and_rule_count_have_limits() -> None:
         assert (
             client.post("/v1/alert-rules", json=replace, headers=_auth_headers()).status_code == 201
         )
+
+
+def _ask(fake: _FakeAppState, message: str) -> dict[str, Any]:
+    app = create_app(fake, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        response = client.post(
+            f"/v1/chat/sessions/{sid}/messages",
+            json={"content": message},
+            headers=_auth_headers(),
+        )
+    return _sse_events(response.text)[-1][1]  # type: ignore[no-any-return]
+
+
+def test_stale_screener_and_comparison_answers_also_say_so_and_refresh() -> None:
+    old = [
+        _belief("INFY", 5, 0.61, 0.12, issue_date=date(2026, 9, 1)),
+        _belief("TCS", 5, 0.20, 0.50, issue_date=date(2026, 9, 1)),
+    ]
+    fake = _FakeAppState(beliefs=old)
+    done = _ask(fake, "show the top re-rating names over 5 sessions")
+    assert fake.refresh_calls == 1 and any(
+        "screener is" in r and "days old" in r for r in done["reasons"]
+    )
+
+    fake2 = _FakeAppState(beliefs=old)
+    done2 = _ask(fake2, "compare INFY and TCS over 5 sessions")
+    assert fake2.refresh_calls == 1 and any("compare is" in r for r in done2["reasons"])
+
+
+def test_fresh_data_of_any_kind_does_not_trigger_a_refresh() -> None:
+    fresh = [_belief("INFY", 5, 0.61, 0.12), _belief("TCS", 5, 0.2, 0.5)]
+    fake = _FakeAppState(beliefs=fresh)
+    _ask(fake, "show the top re-rating names over 5 sessions")
+    _ask(fake, "compare INFY and TCS over 5 sessions")
+    assert fake.refresh_calls == 0
