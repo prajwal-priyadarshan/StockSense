@@ -794,7 +794,7 @@ service, workflow or script (only tests).
 - [ ] I-10 Detect and import **manual trades placed outside StockSense** as external positions so exposure checks stay correct.
 - [ ] I-11 Environment guards: `live` requires an explicit flag, a separate credential set, a startup confirmation printing limits and target
   account, and passing compliance checks; `local` and `replay` **cannot** load live credentials (enforced by the settings layer).
-- [ ] I-12 Every trading surface shows `LIVE` or `PAPER`; the live approval dialog requires typing the symbol.
+- [x] I-12 Every trading surface shows `LIVE` or `PAPER`; the live approval dialog requires typing the symbol. Done: `trading_mode` on `/system/status`, `ModeBadge` on the Trading page, `ApprovalConfirm` gates a live approval on the typed symbol (rejects never gated). Paper-only today, so LIVE is untested end to end.
 - [ ] I-13 Staged go-live: L0 shadow mode (build requests, log them, send nothing, compare with SimBroker), L1 single minimum-size order, L2
   tiny sizes, L3 normal limits; stage gates and "any incident returns to the previous stage" written down in advance.
 - [ ] I-14 Compliance register: every V8 requirement with source and implementation. Items A1, A2, A3 are Open or unverified;

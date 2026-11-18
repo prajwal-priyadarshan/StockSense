@@ -38,3 +38,18 @@ def test_unparseable_or_naive_timestamp_is_unknown() -> None:
     )
     naive = {"status": "connected", "updated_at": "2026-10-06T09:59:58"}
     assert effective_feed_status(naive, NOW) == "unknown"
+
+
+def test_the_mode_is_paper_unless_the_deployment_is_live() -> None:
+    from types import SimpleNamespace
+
+    from stocksense_gateway.routers.system import trading_mode
+
+    assert (
+        trading_mode(SimpleNamespace(settings=SimpleNamespace(stocksense_env="paper"))) == "paper"
+    )
+    assert (
+        trading_mode(SimpleNamespace(settings=SimpleNamespace(stocksense_env="local"))) == "paper"
+    )
+    assert trading_mode(SimpleNamespace(settings=SimpleNamespace(stocksense_env="live"))) == "live"
+    assert trading_mode(SimpleNamespace()) == "paper"  # no settings: never claim live

@@ -149,6 +149,7 @@ export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;
   source_health: Record<string, string>;
+  trading_mode?: "paper" | "live" | string;
 }
 
 // ---- alerts.py ----------------------------------------------------------------------------------

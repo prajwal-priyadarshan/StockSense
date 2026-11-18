@@ -380,6 +380,7 @@ Title: StockSense API Gateway
 | `feed_status` | string | yes |
 | `market_session` | string | yes |
 | `source_health` | object | yes |
+| `trading_mode` | string | no |
 
 ### TemperingItem
 
