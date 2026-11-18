@@ -19,6 +19,7 @@ class RuleRow:
     expression: str
     severity: str
     cooldown_seconds: int
+    scope: str = "universe"
 
 
 @dataclass(frozen=True)
@@ -36,21 +37,25 @@ class AlertsRepository:
     async def save_rule(self, ctx: TenantContext, rule: RuleRow) -> None:
         async with with_tenant(self._pool, ctx) as conn:
             await conn.execute(
-                "INSERT INTO app.alert_rules (rule_id, expression, severity, cooldown_seconds) "
-                "VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, rule_id) DO UPDATE SET "
+                "INSERT INTO app.alert_rules "
+                "(rule_id, expression, severity, cooldown_seconds, scope) "
+                "VALUES ($1, $2, $3, $4, $5) ON CONFLICT (tenant_id, rule_id) DO UPDATE SET "
                 "expression = "
                 "EXCLUDED.expression, severity = EXCLUDED.severity, cooldown_seconds = "
-                "EXCLUDED.cooldown_seconds, deleted_at = NULL, enabled = TRUE",
+                "EXCLUDED.cooldown_seconds, scope = EXCLUDED.scope, deleted_at = NULL, "
+                "enabled = TRUE",
                 rule.rule_id,
                 rule.expression,
                 rule.severity,
                 rule.cooldown_seconds,
+                rule.scope,
             )
 
     async def enabled_rules(self, ctx: TenantContext) -> list[RuleRow]:
         async with with_tenant(self._pool, ctx) as conn:
             rows = await conn.fetch(
-                "SELECT rule_id, expression, severity, cooldown_seconds FROM app.alert_rules "
+                "SELECT rule_id, expression, severity, cooldown_seconds, scope "
+                "FROM app.alert_rules "
                 "WHERE enabled AND deleted_at IS NULL ORDER BY rule_id"
             )
         return [RuleRow(**dict(row)) for row in rows]
@@ -59,7 +64,7 @@ class AlertsRepository:
         """Every rule the tenant has that is not deleted, enabled or not."""
         async with with_tenant(self._pool, ctx) as conn:
             rows = await conn.fetch(
-                "SELECT rule_id, expression, severity, cooldown_seconds, enabled "
+                "SELECT rule_id, expression, severity, cooldown_seconds, enabled, scope "
                 "FROM app.alert_rules WHERE deleted_at IS NULL ORDER BY rule_id"
             )
         return [dict(row) for row in rows]

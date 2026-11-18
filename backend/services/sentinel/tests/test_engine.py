@@ -91,3 +91,62 @@ def test_the_hourly_cap_holds_back_pushes_but_counts_them_and_never_blocks_on_an
         assert await DeliveryLimiter(Down()).allow(object(), A) is True
 
     asyncio.run(go())
+
+
+# --- richer rule kinds and scope (G-14, G-15) ---
+
+
+def test_shift_no_edge_and_driver_metrics_are_available_to_rules() -> None:
+    index = RuleIndex()
+    index.replace_rules(
+        A,
+        [
+            rule("moved", "belief.shift.5 > 0.10"),
+            rule("flip", "belief.no_edge.5 > 0.5"),
+            rule("vol", "belief.driver.quant.vol_regime_high_strong.5 > 0.5"),
+        ],
+    )
+    quiet = {"rerate": 0.2, "range": 0.6, "derate": 0.2}
+    moved = {"rerate": 0.45, "range": 0.40, "derate": 0.15}
+    first, _ = index.on_belief("INFY", 5, quiet, T0, no_edge=False)
+    assert first == []  # nothing to compare against yet, an edge, no driver
+    fired, _ = index.on_belief(
+        "INFY", 5, moved, T0 + timedelta(minutes=10), no_edge=True,
+        top_keys=[("quant.vol_regime_high:strong", 0.8)],
+    )  # fmt: skip
+    assert sorted(a.alert.rule_id for a in fired) == ["flip", "moved", "vol"]
+
+
+def test_a_shift_older_than_the_window_does_not_count() -> None:
+    index = RuleIndex()
+    index.replace_rules(A, [rule("moved", "belief.shift.5 > 0.10")])
+    index.on_belief("INFY", 5, {"rerate": 0.2, "range": 0.6, "derate": 0.2}, T0)
+    later, _ = index.on_belief(
+        "INFY", 5, {"rerate": 0.5, "range": 0.3, "derate": 0.2}, T0 + timedelta(hours=2)
+    )
+    assert later == []  # two hours is not a 15 minute shift
+
+
+def test_watchlist_and_holdings_rules_fire_only_for_their_symbols() -> None:
+    index = RuleIndex()
+    scoped = [
+        Rule.parse("watch", "belief.derate.5 > 0.40", scope="watchlist"),
+        Rule.parse("held", "belief.derate.5 > 0.40", scope="holdings"),
+        Rule.parse("all", "belief.derate.5 > 0.40"),
+    ]
+    index.replace_rules(A, scoped)
+    index.set_scopes(A, watchlist={"INFY", "TCS"}, holdings={"TCS"})
+    high = {"rerate": 0.1, "range": 0.4, "derate": 0.5}
+    infy, _ = index.on_belief("INFY", 5, high, T0)
+    assert sorted(a.alert.rule_id for a in infy) == ["all", "watch"]
+    tcs, _ = index.on_belief("TCS", 5, high, T0)
+    assert sorted(a.alert.rule_id for a in tcs) == ["all", "held", "watch"]
+    sbin, _ = index.on_belief("SBIN", 5, high, T0)
+    assert [a.alert.rule_id for a in sbin] == ["all"]
+
+
+def test_an_unknown_scope_is_refused() -> None:
+    import pytest
+
+    with pytest.raises(ValueError, match="scope"):
+        Rule.parse("x", "belief.derate.5 > 0.4", scope="everyone")

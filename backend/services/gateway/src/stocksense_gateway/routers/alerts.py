@@ -24,6 +24,7 @@ class RuleIn(BaseModel):
     expression: str = Field(min_length=3, max_length=120)
     severity: str = Field(default="warning", pattern="^(info|warning|critical)$")
     cooldown_hours: float = Field(default=24.0, ge=0.0, le=24.0 * 30)
+    scope: str = Field(default="universe", pattern="^(universe|watchlist|holdings)$")
 
 
 @router.post("/alert-rules", status_code=201)
@@ -34,6 +35,7 @@ async def create_rule(body: RuleIn, request: Request) -> dict[str, Any]:
             body.expression,
             severity=body.severity,  # type: ignore[arg-type]
             cooldown=timedelta(hours=body.cooldown_hours),
+            scope=body.scope,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -47,6 +49,7 @@ async def create_rule(body: RuleIn, request: Request) -> dict[str, Any]:
             expression=body.expression,
             severity=body.severity,
             cooldown_seconds=int(body.cooldown_hours * 3600),
+            scope=body.scope,
         ),
     )
     return {"rule_id": body.rule_id, "expression": body.expression}
@@ -65,6 +68,7 @@ def _validate(body: RuleIn) -> None:
             body.expression,
             severity=body.severity,  # type: ignore[arg-type]
             cooldown=timedelta(hours=body.cooldown_hours),
+            scope=body.scope,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -80,6 +84,7 @@ async def list_rules(request: Request) -> list[dict[str, Any]]:
             "severity": r["severity"],
             "cooldown_hours": r["cooldown_seconds"] / 3600,
             "enabled": r["enabled"],
+            "scope": r["scope"],
         }
         for r in await state.alerts_repo.list_rules(ctx_of(request))
     ]
@@ -89,6 +94,7 @@ class RuleUpdate(BaseModel):
     expression: str = Field(min_length=3, max_length=120)
     severity: str = Field(default="warning", pattern="^(info|warning|critical)$")
     cooldown_hours: float = Field(default=24.0, ge=0.0, le=24.0 * 30)
+    scope: str = Field(default="universe", pattern="^(universe|watchlist|holdings)$")
 
 
 @router.put("/alerts/rules/{rule_id}")
@@ -104,6 +110,7 @@ async def put_rule(rule_id: str, body: RuleUpdate, request: Request) -> dict[str
             expression=full.expression,
             severity=full.severity,
             cooldown_seconds=int(full.cooldown_hours * 3600),
+            scope=full.scope,
         ),
     )
     return {"rule_id": rule_id, "expression": full.expression}

@@ -21,7 +21,13 @@ from fastapi.responses import JSONResponse, Response
 from stocksense_alerts.sentinel import Rule, SubjectState
 from stocksense_clock import LiveClock
 from stocksense_config import Settings
-from stocksense_data_access import AlertsRepository, PostgresPool, RedisClient
+from stocksense_data_access import (
+    AlertsRepository,
+    PostgresPool,
+    RedisClient,
+    TradingRepository,
+    WatchlistRepository,
+)
 from stocksense_events import DlqPublisher, EventConsumer, EventProducer, IdempotencyGuard
 from stocksense_observability import (
     HealthCheck,
@@ -59,6 +65,8 @@ class AppState:
             self.settings.kafka_bootstrap_servers, SERVICE_NAME, self.clock
         )
         self.alerts = AlertsRepository(self.postgres)
+        self.watchlists = WatchlistRepository(self.postgres)
+        self.trading = TradingRepository(self.postgres)
         self.index = RuleIndex()
         self.limiter = DeliveryLimiter(QuotaService(self.redis, self.clock.now))
         self.tenants: list[TenantContext] = [self.settings.owner_context()]
@@ -81,9 +89,17 @@ class AppState:
                         r.expression,
                         severity=r.severity,  # type: ignore[arg-type]
                         cooldown=timedelta(seconds=r.cooldown_seconds),
+                        scope=r.scope,
                     )
                     for r in rows
                 ],
+            )
+            now = self.clock.now()
+            positions = await self.trading.positions(ctx)
+            self.index.set_scopes(
+                ctx.tenant_id,
+                watchlist=await self.watchlists.current(ctx, ctx.user_id, now),
+                holdings=[str(p["symbol"]) for p in positions if p["quantity"]],
             )
             for r in rows:
                 self._severity[(str(ctx.tenant_id), r.rule_id)] = r.severity
@@ -136,7 +152,13 @@ class AppState:
         p = envelope.payload
         causes = (f"belief:{p.symbol}:{p.horizon}:{p.as_of.isoformat()}:{p.version[:12]}",)
         alerts, changed = self.index.on_belief(
-            p.symbol, p.horizon, p.probabilities, envelope.known_time, causes
+            p.symbol,
+            p.horizon,
+            p.probabilities,
+            envelope.known_time,
+            causes,
+            no_edge=p.no_edge,
+            top_keys=[(str(k), float(w)) for k, w in p.top_keys],
         )
         by_tenant = {c.tenant_id: c for c in self.tenants}
         for tenant_id, rule_id, subject, state in changed:

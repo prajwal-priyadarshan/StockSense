@@ -13,7 +13,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from stocksense_alerts.sentinel import Alert, Rule, SubjectState, evaluate
 
@@ -24,12 +24,66 @@ class TenantAlert:
     alert: Alert
 
 
+SHIFT_WINDOW = timedelta(minutes=15)
+
+
+def driver_metric(key: str, horizon: int) -> str:
+    """The metric name for an evidence driver, e.g. `belief.driver.quant.vol_regime_high_weak.5`.
+    A rule's metric allows only letters, digits, dots and underscores, so the key's colon becomes
+    an underscore."""
+    return f"belief.driver.{key.replace(':', '_')}.{horizon}"
+
+
 class RuleIndex:
-    """`tenant -> metric -> rules`, plus each (tenant, rule, subject) state."""
+    """`tenant -> metric -> rules`, plus each (tenant, rule, subject) state.
+
+    Metrics a rule can watch, all per symbol and horizon `h`:
+
+    * `belief.rerate.h`, `belief.range.h`, `belief.derate.h`: a scenario's probability
+    * `belief.lead.h`: the leading scenario's probability
+    * `belief.shift.h`: the largest move of any scenario over the last 15 minutes
+    * `belief.no_edge.h`: 1 when the belief has no edge, else 0 (so `> 0.5` fires on the flip)
+    * `belief.driver.<key>.h`: the weight of an evidence driver, key with `:` as `_`
+    """
 
     def __init__(self) -> None:
         self._rules: dict[uuid.UUID, dict[str, list[Rule]]] = {}
         self._states: dict[tuple[uuid.UUID, str, str], SubjectState] = {}
+        self._scopes: dict[uuid.UUID, dict[str, frozenset[str]]] = {}
+        self._history: dict[tuple[str, int], list[tuple[datetime, dict[str, float]]]] = {}
+
+    def set_scopes(
+        self, tenant: uuid.UUID, *, watchlist: Iterable[str], holdings: Iterable[str]
+    ) -> None:
+        """The symbols a workspace's `watchlist` and `holdings` rules apply to. A rule with one of
+        those scopes does not fire for any other symbol (G-15)."""
+        self._scopes[tenant] = {
+            "watchlist": frozenset(watchlist),
+            "holdings": frozenset(holdings),
+        }
+
+    def _in_scope(self, tenant: uuid.UUID, rule: Rule, symbol: str) -> bool:
+        if rule.scope == "universe":
+            return True
+        return symbol in self._scopes.get(tenant, {}).get(rule.scope, frozenset())
+
+    def _shift(
+        self, symbol: str, horizon: int, probabilities: Mapping[str, float], now: datetime
+    ) -> float:
+        """Largest move of any scenario against the oldest sample inside the window; 0 with no
+        older sample. Keeps just enough history, one sample at or before the window start."""
+        samples = self._history.setdefault((symbol, horizon), [])
+        baseline = next((p for t, p in samples if now - t <= SHIFT_WINDOW), None)
+        shift = (
+            max(abs(probabilities[k] - baseline.get(k, probabilities[k])) for k in probabilities)
+            if baseline is not None
+            else 0.0
+        )
+        if not samples or samples[-1][0] < now:
+            samples.append((now, dict(probabilities)))
+        while len(samples) > 1 and now - samples[1][0] > SHIFT_WINDOW:
+            samples.pop(0)
+        return shift
 
     def replace_rules(self, tenant: uuid.UUID, rules: Iterable[Rule]) -> None:
         by_metric: dict[str, list[Rule]] = defaultdict(list)
@@ -59,23 +113,34 @@ class RuleIndex:
         probabilities: Mapping[str, float],
         now: datetime,
         causes: tuple[str, ...] = (),
+        *,
+        no_edge: bool = False,
+        top_keys: Iterable[tuple[str, float]] = (),
     ) -> tuple[list[TenantAlert], list[tuple[uuid.UUID, str, str, SubjectState]]]:
         """Evaluate every tenant's rules on this belief's three metrics. Returns the alerts that
         fired and the states that changed (so the caller persists only what moved)."""
         alerts: list[TenantAlert] = []
         changed: list[tuple[uuid.UUID, str, str, SubjectState]] = []
+        observations: dict[str, float] = {
+            f"belief.{scenario}.{horizon}": float(probabilities[scenario])
+            for scenario in sorted(probabilities)
+        }
+        observations[f"belief.lead.{horizon}"] = max(float(v) for v in probabilities.values())
+        observations[f"belief.no_edge.{horizon}"] = 1.0 if no_edge else 0.0
+        observations[f"belief.shift.{horizon}"] = self._shift(symbol, horizon, probabilities, now)
+        for key, weight in top_keys:
+            observations[driver_metric(key, horizon)] = float(weight)
         for tenant in self.tenants():  # order-independent: each tenant is evaluated on its own
             by_metric = self._rules[tenant]
-            for scenario in sorted(probabilities):
-                metric = f"belief.{scenario}.{horizon}"
+            for metric in sorted(observations):
                 for rule in by_metric.get(metric, ()):
-                    key = (tenant, rule.rule_id, symbol)
-                    before = self._states.get(key, SubjectState())
-                    after, alert = evaluate(
-                        rule, symbol, float(probabilities[scenario]), now, before, causes
-                    )
+                    if not self._in_scope(tenant, rule, symbol):
+                        continue
+                    state_key = (tenant, rule.rule_id, symbol)
+                    before = self._states.get(state_key, SubjectState())
+                    after, alert = evaluate(rule, symbol, observations[metric], now, before, causes)
                     if after != before:
-                        self._states[key] = after
+                        self._states[state_key] = after
                         changed.append((tenant, rule.rule_id, symbol, after))
                     if alert is not None:
                         alerts.append(TenantAlert(tenant, alert))

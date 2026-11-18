@@ -264,6 +264,7 @@ class _FakeAlertsRepo:
                 "severity": r.severity,  # type: ignore[attr-defined]
                 "cooldown_seconds": r.cooldown_seconds,  # type: ignore[attr-defined]
                 "enabled": True,
+                "scope": getattr(r, "scope", "universe"),
             }
             for r in self.rules
         ]

@@ -687,9 +687,9 @@ Existing: rule DSL as `metric op threshold` (for example `belief.derate.5 > 0.40
 
 - [x] G-13 (done 2026-11-17: services/sentinel consumes belief.updated; verified live with a real rule and event; the rule list refreshes every 30 s (alert_rule.changed is not published yet)) `services/sentinel` as an event-driven consumer (today `services/auditor/sentinel_job.py` runs in the EOD batch). Inputs
   `belief.updated`, `market.signals`, `evidence.created`, `challenge.raised`, `alert_rule.changed`.
-- [ ] G-14 Rule kinds: `belief_prob_above` (exists in effect), `belief_shift` (delta percentage points over a window), `regime_change`,
+- [~] G-14 (2026-11-18: rules can watch belief.shift.h (largest move in 15 minutes), belief.no_edge.h (flip to no edge), belief.lead.h and belief.driver.<key>.h (an evidence driver's weight, which covers regime and volume drivers) as well as scenario probabilities; evidence_severity for news events and feed_status system alerts are not built) Rule kinds: `belief_prob_above` (exists in effect), `belief_shift` (delta percentage points over a window), `regime_change`,
   `evidence_severity` (event types, minimum severity), `no_edge_change`, `feed_status` (system alerts).
-- [ ] G-15 Rule scope: symbol, **holdings**, watchlist (holdings needs portfolio sync).
+- [x] G-15 (done 2026-11-18: rules have a scope (universe, watchlist or holdings; migration 0032, API field); the Sentinel refreshes each workspace's watchlist and positions every 30 s and a scoped rule fires only for its symbols) Rule scope: symbol, **holdings**, watchlist (holdings needs portfolio sync).
 - [ ] G-16 Declarative JSON rule form `{scope, condition, threshold, horizon, cooldown, severity}` (today a string DSL).
 - [x] G-17 (done 2026-11-17: rules indexed by tenant and metric) Rules indexed by trigger so cost scales with events, not tenants times events.
 - [ ] G-18 Each alert carries `cause_event_ids` (belief version, evidence, challenge) and the UI links to them.
