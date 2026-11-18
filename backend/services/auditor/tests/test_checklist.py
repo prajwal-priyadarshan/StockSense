@@ -86,3 +86,53 @@ def test_live_guard_failures_are_reported_without_blocking_paper_trading() -> No
     report = _run(_Store(), live_guard_failures=["live trading is disabled in configuration"])
     assert report.ready
     assert report.live_checks and not report.live_checks[0].ok
+
+
+class _FullStore(_Store):
+    """The same store, answering the three newer checks."""
+
+    def __init__(self, **overrides: Any) -> None:
+        extra = {k: overrides.pop(k) for k in ("feed", "halted", "policy") if k in overrides}
+        super().__init__(**overrides)
+        self.feed = extra.get("feed", "connected")
+        self.halted = extra.get("halted", False)
+        self.policy = extra.get("policy", True)
+
+    async def feed_status(self) -> str | None:
+        return self.feed
+
+    async def platform_halt(self) -> tuple[bool, str]:
+        return self.halted, "broker outage" if self.halted else ""
+
+    async def trading_policy_loaded(self) -> bool:
+        return self.policy
+
+
+def test_the_newer_checks_pass_on_a_healthy_in_session_day_and_name_each_failure() -> None:
+    ok = _run(_FullStore())  # NOW is 14:30 IST on a Wednesday, inside the session
+    names = {c.name for c in ok.checks}
+    assert {
+        "feed connected",
+        "platform kill switch off",
+        "trading policy and limits loaded",
+    } <= names
+    assert ok.ready
+
+    down = _run(_FullStore(feed="down"))
+    assert not down.ready and "feed is down" in [c.detail for c in down.failing()]
+    halted = _run(_FullStore(halted=True))
+    assert not halted.ready and any("broker outage" in c.detail for c in halted.failing())
+    no_policy = _run(_FullStore(policy=False))
+    assert not no_policy.ready
+
+
+def test_a_down_feed_outside_the_session_does_not_block_and_backups_only_warn() -> None:
+    global NOW
+    saved = NOW
+    NOW = datetime(2026, 10, 7, 20, 0, tzinfo=UTC)  # 01:30 IST the next morning: closed
+    try:
+        report = _run(_FullStore(feed="down", latest_bar=date(2026, 10, 7)))
+    finally:
+        NOW = saved
+    assert report.ready  # the feed is expected to be down overnight
+    assert [w.name for w in report.warnings] == ["backups current"]  # a warning, not a blocker

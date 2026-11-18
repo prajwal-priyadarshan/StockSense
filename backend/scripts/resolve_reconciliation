@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Resolve a position reconciliation mismatch on purpose (REMAINING-WORK I-09).
+
+Reconciliation compares the stored positions with the positions the fills imply. When they differ
+it pauses trading, and nothing resumes it by itself: a person must decide which side is right.
+This script shows the difference and, only with `--apply` and a reason, makes the stored position
+match the fills (the fills are the record of what happened). The change and the reason are written
+to the workspace's audit trail. It does not touch the kill switch; turn that off separately once
+you are satisfied.
+
+Run from the repository root so `.env` is found:
+    backend/scripts/resolve_reconciliation                       # show only
+    backend/scripts/resolve_reconciliation --apply --reason "orphan paper position, no fills"
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import getpass
+import sys
+
+from stocksense_auditor.reconciliation import reconcile_positions  # noqa: F401  (same rules)
+from stocksense_clock import LiveClock
+from stocksense_config import Settings
+from stocksense_data_access import PostgresPool, TradingRepository
+from stocksense_tenant.audit import AuditLog
+from stocksense_trading.positions import Position
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--reason", default="")
+    parser.add_argument("--by", default=getpass.getuser())
+    args = parser.parse_args()
+    if args.apply and not args.reason.strip():
+        print("error: --apply needs a --reason", file=sys.stderr)
+        return 2
+
+    settings = Settings()
+    ctx = settings.owner_context()
+    pool = PostgresPool(settings.postgres_dsn)
+    await pool.open()
+    try:
+        repo = TradingRepository(pool)
+        rebuilt: dict[str, Position] = {}
+        for fill in await repo.fills_with_sides(ctx):
+            sign = 1 if fill["side"] == "buy" else -1
+            symbol = str(fill["symbol"])
+            rebuilt[symbol] = rebuilt.get(symbol, Position(symbol)).apply_fill(
+                sign * int(fill["quantity"]), float(fill["price"])
+            )
+        stored = {str(p["symbol"]): p for p in await repo.positions(ctx)}
+
+        changes = []
+        for symbol in sorted(set(rebuilt) | set(stored)):
+            have = int(stored[symbol]["quantity"]) if symbol in stored else 0
+            want = rebuilt[symbol].quantity if symbol in rebuilt else 0
+            if have != want:
+                changes.append((symbol, have, want))
+        if not changes:
+            print("positions agree with the fills: nothing to resolve")
+            return 0
+        for symbol, have, want in changes:
+            print(f"{symbol}: stored position {have}, fills imply {want}")
+        if not args.apply:
+            print(
+                "\nshowing only. To make the stored positions match the fills, run again with "
+                "--apply --reason '...'"
+            )
+            return 1
+
+        now = LiveClock().now()
+        for symbol, _have, want in changes:
+            pos = rebuilt.get(symbol, Position(symbol))
+            await repo.save_position(
+                ctx, symbol, want, pos.average_cost if want else 0.0, pos.realised_pnl, now
+            )
+        async with pool.transaction() as conn:
+            await conn.execute("SELECT set_config('app.tenant_id', $1, true)", str(ctx.tenant_id))
+            await AuditLog().record(
+                conn,
+                tenant_id=ctx.tenant_id,
+                actor_type="system",
+                action="reconciliation.resolved",
+                at=now,
+                target="trading.positions",
+                before={s: h for s, h, _ in changes},
+                after={s: w for s, _, w in changes},
+            )
+        await repo.record_reconciliation(ctx, f"resolved-{now.isoformat()}", now, [])
+        print(f"\nresolved {len(changes)} position(s) by {args.by}: {args.reason}")
+        print("trading stays paused until the kill switch is turned off")
+        return 0
+    finally:
+        await pool.close()
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

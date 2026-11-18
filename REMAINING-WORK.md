@@ -789,7 +789,7 @@ service, workflow or script (only tests).
   adapter against Angel One SmartAPI (free) and keep Kite as an optional adapter. Update PHASE-08, TRD and README accordingly.
 - [ ] I-08 Order updates: subscribe by WebSocket or postback (mechanism to verify), fall back to polling; translate to OMS transitions;
   out-of-order and duplicate updates handled (ledger built); update-latency and gap monitoring; route to the right tenant; fail closed.
-- [ ] I-09 Live reconciliation every N minutes and at close against the **broker's** orders and positions (today compared against stored
+- [~] I-09 (2026-11-18: scripts/resolve_reconciliation shows a position mismatch and, only with --apply and a reason, makes the stored position match the fills and writes an audit entry; the broker-side comparison is still against stored state, not a live broker) Live reconciliation every N minutes and at close against the **broker's** orders and positions (today compared against stored
   ledger state only); soft kill, alert, `trading.reconciliations`, audited manual resolution.
 - [ ] I-10 Detect and import **manual trades placed outside StockSense** as external positions so exposure checks stay correct.
 - [ ] I-11 Environment guards: `live` requires an explicit flag, a separate credential set, a startup confirmation printing limits and target
@@ -800,7 +800,7 @@ service, workflow or script (only tests).
 - [ ] I-14 Compliance register: every V8 requirement with source and implementation. Items A1, A2, A3 are Open or unverified;
   A10 (L1 order end to end) is Open; A11 broker-side reconciliation is Partly built; A12 runbooks not walked through.
 - [ ] I-15 Startup compliance checks that refuse to start (for example an egress IP check).
-- [ ] I-16 Pre-session checklist covers: token valid, feed connected, compliance guards passing, limits loaded, kill switch off,
+- [~] I-16 (2026-11-18: the checklist now also checks the feed is connected (in session only), the platform kill switch is off and the trading policy is loaded, and lists backups as a warning that does not block a paper day; compliance guards and token validity are reported through the live guards and the feed) Pre-session checklist covers: token valid, feed connected, compliance guards passing, limits loaded, kill switch off,
   reconciliation clean, backups current. It currently fails closed on "yesterday's bar missing"; add the missing items.
 - [ ] I-17 Duplicate-order fault test covering every failure mode (timeout before receipt, timeout after receipt before response, lost
   response, crash between submission and recording).
