@@ -28,6 +28,7 @@ from stocksense_data_access import (
     ConversationsRepository,
     ForecastsRepository,
     LiveStateStore,
+    ObjectStoreClient,
     PostgresPool,
     RedisClient,
     TradingRepository,
@@ -104,6 +105,12 @@ class AppState:
         self.owner_ctx = self.settings.owner_context()
         # Accounts (A-34): its own pool, as the `stocksense_tenantsvc` login, and only when the
         # password and master key are configured.
+        self.objects = ObjectStoreClient(
+            self.settings.s3_endpoint_url,
+            self.settings.s3_access_key,
+            self.settings.s3_secret_key.get_secret_value() if self.settings.s3_secret_key else None,
+            self.settings.s3_bucket,
+        )
         self.tenant_pool: PostgresPool | None = None
         self.tenant_service: TenantService | None = None
         dsn = self.settings.tenant_service_dsn
@@ -117,12 +124,17 @@ class AppState:
                     s.get_secret_value() for s in self.settings.gateway_jwt_retired_secrets
                 ),
                 clock=self.clock,
+                objects=self.objects,
             )
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
         configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
         await self.postgres.open()
+        try:  # exports are stored here; a missing bucket is created, an unreachable store is not fatal
+            await self.objects.ensure_bucket()
+        except Exception:  # noqa: BLE001
+            get_logger(__name__).warning("object_store_unavailable", exc_info=True)
         if self.tenant_pool is not None:
             await self.tenant_pool.open()
 

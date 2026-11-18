@@ -16,7 +16,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 
 import asyncpg
 from stocksense_clock import Clock
@@ -36,7 +36,14 @@ from stocksense_security import (
     verify_password,
 )
 from stocksense_security.tokens import ACCESS_TTL
-from stocksense_tenancy import NO_TENANT, TENANT_TABLES, Role, TenantContext
+from stocksense_tenancy import (
+    NO_TENANT,
+    TENANT_TABLES,
+    Role,
+    TenantContext,
+    tenant_object_key,
+    tenant_prefix,
+)
 
 from stocksense_tenant.audit import AuditLog
 from stocksense_tenant.errors import (
@@ -57,6 +64,17 @@ MEMBER_ROLES = ("owner", "trader", "member", "viewer")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$")
 # Verified against for unknown emails, so a missing account costs the same time as a wrong password.
 _TIMING_HASH = hash_password("a-password-nobody-will-ever-use")
+
+
+class ObjectPort(Protocol):
+    """The part of the object store the tenant service uses."""
+
+    async def put_object(
+        self, key: str, data: bytes, *, content_type: str | None = None
+    ) -> None: ...
+    async def list_keys(self, prefix: str) -> list[str]: ...
+    async def delete_prefix(self, prefix: str) -> int: ...
+    async def presign_get(self, key: str, ttl_seconds: int = 900) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -113,7 +131,9 @@ class TenantService:
         clock: Clock,
         events: EventSink | None = None,
         audit: AuditLog | None = None,
+        objects: ObjectPort | None = None,
     ) -> None:
+        self._objects = objects  # the object store, for export archives and deletion (A-39, A-40)
         self._pool = pool
         self._keys = keys
         self._custodian = custodian
@@ -130,6 +150,7 @@ class TenantService:
         signing_secret: str,
         retired_signing_secrets: tuple[str, ...] = (),
         clock: Clock,
+        objects: ObjectPort | None = None,
     ) -> TenantService:
         """Build the service from configuration values, so composition roots never touch the key
         custodian themselves (only this package may unwrap tenant keys)."""
@@ -138,6 +159,7 @@ class TenantService:
             keys=KeyRing.from_secrets(signing_secret, retired_signing_secrets),
             custodian=KeyCustodian.from_base64(master_key_b64),
             clock=clock,
+            objects=objects,
         )
 
     # ------------------------------------------------------------------ helpers
@@ -866,7 +888,7 @@ class TenantService:
                 action="tenant.exported", target=str(ctx.tenant_id), at=now, request_id=request_id,
             )  # fmt: skip
         connections = await self.list_broker_connections(ctx)
-        return {
+        document: dict[str, Any] = {
             "tenant_id": str(ctx.tenant_id),
             "exported_at": now.isoformat(),
             "tables": tables,
@@ -893,6 +915,17 @@ class TenantService:
                 for a in audit
             ],
         }
+        if self._objects is not None:
+            # Also keep the archive under the workspace's own prefix and hand back a short-lived
+            # link, so a large export need not travel through an API response (A-39).
+            name = f"export-{now.strftime('%Y%m%dT%H%M%SZ')}.json"
+            key = tenant_object_key(ctx.tenant_id, "exports", name)
+            await self._objects.put_object(
+                key, json.dumps(document).encode(), content_type="application/json"
+            )
+            document["download_url"] = await self._objects.presign_get(key, 900)
+            document["download_expires_in_seconds"] = 900
+        return document
 
     async def request_deletion(
         self, ctx: TenantContext, *, confirm_name: str, request_id: str | None = None
@@ -963,6 +996,13 @@ class TenantService:
                 raise NotFoundError("no workspace is pending deletion with that id")
             if now - row["deletion_requested_at"] < retention:
                 raise ValidationError("the retention window has not passed yet")
+            if self._objects is not None:
+                # Objects first: if the store cannot be emptied the purge stops here, before any
+                # database row is touched, and can simply be run again.
+                await self._objects.delete_prefix(tenant_prefix(tenant_id))
+                leftover = await self._objects.list_keys(tenant_prefix(tenant_id))
+                if leftover:
+                    raise RuntimeError(f"purge left {len(leftover)} object(s) behind")
             await self._scope(conn, tenant_id)
             for table in reversed(TENANT_TABLES):  # children before the rows they reference
                 await conn.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed registry

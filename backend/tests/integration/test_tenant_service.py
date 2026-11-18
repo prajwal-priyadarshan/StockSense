@@ -725,3 +725,82 @@ def test_either_side_can_end_a_session_and_nobody_else(
             await w.svc.support_token(staff, second)
 
     _with_world(logins, go)
+
+
+class MemoryObjects:
+    """An in-memory object store with the calls the tenant service uses."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+
+    async def put_object(self, key: str, data: bytes, *, content_type: str | None = None) -> None:
+        self.objects[key] = data
+
+    async def list_keys(self, prefix: str) -> list[str]:
+        return sorted(k for k in self.objects if k.startswith(prefix))
+
+    async def delete_prefix(self, prefix: str) -> int:
+        doomed = [k for k in self.objects if k.startswith(prefix)]
+        for k in doomed:
+            del self.objects[k]
+        return len(doomed)
+
+    async def presign_get(self, key: str, ttl_seconds: int = 900) -> str:
+        return f"https://objects.example/{key}?ttl={ttl_seconds}"
+
+
+def test_the_export_archive_lives_under_the_workspaces_prefix_and_the_purge_empties_it(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        objects = MemoryObjects()
+        w.svc._objects = objects  # type: ignore[assignment]  # noqa: SLF001
+        mine = await w.svc.register(_email(), PASSWORD, "Archive Me")
+        other = await w.svc.register(_email(), PASSWORD, "Keep Me")
+        objects.objects[f"tenants/{other.tenant_id}/exports/theirs.json"] = b"{}"
+        ctx = w.ctx(mine.user_id, mine.tenant_id)
+
+        data = await w.svc.export_tenant(ctx)
+        assert data["download_url"].startswith("https://objects.example/tenants/")
+        assert (
+            str(mine.tenant_id) in data["download_url"]
+            and data["download_expires_in_seconds"] == 900
+        )
+        mine_keys = await objects.list_keys(f"tenants/{mine.tenant_id}/")
+        assert len(mine_keys) == 1 and "exports/export-" in mine_keys[0]
+
+        admin = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_ADMIN
+        )
+        await w.svc.request_deletion(ctx, confirm_name="Archive Me")
+        w.clock.advance_to(START + timedelta(days=31))
+        await w.svc.purge_tenant(admin, mine.tenant_id)
+        assert await objects.list_keys(f"tenants/{mine.tenant_id}/") == []  # all of mine gone
+        assert await objects.list_keys(f"tenants/{other.tenant_id}/") != []  # theirs untouched
+
+    _with_world(logins, go)
+
+
+def test_a_purge_stops_before_touching_the_database_if_the_store_cannot_be_emptied(
+    scratch_dsn: str, logins: dict[str, str]
+) -> None:
+    async def go(w: World) -> None:
+        class Stuck(MemoryObjects):
+            async def delete_prefix(self, prefix: str) -> int:
+                return 0  # claims success but deletes nothing
+
+        objects = Stuck()
+        w.svc._objects = objects  # type: ignore[assignment]  # noqa: SLF001
+        reg = await w.svc.register(_email(), PASSWORD, "Stuck Store")
+        ctx = w.ctx(reg.user_id, reg.tenant_id)
+        objects.objects[f"tenants/{reg.tenant_id}/exports/x.json"] = b"{}"
+        admin = TenantContext(
+            tenant_id=uuid.uuid4(), user_id=uuid.uuid4(), role=Role.PLATFORM_ADMIN
+        )
+        await w.svc.request_deletion(ctx, confirm_name="Stuck Store")
+        w.clock.advance_to(START + timedelta(days=31))
+        with pytest.raises(RuntimeError, match="object"):
+            await w.svc.purge_tenant(admin, reg.tenant_id)
+        assert await w.svc.tenant_status(reg.tenant_id) == "pending_deletion"  # nothing was purged
+
+    _with_world(logins, go)
