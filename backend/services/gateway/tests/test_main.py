@@ -1338,3 +1338,29 @@ def test_fresh_data_of_any_kind_does_not_trigger_a_refresh() -> None:
     _ask(fake, "show the top re-rating names over 5 sessions")
     _ask(fake, "compare INFY and TCS over 5 sessions")
     assert fake.refresh_calls == 0
+
+
+def test_a_second_approval_click_is_refused_without_signalling_again() -> None:
+    class Repo(_FakeTradingRepo):
+        state = "awaiting_approval"
+
+        async def get_proposal(self, ctx: TenantContext, proposal_id: str) -> dict[str, Any] | None:
+            row = await super().get_proposal(ctx, proposal_id)
+            return None if row is None else {**row, "state": Repo.state}
+
+    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
+    state.trading_repo = Repo()  # type: ignore[assignment]
+    original = state.signal_proposal
+
+    async def signal(proposal_id: str, decision: str, by: str) -> None:
+        await original(proposal_id, decision, by)
+        Repo.state = "approved"  # the workflow moved on after the first signal
+
+    state.signal_proposal = signal  # type: ignore[method-assign]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        first = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader"))
+        second = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader"))
+    assert first.status_code == 202
+    assert second.status_code == 409 and "not awaiting approval" in second.json()["detail"]
+    assert len(state.signals) == 1  # the workflow was signalled once

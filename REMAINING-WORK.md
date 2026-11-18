@@ -753,7 +753,7 @@ paper report, trading replay, slippage-versus-quotes report.
 - [ ] H-11 Proposal approval timeout default decision (a `[DECISION]` in the doc).
 - [~] H-12 (the platform switch and the tenant switch are both checked before an order is submitted) Kill switch must be checked before `submit_order` and before every retry (confirm in the workflow).
 - [ ] H-13 Daily loss monitor on realised plus unrealised loss feeding an auto kill switch and an alert.
-- [ ] H-14 Scenario tests: market close during approval wait, symbol enters the F&O ban list during the wait, circuit hit, stale quote,
+- [~] H-14 (2026-11-18: tested that an approved order submitted after the close, past the price band, or after the kill switch went on ends rejected or cancelled with no fill, that a second submit never sends twice, and that a second approval click is refused with 409 and signals once; the Risk Warden itself is not re-run at submit, so an F&O ban that starts during the wait is not caught by it, only by the broker simulation's own checks) Scenario tests: market close during approval wait, symbol enters the F&O ban list during the wait, circuit hit, stale quote,
   duplicate approval clicks.
 - [ ] H-15 Crash and restart at any workflow step never duplicates or loses an order (live Temporal tests cover four cases; broaden).
 - [ ] H-16 `GET /v1/portfolio` returns simulated positions only; connect to synced holdings.

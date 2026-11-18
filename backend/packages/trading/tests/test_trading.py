@@ -512,3 +512,64 @@ def test_every_order_transition_is_counted_by_the_state_it_enters() -> None:
     before = count("risk_checked")
     book.apply(order.client_order_id, Event.RISK_PASSED)
     assert count("risk_checked") == before + 1
+
+
+def _approved_order(book: OrderBook, proposal: str = "p-late") -> str:
+    order = book.create(
+        proposal_id=proposal, symbol="INFY", side="buy", quantity=10, limit_price=100.0
+    )
+    order.state = State.APPROVED  # the proposal was approved while the market was open
+    return order.client_order_id
+
+
+def test_an_approved_order_submitted_after_the_close_is_rejected_by_the_broker_with_no_fill() -> (
+    None
+):
+    from stocksense_trading.killswitch import KillSwitch
+
+    book = OrderBook()
+    cid = _approved_order(book)
+    after_close = Market(**{**MARKET.__dict__, "session_time": time(16, 0)})
+    result = book.submit(
+        cid, kill_switch=KillSwitch(active=False, reason=""), broker=SimBroker(), market=after_close
+    )
+    assert result.state is State.BROKER_REJECTED
+    assert result.filled_quantity == 0 and result.average_price is None  # nothing happened
+
+
+def test_a_price_that_moved_past_the_band_while_waiting_is_rejected_at_submit() -> None:
+    from stocksense_trading.killswitch import KillSwitch
+
+    book = OrderBook()
+    cid = _approved_order(book, "p-band")
+    moved = Market(
+        **{**MARKET.__dict__, "band_low": 60.0, "band_high": 80.0}
+    )  # limit 100 is outside
+    result = book.submit(
+        cid, kill_switch=KillSwitch(active=False, reason=""), broker=SimBroker(), market=moved
+    )
+    assert result.state is State.BROKER_REJECTED
+
+
+def test_the_kill_switch_turned_on_during_the_wait_cancels_instead_of_sending() -> None:
+    from stocksense_trading.killswitch import KillSwitch
+
+    book = OrderBook()
+    cid = _approved_order(book, "p-kill")
+    result = book.submit(
+        cid, kill_switch=KillSwitch(active=True, reason="x"), broker=SimBroker(), market=MARKET
+    )
+    assert result.state is State.CANCELLED and result.filled_quantity == 0
+
+
+def test_submitting_the_same_order_twice_never_sends_it_twice() -> None:
+    from stocksense_trading.killswitch import KillSwitch
+
+    book = OrderBook()
+    cid = _approved_order(book, "p-dup")
+    off = KillSwitch(active=False, reason="")
+    first = book.submit(cid, kill_switch=off, broker=SimBroker(), market=MARKET)
+    assert first.state in {State.FILLED, State.PARTIALLY_FILLED, State.SUBMITTED}
+    with pytest.raises(InvalidTransition):  # a second click: it is no longer approved
+        book.submit(cid, kill_switch=off, broker=SimBroker(), market=MARKET)
+    assert len(book.orders()) == 1
