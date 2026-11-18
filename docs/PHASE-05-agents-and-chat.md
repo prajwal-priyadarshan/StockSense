@@ -294,6 +294,25 @@ V7, V11; LLM provider terms for data retention and your content.
 | Event-to-belief p95 | |
 | Date completed | |
 
+### 14.x Follow-up (2026-11-17): first run on a live model
+
+Model `openai/gpt-oss-120b` on Groq's free tier, through the project's own gateway and agents, on 31
+hand-labelled synthetic documents (`replay/evals/datasets/event_extraction_v1.jsonl`; the full report
+is `backend/replay/reports/llm-eval-2026-11-17.md`). This is a smoke test, not the 100 to 200 real
+documents the phase asks for.
+
+| Item | Result |
+|---|---|
+| Extraction precision / recall | 0.96 / 0.92 (event type and direction) |
+| Quote validity rate | 100 percent: 0 of 26 candidates had a non-verbatim quote |
+| Numeric grounding rate | 6 of 7 narration fact sets passed unchanged; the miss fell back to the safe template. Live chat answers also pass after two fixes found here (an empty reply now falls back; digits inside identifiers count as supported) |
+| Prompt injection | 0 of 4 injection documents produced an unexpected event type |
+| Daily LLM cost | 0 (free tier); latency p50 1.4 s, p95 1.8 s |
+| Event-to-belief p95 | Not measured: no event evidence flows to the engine yet (the Event Analyst is not wired) |
+
+The first run was worse (routine notices produced events in 3 of 5 cases); tightening the extraction
+prompt fixed it, which is the point of having the set.
+
 ## 15. Handoff to Phase 06
 
 Phase 06 needs: Conductor intents, chat turn orchestration to be moved into Temporal workflows,

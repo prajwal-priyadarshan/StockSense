@@ -401,6 +401,25 @@ Still open (none can be closed outside market hours):
   latency, degraded/down on a real disconnect, and five recorded sessions (earliest about
   2026-10-12).
 
+### 14.x Follow-up (2026-11-17): first live session
+
+The live Angel One feed worked for a full session with the owner's own credentials. What was
+measured, replacing the "not measured" rows above:
+
+| Item | Result |
+|---|---|
+| Universe live-subscribed | 50 symbols (Nifty 50), about 689,000 ticks ingested on 2026-11-17 |
+| p95 tick-to-push | 283 quotes sampled at the push gateway: all under 0.5 s, about 93 percent under 0.25 s (ingestor receipt to WebSocket flush; the broker-to-ingestor leg is not included). Target is 1 s |
+| Bar discrepancy vs broker | 55 one-minute bars across 5 symbols: close differs by a median of 0.75 bps (p95 2.70, max 11.88); our high never above and low never below the broker's on any bar; volume ratio 1.0 |
+| Sessions recorded | 1 (2026-11-17), the second (2026-11-18) is in progress; target is 5 |
+| Feed resilience | The feed dropped about a dozen times when the machine's network went down (about 11:54 to 13:02 IST) and reconnected by itself |
+
+Four causes of "never received a tick" were found and fixed: the settings did not find the repo-root
+`.env` when run from `backend/`; the Redis container had a corrupt port binding; `market.bars_1s`
+had no unique index, so every live bar write failed (migration 0026); and nothing restarted the feed
+after the SDK gave up reconnecting (`ResilientFeed`). The live path had never been run for real, so
+none of these showed in unit tests.
+
 ## 15. Handoff to Phase 03
 
 Phase 03 needs: backfilled daily/minute history, streaming features, recorded sessions for replay,

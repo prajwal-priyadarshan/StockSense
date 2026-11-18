@@ -1026,7 +1026,7 @@ workflow, a frontend test.
 
 - [x] P-01 README (R-01) — done 2026-11-16 (uncommitted); verified against code: 20 migrations, 778 passed / 7 skipped, PydanticAI and LiteLLM not used, sklearn GBM, Temporal in use: status table, phase badge, "phases 04 to 08 not started", `llm_client is empty`, MinIO versus SeaweedFS,
   test count, runtime service table (omits auditor, workflows, news scout), and the repository layout section must match the repo.
-- [ ] P-02 Phase docs' outcome-log tables (Phase 04, 05, 06, 07, 08) are blank; fill from real measurements as they become available.
+- [~] P-02 (2026-11-18: Phase 02, 04, 05 and 06 outcome logs now carry real measurements in dated follow-up sections; Phase 07 and 08 wait on the paper period and a live account) Phase docs' outcome-log tables (Phase 04, 05, 06, 07, 08) are blank; fill from real measurements as they become available.
 - [ ] P-03 Phase 01 Part B and Phase 02 Part B acceptance checkboxes remain all unchecked: they are correct, but link each to the tasks above.
 - [x] P-04 (done 2026-11-16) FOLDER-STRUCTURE state table is dated 2026-10-06 and says `llm_client` is empty and `belief_engine`, `auditor`, `sentinel`,
   `oms` are planned; update to reflect library-versus-service reality.
