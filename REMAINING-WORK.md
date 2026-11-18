@@ -567,7 +567,7 @@ Narrator with numeric post-validation and a deterministic fallback, quote valida
 - [ ] F-12 News Scout works as a generic RSS adapter; no feed configured (X-14). Add health checks and a circuit breaker; store raw
   payloads to the object store before publishing; publish `news.raw`.
 - [ ] F-13 **Filings Scout** (`services/scouts/filings`): not built (X-13). Publishes `filings.raw` with category and severity.
-- [ ] F-14 Symbol tagging: rule-based exists; **LLM fallback for ambiguous items** missing.
+- [x] F-14 (done 2026-11-18: tag_symbols_confirmed asks the model to confirm only the ambiguous tickers (ETERNAL, ITC, LT, M&M, TITAN, TRENT) and drops them on any failure; checked once on the live model; not yet called by the news scout, which has no feed) Symbol tagging: rule-based exists; **LLM fallback for ambiguous items** missing.
 - [ ] F-15 **Real embeddings**: the current embedder is a deterministic hashing-trick placeholder; a real embedding model is a planned
   migration (free path: a local sentence-transformers model, no API key).
 - [~] F-16 (2026-11-17: packages/documents/clustering.py: embedding similarity plus a 48 hour window and shared symbols, deterministic, with size and independent-source counts per story; not yet run over stored documents or wired to set evidence cluster ids (no event evidence exists yet)) **Story clustering** (near-duplicate detection by embedding similarity plus a time window, `story_cluster_id`, corroboration =
