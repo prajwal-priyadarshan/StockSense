@@ -405,7 +405,7 @@ EWMA-normal. 80 percent coverage is 0.78 to 0.81.
 - [ ] D-05 `ledger.priors` table ("migrations for forecasts, resolutions and priors"). A separate resolutions table is not present
   (resolution columns live on `ledger.forecasts`); `ledger.priors` is absent. Decide whether to accept the merged design and update the
   docs, or split.
-- [ ] D-06 Leakage test: perturb a future bar and assert no feature at `t` changes (confirm it exists; the phase lists it as acceptance).
+- [x] D-06 (done 2026-11-18: features had a leakage test already; the evidence producers now have a Hypothesis test that replaces every bar after t with wild values and checks events at t are identical) Leakage test: perturb a future bar and assert no feature at `t` changes (confirm it exists; the phase lists it as acceptance).
 - [ ] D-07 Walk-forward report covering at least one year with the primary model's CRPS no worse than the best baseline for at least
   one horizon, **or** the report explaining why not. The report exists and shows the GBM losing; the explanation section should be
   explicit. Consider tuning, more features, or a different model (ADR-0018 decision).
