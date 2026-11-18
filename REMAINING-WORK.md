@@ -365,7 +365,7 @@ Sources: `docs/PHASE-02-realtime-data.md`, `docs/TRD.md` §5.2, §5.6, §5.7, `d
 - [ ] C-21 Intraday volatility: realized vol from 1-minute returns with a **time-of-day seasonal profile** (volume profile exists;
   confirm a volatility seasonal profile exists).
 - [ ] C-22 Intraday nowcast quantiles scaled by live volatility, with adaptive conformal updates (V13 unresearched).
-- [ ] C-23 Technical signals: only `volume_z_score` and `range_expansion` exist in `signals.py`. Docs call for breakouts, trend state,
+- [~] C-23 (2026-11-18: breakout up and down, trend state (close crossing its 20-bar average) and VWAP-deviation extremes are emitted on market.signals, each edge-triggered; thresholds are starting values and none has run on a live session yet; the technical analyst service that maps them to evidence is not built (E-20)) Technical signals: only `volume_z_score` and `range_expansion` exist in `signals.py`. Docs call for breakouts, trend state,
   and VWAP-deviation extremes as signal types.
 - [~] C-24 (1s retention and compression decided and applied (see M-02); 5m, 15m and 1h continuous aggregates exist) `market.bars.1s` retention and 5m, 15m, 1h continuous aggregates exist (confirm compression policy decision, a `[DECISION]`).
 - [ ] C-25 Late-tick grace-window amendment of bars (confirm; the spec requires it).

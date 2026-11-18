@@ -35,7 +35,11 @@ from stocksense_stream_engine.features.realized_vol import RealizedVolatility
 from stocksense_stream_engine.features.returns import log_return
 from stocksense_stream_engine.features.volume_profile import VolumeProfile
 from stocksense_stream_engine.features.vwap import vwap_deviation as compute_vwap_deviation
-from stocksense_stream_engine.signals import check_range_expansion, check_volume_z_score
+from stocksense_stream_engine.signals import (
+    PriceStructure,
+    check_range_expansion,
+    check_volume_z_score,
+)
 from stocksense_stream_engine.writers import BarWriter, FeaturesWriter
 
 _REALIZED_VOL_WINDOW_30M = 20
@@ -63,6 +67,7 @@ class SymbolState:
         self.realized_vol_30m = RealizedVolatility(_REALIZED_VOL_WINDOW_30M)
         self.realized_vol_5m = RealizedVolatility(_REALIZED_VOL_WINDOW_5M)
         self.range_avg = RollingAverage(_RANGE_WINDOW)
+        self.structure = PriceStructure()
         self.previous_close: float | None = None
         self.previous_session_close: float | None = None
         self.volume_profile: VolumeProfile | None = None
@@ -208,6 +213,7 @@ class StreamEngineHandler:
                 if range_expansion is not None
                 else None,
                 check_volume_z_score(volume_z_score, _VOLUME_Z_SCORE_THRESHOLD, "1m"),
+                *state.structure.update(bar.high, bar.low, bar.close, vwap_deviation),
             ):
                 if crossing is None:
                     continue
