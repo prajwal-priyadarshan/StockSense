@@ -65,7 +65,7 @@ def evidence_for(
     session: date,
     at: datetime,
 ) -> MappedEvidence | None:
-    """The evidence a signal means, or None when the table has no row or the direction is ignored."""
+    """The evidence a signal means, or None when there is no row or its direction is ignored."""
     rule = _BY_SIGNAL.get(signal_type)
     if rule is None:
         return None
