@@ -36,6 +36,9 @@ class Service:
     package: str
     module: str
     port: int | None  # None for a service with no HTTP port (a worker): alive means ready
+    # An optional service that fails to start is reported and skipped, so the rest of the stack
+    # still comes up. Used for the one service that depends on an outside broker login.
+    optional: bool = False
 
     @property
     def pid_file(self) -> Path:
@@ -48,7 +51,11 @@ class Service:
 
 # Start order matters: the stream engine and tick ingest feed the push gateway and API.
 SERVICES: tuple[Service, ...] = (
-    Service("tick_ingest", "stocksense_tick_ingest", "stocksense_tick_ingest.main", 8002),
+    # Logs in to the broker at startup, so a broker outage must not stop the services that serve
+    # stored beliefs. Run `start` again once the broker is back to bring only this one up.
+    Service(
+        "tick_ingest", "stocksense_tick_ingest", "stocksense_tick_ingest.main", 8002, optional=True
+    ),
     Service("stream_engine", "stocksense_stream_engine", "stocksense_stream_engine.main", 8001),
     Service("belief_engine", "stocksense_belief_engine", "stocksense_belief_engine.main", 8005),
     Service(
@@ -96,6 +103,12 @@ def start_all() -> int:
         svc.pid_file.write_text(str(proc.pid))
         if _wait_ready(svc):
             print(f"{svc.name}: ready{f' on port {svc.port}' if svc.port else ''} (pid {proc.pid})")
+        elif svc.optional:
+            print(
+                f"{svc.name}: NOT READY after {READY_TIMEOUT_SECONDS:.0f}s, continuing without it "
+                f"(degraded: no live data from this service). See {svc.log_file}. "
+                "Run `start` again to retry it."
+            )
         else:
             print(f"{svc.name}: not ready after {READY_TIMEOUT_SECONDS:.0f}s, see {svc.log_file}")
             failed = True
