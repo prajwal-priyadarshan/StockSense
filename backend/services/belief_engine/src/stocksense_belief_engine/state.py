@@ -277,7 +277,9 @@ class BeliefState:
                 # The outcome is part of the identity: the ledger keeps one row per version, so a
                 # belief first written as no edge (stale data) must not shadow the same belief once
                 # the data is fresh.
-                *(f"no_edge:{r}" for r in reasons),
+                # Always present, even with no reasons: an empty list must still differ from the
+                # versions written before the outcome was part of the identity.
+                f"no_edge:{'|'.join(reasons)}",
             ]
         )
         return LiveBelief(
