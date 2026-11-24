@@ -19,6 +19,11 @@ SCENARIO_LABELS: Mapping[str, str] = {
 }
 
 
+def sessions(count: int) -> str:
+    """ "1 session" or "5 sessions": a horizon of one session is not "1 sessions"."""
+    return f"{count} session" if count == 1 else f"{count} sessions"
+
+
 def belief_facts(belief: Mapping[str, Any], *, horizon: int, symbol: str) -> list[Fact]:
     """Facts for one symbol's belief at one horizon, including why it is or is not actionable."""
     facts: list[Fact] = []
@@ -27,7 +32,7 @@ def belief_facts(belief: Mapping[str, Any], *, horizon: int, symbol: str) -> lis
         facts.append(
             Fact(
                 fact_id=f"F{len(facts) + 1}",
-                text=f"{symbol} over {horizon} sessions: {SCENARIO_LABELS[name]} "
+                text=f"{symbol} over {sessions(horizon)}: {SCENARIO_LABELS[name]} "
                 f"probability {probs[name]:.0%}.",
             )
         )
@@ -58,7 +63,7 @@ def screener_facts(rows: Sequence[Mapping[str, Any]], *, horizon: int, side: str
         facts.append(
             Fact(
                 fact_id=f"F{len(facts) + 1}",
-                text=f"{row['symbol']} over {horizon} sessions: {side} score "
+                text=f"{row['symbol']} over {sessions(horizon)}: {side} score "
                 f"{float(row['score']):+.2f} (re-rating {probs['rerate']:.0%}, "
                 f"de-rating {probs['derate']:.0%}).",
             )
@@ -74,7 +79,7 @@ def calibration_facts(windows: Sequence[Mapping[str, Any]], *, model: str) -> li
         facts.append(
             Fact(
                 fact_id=f"F{len(facts) + 1}",
-                text=f"{model} at {row['horizon']} sessions: {row['n']} resolved forecasts, "
+                text=f"{model} at {sessions(row['horizon'])}: {row['n']} resolved forecasts, "
                 f"80% coverage {row['coverage_80']:.1%}, mean Brier {row['mean_brier']:.3f}.",
             )
         )

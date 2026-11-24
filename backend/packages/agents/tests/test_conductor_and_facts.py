@@ -106,3 +106,20 @@ def test_screener_and_calibration_facts_are_formatted_from_stored_values() -> No
     ]
     text = calibration_facts(windows, model="belief_v1")[0].text
     assert "80% coverage 84.0%" in text and "Brier 0.420" in text
+
+
+def test_a_one_session_horizon_reads_as_singular() -> None:
+    from stocksense_agents.facts import sessions
+
+    assert sessions(1) == "1 session"
+    assert sessions(5) == "5 sessions"
+    assert sessions(20) == "20 sessions"
+    belief = {
+        "probabilities": {"rerate": 0.61, "range": 0.27, "derate": 0.12},
+        "top_keys": [],
+        "no_edge": False,
+        "no_edge_reasons": [],
+    }
+    assert belief_facts(belief, horizon=1, symbol="INFY")[0].text.startswith("INFY over 1 session:")
+    rows = [{"symbol": "INFY", "score": 0.4, "probabilities": {"rerate": 0.6, "derate": 0.2}}]
+    assert "INFY over 1 session:" in screener_facts(rows, horizon=1, side="re-rating")[0].text

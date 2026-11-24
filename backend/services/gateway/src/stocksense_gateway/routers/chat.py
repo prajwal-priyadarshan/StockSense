@@ -22,6 +22,7 @@ from stocksense_agents.facts import (
     calibration_facts,
     forecast_facts,
     screener_facts,
+    sessions,
 )
 from stocksense_agents.narrator import Fact, narrate
 from stocksense_clock import IST
@@ -98,12 +99,13 @@ async def _answer(state: Any, routed: Route) -> tuple[str, list[Fact], str, tupl
     staleness = await _stale_belief_reasons(state, routed)
     if not facts:
         if routed.intent == "screener":
-            message = f"No names lean clearly at {routed.horizon} sessions right now."
+            message = f"No names lean clearly at {sessions(routed.horizon)} right now."
         elif routed.intent == "calibration":
             message = "No resolved forecasts yet, so there is no calibration to report."
         else:
             message = (
-                f"There is no {routed.intent} for {routed.symbol} at {routed.horizon} sessions yet."
+                f"There is no {routed.intent} for {routed.symbol} "
+                f"at {sessions(routed.horizon)} yet."
             )
         return (message, [], "unavailable", staleness)
     narrative = await narrate(facts, gateway=state.llm, model=state.settings.llm_model or "")
