@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useSystemStatus } from "../../queries/useSystemStatus";
+import { useChatQuota } from "../../queries/useChatQuota";
 import { useAuth } from "../../lib/AuthContext";
 import { formatTimestampIst } from "../../lib/format";
 
@@ -41,6 +42,7 @@ function FeedDot({ status }: { status: string | undefined }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const { data: status } = useSystemStatus();
   const { logout } = useAuth();
+  const quota = useChatQuota();
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -113,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
           <div style={{ marginTop: "auto", paddingTop: "var(--s-3)", borderTop: "var(--border-w) solid var(--border)" }}>
             <span className="faint" style={{ fontSize: "var(--fs-xs)" }}>
-              quota: {"—"}
+              {quota ? `chat turns left today: ${quota.remaining} of ${quota.limit}` : "chat turns left today: —"}
             </span>
           </div>
         </nav>

@@ -31,3 +31,6 @@ class InertWebSocket {
 }
 
 globalThis.WebSocket = InertWebSocket as unknown as typeof WebSocket;
+
+// jsdom does not implement scrolling; pages that scroll a new message into view would throw.
+Element.prototype.scrollIntoView = function scrollIntoView(): void {};
