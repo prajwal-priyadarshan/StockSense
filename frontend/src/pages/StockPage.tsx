@@ -250,12 +250,15 @@ export function StockPage() {
                 </tr>
               </thead>
               <tbody>
-                {evidence.data.map((e) => {
+                {evidence.data.map((e, i) => {
                   const [claim, strength] = e.evidence_key.includes(":")
                     ? e.evidence_key.split(":")
                     : [e.evidence_key, MISSING];
                   return (
-                    <tr key={`${e.evidence_key}-${e.valid_date}-${e.cluster_id}`}>
+                    // The API gives no evidence id, and the intraday producer repeats one claim many times in
+                    // a session with the same date and cluster, so the position is part of the key. The
+                    // list is read-only and never reordered, so an index key is safe here.
+                    <tr key={`${e.evidence_key}-${e.valid_date}-${e.cluster_id}-${i}`}>
                       <td>{formatDateIst(e.valid_date)}</td>
                       <td>{e.source}</td>
                       <td>{claim}</td>
