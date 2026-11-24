@@ -962,7 +962,7 @@ view.subscriptions.
   `proposal.created`, `approval.given`, `approval.rejected`, `order.*`, `killswitch.toggled`, `watchlist.changed`, `portfolio.synced`,
   `quota.exceeded`, `tenant.*`, `member.changed`, `broker.connected`, `broker.disconnected`, `support_session.*`.
 - [x] L-02 (done 2026-11-17, `f2da39d`: payloads declare TENANT_SCOPED; a test over every registered payload requires a required tenant_id on workspace events and none on shared ones; the consumer sends a workspace event without a tenant to the dead-letter queue. Only alert.triggered is a workspace event so far) `tenant_id` in the envelope for class T events and consumer rejection when absent.
-- [ ] L-03 Event catalogue document listing every event, class and retention.
+- [x] L-03 (done 2026-11-24, `121e2e3`: docs/EVENT-CATALOGUE.md is generated from topics.yaml and the payload registry, checked in CI, and shows no topic without a payload or payload without a topic) Event catalogue document listing every event, class and retention.
 - [ ] L-04 Retention and partitioning per TRD §6.3 (per-topic retention is set in `topics.yaml`; confirm values match the table).
 - [ ] L-05 Dual-publish procedure for breaking schema changes (documented; no tooling).
 
@@ -996,9 +996,9 @@ view.subscriptions.
 
 - [ ] M-01 Bring the physical layout in line with TRD §8.1, or edit TRD §8.1 to match the deliberate deviations. Pick one and record it.
 - [~] M-02 (done 2026-11-17, `06f1ad1` (migration 0031): bars_1s compressed after 1 day and dropped after 7 (one session made 116 MB); bars_1m and features compressed after 14 days and kept forever; tested that a duplicate and a late bar still write into a compressed chunk. features_1m and features_1d compression not added) Compression and retention policies for hypertables (a `[DECISION]` in TRD §8.4).
-- [~] M-03 (audited 2026-11-24: `ledger.events` is partitioned by month (migration 0002) but only the migration month and the next are created and nothing calls `ledger.ensure_events_partition` later, so an insert in a later month would fail (only the sample service writes to it today); `app.messages` and `platform.audit_log` are not partitioned) `ledger.events` partitioned by month; `app.messages` and `platform.audit_log` partitioned by month at tier C.
+- [~] M-03 (2026-11-24, `ab7769e`: the migration runner now creates the monthly partitions of `ledger.events` 24 months ahead on every run; checked on the real database, 2 became 27. Still open: `app.messages` and `platform.audit_log` are not partitioned) (audited 2026-11-24: `ledger.events` is partitioned by month (migration 0002) but only the migration month and the next are created and nothing calls `ledger.ensure_events_partition` later, so an insert in a later month would fail (only the sample service writes to it today); `app.messages` and `platform.audit_log` are not partitioned) `ledger.events` partitioned by month; `app.messages` and `platform.audit_log` partitioned by month at tier C.
 - [~] M-04 (audited 2026-11-24: every index on a class T table leads with tenant_id (A-19, tested); the pgvector index is still an ivfflat cosine index chosen without V11) Indexes: class T indexes leading with `tenant_id`; pgvector index verified (V11).
-- [ ] M-05 Redis key catalogue (TRD §8.5): confirm each documented key exists and class T keys are tenant-prefixed.
+- [x] M-05 (done 2026-11-24, `b115a01`: docs/REDIS-KEYS.md. Of the 14 TRD keys 6 exist as documented, 2 differ (screener, platform kill switch) and 6 do not exist; the TRD table needs correcting) Redis key catalogue (TRD §8.5): confirm each documented key exists and class T keys are tenant-prefixed.
 
 ---
 
@@ -1049,7 +1049,7 @@ Temporal integration tests for durability and the trade workflow.
 
 ## 18. Area P: Documentation, ADRs and the verification register
 
-- [~] P-01 (committed `dca6ca0` 2026-11-17, but stale again on 2026-11-24: README.md still says 20 migrations (0001 to 0020) and 778 passed and 7 skipped; the repo has 32 migrations and the backend suite passed 1101 tests with no skips (frontend 61)) README (R-01) — done 2026-11-16 (uncommitted); verified against code: 20 migrations, 778 passed / 7 skipped, PydanticAI and LiteLLM not used, sklearn GBM, Temporal in use: status table, phase badge, "phases 04 to 08 not started", `llm_client is empty`, MinIO versus SeaweedFS,
+- [x] P-01 (refreshed again 2026-11-24, `6643fab`: the status block was rewritten from the audited register and a browser check of the running stack; keep it in step when a phase changes) (committed `dca6ca0` 2026-11-17, but stale again on 2026-11-24: README.md still says 20 migrations (0001 to 0020) and 778 passed and 7 skipped; the repo has 32 migrations and the backend suite passed 1101 tests with no skips (frontend 61)) README (R-01) — done 2026-11-16 (uncommitted); verified against code: 20 migrations, 778 passed / 7 skipped, PydanticAI and LiteLLM not used, sklearn GBM, Temporal in use: status table, phase badge, "phases 04 to 08 not started", `llm_client is empty`, MinIO versus SeaweedFS,
   test count, runtime service table (omits auditor, workflows, news scout), and the repository layout section must match the repo.
 - [~] P-02 (2026-11-18, `09d0f5e`: Phase 02, 04, 05 and 06 outcome logs now carry real measurements in dated follow-up sections; Phase 07 and 08 wait on the paper period and a live account) Phase docs' outcome-log tables (Phase 04, 05, 06, 07, 08) are blank; fill from real measurements as they become available.
 - [ ] P-03 Phase 01 Part B and Phase 02 Part B acceptance checkboxes remain all unchecked: they are correct, but link each to the tasks above.
@@ -1062,7 +1062,7 @@ Temporal integration tests for durability and the trade workflow.
 - [ ] P-08 `docs/compliance.md` Gate B rows B1 to B7 all Blocked or Open.
 - [x] P-09 (done 2026-11-16, `745238c`) Document the hybrid state honestly in `ARCHITECTURE.md`: a "current implementation versus target" section so the doc is not
   read as a description of the code.
-- [ ] P-10 Annual task: transcribe the next year's NSE holiday calendar into `packages/config` before January (the bundled list covers 2025
+- [~] P-10 (2026-11-24, `f2ad74a`: the pre-session checklist now warns 60 days before the bundled calendar ends (2026-12-31) and refuses to start a day once it has ended. The 2027 holidays themselves are still to be transcribed from NSE's circular; they are not guessed) Annual task: transcribe the next year's NSE holiday calendar into `packages/config` before January (the bundled list covers 2025
   and 2026; 2027 is missing; entries from aggregators are marked "secondary" until checked against NSE's circular).
 
 ---
