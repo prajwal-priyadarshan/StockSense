@@ -63,10 +63,10 @@ pass.
 |---|---|
 | A design system or component library beyond primitives | Would be replaced in the enhancement pass |
 | Charting library | Sparklines and bars are inline SVG; a real charting layer comes later |
-| Dark and light theming as a user setting | One theme that works in both via `prefers-color-scheme`; no toggle |
+| Dark and light theming as a user setting | One dark theme ("Nova"); a light variant exists under `data-theme="light"` but there is no toggle |
 | Drag-and-drop layouts, customisable dashboards | Complexity with no analytical value yet |
 | Marketing site, pricing page, onboarding tour | Not needed until launch |
-| Animations, transitions, skeleton shimmer | Static placeholders are clearer and cheaper |
+| Skeleton shimmer; motion beyond the landing page's swirl and short state transitions | Static placeholders are clearer and cheaper. The swirl is decoration, pauses in a hidden tab, and paints one still frame under `prefers-reduced-motion` |
 | Icons beyond a dozen inline SVGs | Typography carries the structure |
 | Mobile-native apps | The web app is responsive; native comes later if ever |
 | Rich text, emoji, avatars | Not a social product |
@@ -96,89 +96,113 @@ design tokens.
 
 ## 4. Design tokens
 
-The entire design system. `frontend/src/styles/tokens.css`:
+The entire design system, in the "Nova" theme: near-black surfaces, warm white text, one amber
+accent that carries the brand glow, translucent glass panels, and pill-shaped controls.
+`frontend/src/styles/tokens.css`:
 
 ```css
 :root {
-  /* Surfaces and text — monochrome */
+  /* Surfaces and text. Warm neutrals, never pure white on pure black. */
+  --bg:            #050506;
+  --bg-subtle:     rgba(255, 255, 255, 0.035);   /* glass panel */
+  --bg-inset:      rgba(255, 255, 255, 0.06);    /* hover, selected, loading block */
+  --bg-solid:      #0d0c0b;                      /* where a panel must be opaque (menus, dialogs) */
+  --border:        rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text:          #f6efe6;
+  --text-muted:    #a8a096;
+  --text-faint:    #6e675f;
+
+  /* Meaning: colour that carries information. Amber is the brand and the only accent. */
+  --up:      #62d394;   /* price or probability up */
+  --down:    #ff7a6b;   /* price or probability down */
+  --warn:    #ffb454;   /* stale, degraded, quota */
+  --accent:  #ffa94d;   /* links, focus, the active state */
+
+  /* The accretion-disk ramp, hot core to cool rim. Used by the hero swirl and the gradient text. */
+  --glow-1: #fff1d6;
+  --glow-2: #ffc880;
+  --glow-3: #ff9d4a;
+  --glow-4: #e8641f;
+  --glow-5: #8f2f0a;
+  --accent-gradient: linear-gradient(100deg, var(--glow-1) 0%, var(--glow-2) 35%, var(--glow-3) 100%);
+
+  /* The cream call-to-action */
+  --cta-bg:   linear-gradient(180deg, #fff6e6 0%, #f3dfbf 100%);
+  --cta-text: #1b150d;
+
+  /* Type. Headlines are light and tightly tracked; numbers are mono with tabular figures. */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  --fs-xs: 11px;  --fs-sm: 12px;  --fs-md: 14px;
+  --fs-lg: 17px;  --fs-xl: 24px;  --fs-2xl: 32px;  --fs-hero: clamp(38px, 5vw, 72px);
+  --lh-tight: 1.1; --lh-normal: 1.55;
+  --tracking-tight: -0.03em;
+
+  /* Space: a 4px scale, nothing between */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
+  --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 72px;
+
+  /* Shape. Controls are pills, panels are softly rounded. */
+  --radius:      12px;
+  --radius-lg:   20px;
+  --radius-pill: 999px;
+  --border-w: 1px;
+  --transition: 180ms ease-out;
+  --max-content: 1400px;
+  --shadow-glow: 0 0 0 1px var(--border), 0 10px 40px -12px rgba(255, 140, 60, 0.18);
+}
+
+/* The Nova theme is dark. A light variant is kept for anyone who sets data-theme="light". */
+:root[data-theme="light"] {
   --bg:            #ffffff;
   --bg-subtle:     #f7f7f8;
   --bg-inset:      #efeff1;
+  --bg-solid:      #ffffff;
   --border:        #e2e2e5;
   --border-strong: #c9c9ce;
   --text:          #16161a;
   --text-muted:    #6b6b73;
   --text-faint:    #9a9aa2;
-
-  /* Meaning — the only colours in the product */
-  --up:      #15803d;   /* price or probability up */
-  --down:    #b91c1c;   /* price or probability down */
-  --warn:    #a16207;   /* stale, degraded, quota */
-  --accent:  #1d4ed8;   /* links and focus only */
-
-  /* Type */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-  --fs-xs: 11px;  --fs-sm: 12px;  --fs-md: 13px;
-  --fs-lg: 16px;  --fs-xl: 20px;  --fs-2xl: 26px;
-  --lh-tight: 1.25; --lh-normal: 1.5;
-
-  /* Space — a 4px scale, nothing between */
-  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
-  --s-5: 24px; --s-6: 32px; --s-7: 48px;
-
-  /* Other */
-  --radius: 4px;
-  --border-w: 1px;
-  --transition: 150ms ease-out;
-  --max-content: 1400px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg:            #0f0f11;
-    --bg-subtle:     #17171a;
-    --bg-inset:      #1f1f23;
-    --border:        #2a2a30;
-    --border-strong: #3d3d45;
-    --text:          #ececf0;
-    --text-muted:    #9a9aa4;
-    --text-faint:    #6b6b75;
-    --up:     #4ade80;
-    --down:   #f87171;
-    --warn:   #fbbf24;
-    --accent: #7ba2f7;
-  }
+  --up:     #15803d;
+  --down:   #b91c1c;
+  --warn:   #a16207;
+  --accent: #b45309;
+  --cta-text: #1b150d;
 }
 ```
 
 Rules: body text is `--fs-md`; every number uses `--font-mono` with `font-variant-numeric:
-tabular-nums` so columns align and digits do not jitter as they update; there are no shadows and no
-gradients; one border weight and one radius throughout; the base font size is never below 11 px.
+tabular-nums` so columns align and digits do not jitter as they update; amber (`--accent`) is the
+only decorative colour, and `--up`, `--down` and `--warn` keep their meanings and are never reused
+for decoration; controls (buttons, search, badges, tabs) are pills (`--radius-pill`), panels and
+tables are rounded glass (`--radius-lg`); gradients and glow are limited to the accent headline,
+the cream call to action and the landing swirl; one border weight; the base font size is never
+below 11 px.
 
 ## 5. Layout
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ StockSense   [workspace ▾]        NIFTY open 15:12 IST   ● live   PAPER │  top bar, 44px
-├──────────┬──────────────────────────────────────────────────────────────┤
-│ Dashboard│                                                              │
-│ Chat     │                                                              │
-│ Alerts ² │   page content, max-width 1400px, 16px gutter                │
-│ Calibr.  │                                                              │
-│ Trading  │                                                              │
-│ Settings │                                                              │
-│          │                                                              │
-│ ──────── │                                                              │
-│ quota    │                                                              │
-└──────────┴──────────────────────────────────────────────────────────────┘
+│ ◐ StockSense    ( Dashboard  Chat  Alerts  Calibration  Trading  Settings )   NIFTY open 15:12 IST  ● live  PAPER  [Sign out] │  top bar, sticky
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                         │
+│   page content, max-width 1400px, 32px gutter (16px on a phone)          │
+│                                                                         │
+├─────────────────────────────────────────────────────────────────────────┤
+│ chat turns left today: 42 of 50              Research and decision support. Not investment advice. │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
 The top bar always shows four things: the workspace, market status with the current IST time, feed
-status as a coloured dot with a text label, and the trading mode (`PAPER` or `LIVE`) when trading
-is enabled. The side navigation is 180 px, collapses to icons below 1024 px and to a sheet below
-768 px. The alerts item carries an unread count. The quota summary sits at the bottom of the nav
-and becomes a banner when a quota is near its limit.
+status as a coloured dot with a text label, and the trading mode (`PAPER` or `LIVE`). The pages
+are a centred pill of links with the current page marked (`aria-current="page"`). Below 1280 px
+the bar becomes two rows (brand and status, then the pill, which scrolls sideways); below 560 px
+the brand shrinks to its mark. The chat quota sits in the page foot.
+
+The public landing page (outside the signed-in layout) is a full-height hero over an animated
+accretion disk, then the capabilities and the method. It has its own pill navigation that follows
+the section being read.
 
 ## 6. Pages
 
@@ -402,12 +426,12 @@ Not optional, and cheap at this level of plainness.
 
 | Width | Layout |
 |---|---|
-| ≥ 1280 px | Full: side navigation, dashboard table with every column, screener panels side by side |
-| 1024–1279 px | Side navigation collapses to icons; the dashboard drops the company name and the regime column |
-| 768–1023 px | Navigation becomes a sheet; screener panels stack; the stock page sections stay stacked |
-| < 768 px | The dashboard table becomes one card per symbol: symbol, last, change, scenario bar, range, status. Chat becomes a single pane with citations opening a sheet. Approval cards remain full detail — this is a confirmation surface and must not be abridged |
+| ≥ 1280 px | Full: a one-row top bar (brand, page pill, status), the dashboard table with every column |
+| 560–1279 px | The top bar becomes two rows: brand and status, then the page pill, which scrolls sideways. Tables scroll sideways inside their glass panel |
+| < 560 px | The brand shrinks to its mark so the status and sign out fit. Chat becomes a single pane, and its starter questions stack. Approval cards remain full detail: this is a confirmation surface and must not be abridged |
+| Not built | One card per symbol below 768 px (the dashboard table scrolls inside its panel instead); citations opening a sheet |
 
-There is a 16 px gutter at every width and no horizontal page scroll at any width.
+There is a 16 px gutter on a phone (32 px on a desktop) and no horizontal page scroll at any width.
 
 ## 13. Error and empty copy
 

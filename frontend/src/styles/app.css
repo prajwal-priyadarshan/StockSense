@@ -65,6 +65,11 @@
   border-radius: var(--radius-pill);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
+  scrollbar-width: none;
+}
+
+.nav-pill::-webkit-scrollbar {
+  display: none;
 }
 
 .nav-pill a {
@@ -208,6 +213,10 @@
 }
 
 @media (max-width: 560px) {
+  .topbar .brand span {
+    display: none;
+  }
+
   .topbar-status {
     gap: var(--s-3);
   }
