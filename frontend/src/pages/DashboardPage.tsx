@@ -131,15 +131,9 @@ export function DashboardPage() {
   }
 
   const switcher = (
-    <div role="group" aria-label="Horizon" style={{ display: "flex", gap: "var(--s-2)" }}>
+    <div role="group" aria-label="Horizon" className="segmented">
       {HORIZONS.map((h) => (
-        <button
-          key={h}
-          type="button"
-          aria-pressed={h === horizon}
-          onClick={() => setHorizon(h)}
-          style={{ fontWeight: h === horizon ? 600 : 400 }}
-        >
+        <button key={h} type="button" aria-pressed={h === horizon} onClick={() => setHorizon(h)}>
           {`${h}d`}
         </button>
       ))}
@@ -160,8 +154,8 @@ export function DashboardPage() {
     }
     return (
       <div>
-        <div style={{ display: "flex", alignItems: "baseline", gap: "var(--s-4)", marginBottom: "var(--s-3)" }}>
-          <h1 style={{ fontSize: "var(--fs-xl)", margin: 0 }}>Dashboard</h1>
+        <div className="page-head">
+          <h1 className="page-title">Dashboard</h1>
           {switcher}
         </div>
         {body}
@@ -171,32 +165,30 @@ export function DashboardPage() {
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "baseline", gap: "var(--s-4)", marginBottom: "var(--s-3)" }}>
-        <h1 style={{ fontSize: "var(--fs-xl)", margin: 0 }}>Dashboard</h1>
+      <div className="page-head">
+        <h1 className="page-title">Dashboard</h1>
         {switcher}
-        <span className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-          {rows.length} {rows.length === 1 ? "symbol" : "symbols"} with an edge at {horizon}d
+        <div className="stat-row">
+          <span className="stat stat--accent">
+            {rows.length} {rows.length === 1 ? "symbol" : "symbols"} with an edge at {horizon}d
+          </span>
           {screener.data && screener.data.no_edge > 0 && (
-            <> &middot; {screener.data.no_edge} more symbols: {copy.noEdgeShort} (not individually listed)</>
+            <span className="stat">
+              {screener.data.no_edge} more symbols: {copy.noEdgeShort} (not individually listed)
+            </span>
           )}
-        </span>
+        </div>
       </div>
-      <input
-        type="search"
-        placeholder="Search symbol (/)"
-        aria-label="Search symbol"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        style={{
-          marginBottom: "var(--s-3)",
-          padding: "var(--s-2)",
-          border: "var(--border-w) solid var(--border-strong)",
-          borderRadius: "var(--radius)",
-          background: "var(--bg)",
-          color: "var(--text)",
-          width: 240,
-        }}
-      />
+      <div className="toolbar">
+        <input
+          type="search"
+          placeholder="Search symbol (/)"
+          aria-label="Search symbol"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ width: 280 }}
+        />
+      </div>
       <div className="table-scroll">
         <table>
           <thead>
@@ -227,7 +219,7 @@ export function DashboardPage() {
                     if (e.key === "Enter") navigate(`/stocks/${row.symbol}`);
                   }}
                 >
-                  <td>{row.symbol}</td>
+                  <td style={{ fontWeight: 500 }}>{row.symbol}</td>
                   <td className="numeric">{price ? formatPrice(price.ltp) : MISSING}</td>
                   <td className={`numeric ${price ? (price.change >= 0 ? "up" : "down") : ""}`}>
                     {price ? formatChange(price.change, price.change_pct) : MISSING}
@@ -240,7 +232,7 @@ export function DashboardPage() {
                   </td>
                   <td className="numeric faint">{MISSING}</td>
                   <td>{row.no_edge ? copy.noEdgeShort : ""}</td>
-                  <td className="numeric">{row.score.toFixed(3)}</td>
+                  <td className={`numeric ${row.score > 0 ? "up" : row.score < 0 ? "down" : ""}`}>{row.score.toFixed(3)}</td>
                 </tr>
               );
             })}

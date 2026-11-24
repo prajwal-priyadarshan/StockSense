@@ -1,0 +1,283 @@
+/* The signed-in app and the sign-in page: the shell, the navigation pill, the page frame, and
+   the shared building blocks the pages use. Every value comes from tokens.css. */
+
+/* ---- sign in ---- */
+.auth {
+  position: relative;
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: var(--s-5);
+  overflow: hidden;
+}
+
+.auth-art {
+  position: absolute;
+  inset: 0;
+  opacity: 0.9;
+}
+
+.auth-card {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 400px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: var(--s-6);
+  background: rgba(10, 9, 8, 0.72);
+  box-shadow: var(--shadow-glow);
+}
+
+.auth-card h1 {
+  margin: var(--s-3) 0 0;
+  font-size: var(--fs-2xl);
+  font-weight: 300;
+}
+
+.auth-card label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.auth-card .btn-cta {
+  justify-content: center;
+  cursor: pointer;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--text);
+  font-size: var(--fs-lg);
+  text-decoration: none;
+}
+
+/* ---- the pill of pages, shared by the landing page and the app ---- */
+.nav-pill {
+  display: flex;
+  gap: var(--s-1);
+  padding: var(--s-1);
+  background: rgba(10, 9, 8, 0.6);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-pill);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.nav-pill a {
+  color: var(--text-muted);
+  text-decoration: none;
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  transition: color var(--transition), background var(--transition);
+}
+
+.nav-pill a:hover {
+  color: var(--text);
+}
+
+.nav-pill a[aria-current="page"] {
+  color: var(--text);
+  background: var(--bg-inset);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* ---- the signed-in app ---- */
+.shell {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  grid-template-areas: "brand nav status";
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-6);
+  background: rgba(5, 5, 6, 0.72);
+  border-bottom: var(--border-w) solid var(--border);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.topbar .brand {
+  grid-area: brand;
+  justify-self: start;
+}
+
+.topbar .nav-pill {
+  grid-area: nav;
+}
+
+.topbar .workspace {
+  font-size: var(--fs-sm);
+}
+
+.topbar-status {
+  grid-area: status;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.signout {
+  padding: var(--s-1) var(--s-4);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.feed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--text-muted);
+}
+
+.feed-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.feed-dot--up {
+  background: var(--up);
+  box-shadow: 0 0 10px var(--up);
+}
+
+.feed-dot--warn {
+  background: var(--warn);
+  box-shadow: 0 0 10px var(--warn);
+}
+
+.shell-main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--max-content);
+  margin: 0 auto;
+  padding: var(--s-6) var(--s-6) var(--s-7);
+}
+
+.shell-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-5);
+  padding: var(--s-4) var(--s-6);
+  border-top: var(--border-w) solid var(--border);
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 1280px) {
+  .topbar {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "brand status"
+      "nav nav";
+    padding: var(--s-3) var(--s-4);
+  }
+
+  .topbar .nav-pill {
+    justify-self: stretch;
+    overflow-x: auto;
+  }
+
+  .topbar .workspace {
+    display: none;
+  }
+
+  .shell-main {
+    padding: var(--s-5) var(--s-4) var(--s-6);
+  }
+
+  .shell-foot {
+    padding: var(--s-4);
+  }
+}
+
+@media (max-width: 560px) {
+  .topbar-status {
+    gap: var(--s-3);
+  }
+
+  .topbar-status .numeric {
+    display: none;
+  }
+}
+
+/* ---- shared page pieces ---- */
+
+/* A group of exclusive choices, such as a horizon: the chosen one is filled. */
+.segmented {
+  display: inline-flex;
+  gap: var(--s-1);
+  padding: var(--s-1);
+  background: var(--bg-subtle);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-pill);
+}
+
+.segmented button {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: var(--s-1) var(--s-4);
+}
+
+.segmented button:hover:not(:disabled) {
+  background: var(--bg-inset);
+  color: var(--text);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--bg-inset);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-4);
+  background: var(--bg-subtle);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.stat strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.stat--accent strong {
+  color: var(--accent);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}

@@ -27,9 +27,9 @@ export function RegimeChip({ value }: { value: RegimeValue | null | undefined })
     <span
       style={{
         display: "inline-block",
-        padding: "0 var(--s-2)",
+        padding: "1px var(--s-3)",
         border: "var(--border-w) solid var(--border-strong)",
-        borderRadius: "var(--radius)",
+        borderRadius: "var(--radius-pill)",
         fontSize: "var(--fs-sm)",
       }}
     >

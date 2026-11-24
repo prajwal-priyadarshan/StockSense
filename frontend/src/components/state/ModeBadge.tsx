@@ -7,11 +7,14 @@ export function ModeBadge({ mode }: { mode: string | undefined }) {
       role="status"
       aria-label={live ? "Live trading" : "Paper trading"}
       style={{
-        padding: "0 var(--s-2)",
-        borderRadius: "var(--radius)",
+        padding: "2px var(--s-4)",
+        borderRadius: "var(--radius-pill)",
         border: "var(--border-w) solid currentColor",
+        fontSize: "var(--fs-xs)",
         fontWeight: 700,
-        color: live ? "var(--down)" : "var(--text-muted)",
+        letterSpacing: "0.1em",
+        color: live ? "var(--down)" : "var(--accent)",
+        boxShadow: live ? "0 0 18px -4px var(--down)" : "none",
       }}
     >
       {live ? "LIVE" : "PAPER"}

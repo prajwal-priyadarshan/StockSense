@@ -19,8 +19,7 @@ export function RangeBar({ low, high }: { low: number | null | undefined; high: 
           width: 72,
           height: 6,
           background: "var(--bg-inset)",
-          border: "var(--border-w) solid var(--border)",
-          borderRadius: "var(--radius)",
+          borderRadius: "var(--radius-pill)",
         }}
       >
         <span
@@ -30,7 +29,7 @@ export function RangeBar({ low, high }: { low: number | null | undefined; high: 
             top: -2,
             width: 1,
             height: 10,
-            background: "var(--border-strong)",
+            background: "var(--accent)",
           }}
         />
       </span>
