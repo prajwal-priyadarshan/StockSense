@@ -274,6 +274,10 @@ class BeliefState:
                 *(f"{k[0]}:{k[1]}={config.reliability[k]!r}" for k in sorted(config.reliability)),
                 *sorted(ev.evidence_id for ev in usable),
                 *(f"challenge:{i}" for i in sorted(self._raised.get(symbol, {}))),
+                # The outcome is part of the identity: the ledger keeps one row per version, so a
+                # belief first written as no edge (stale data) must not shadow the same belief once
+                # the data is fresh.
+                *(f"no_edge:{r}" for r in reasons),
             ]
         )
         return LiveBelief(

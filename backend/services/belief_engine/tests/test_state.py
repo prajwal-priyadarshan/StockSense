@@ -209,6 +209,22 @@ def test_the_version_changes_only_when_the_inputs_change() -> None:
 # --- the evidence flood (E-40) is the publisher's job; see test_service ---
 
 
+def test_a_belief_that_turns_from_no_edge_to_edge_is_a_new_version() -> None:
+    # The ledger keeps one row per version (ON CONFLICT DO NOTHING). If the version ignored the
+    # no-edge outcome, a belief written while the data was stale would shadow the fresh one for the
+    # whole day, and the screener (which reads the ledger) would keep showing it as no edge.
+    stale = _state(_ev(1))
+    stale.note_bar("INFY", AS_OF - timedelta(days=10))
+    fresh = _state(_ev(1))
+    fresh.note_bar("INFY", AS_OF)
+    a = stale.belief("INFY", 5, AS_OF)
+    b = fresh.belief("INFY", 5, AS_OF)
+    assert a is not None and b is not None
+    assert "market data is stale" in a.no_edge_reasons
+    assert "market data is stale" not in b.no_edge_reasons
+    assert a.version != b.version
+
+
 def test_the_engine_never_mentions_a_tenant() -> None:
     """Beliefs are class S: shared, market-wide, with no tenant anywhere (E-01)."""
     source = Path(__file__).resolve().parents[1] / "src" / "stocksense_belief_engine"
