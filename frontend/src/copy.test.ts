@@ -15,6 +15,7 @@ const lines: string[] = [
   copy.unexpectedError("req-1"),
   copy.loginFailed,
   copy.screenerEmpty,
+  copy.screenerAllNoEdge(5, 50),
 ];
 
 describe("copy (UI-SPEC §13)", () => {
@@ -33,6 +34,12 @@ describe("copy (UI-SPEC §13)", () => {
   it("pluralises, and drops the challenge clause when none are open", () => {
     expect(copy.noEdge(38, 45, 2)).toContain("2 high-severity challenges are unresolved");
     expect(copy.noEdge(38, 45, 0)).toBe("No edge. The widest scenario is 38%, below the 45% threshold.");
+  });
+  it("says why the screener is empty when beliefs exist but none has an edge", () => {
+    expect(copy.screenerAllNoEdge(5, 50)).toBe(
+      "No symbol has an edge at 5d. 50 symbols are marked no edge: the model found no evidence that beats the base rate at this horizon.",
+    );
+    expect(copy.screenerAllNoEdge(1, 1)).toContain("1 symbol is marked no edge");
   });
   it("a cross-tenant 404 says nothing more", () => {
     expect(copy.crossTenant404).toBe("Not found.");

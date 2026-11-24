@@ -56,6 +56,18 @@ describe("DashboardPage", () => {
     await waitFor(() => expect(screen.getByText(/no screener rows yet/i)).toBeInTheDocument());
   });
 
+  it("says no symbol has an edge, and how many are marked no edge, when every belief is no edge", async () => {
+    const allNoEdge: ScreenerResponse = { horizon: 5, rerate: [], derate: [], no_edge: 50 };
+    mockFetchSequence([
+      { ok: true, json: allNoEdge },
+      { ok: true, json: emptyDashboard },
+    ]);
+    renderDashboard();
+    await waitFor(() => expect(screen.getByText(/no symbol has an edge/i)).toBeInTheDocument());
+    expect(screen.getByText(/50 symbols are marked no edge/i)).toBeInTheDocument();
+    expect(screen.queryByText(/has not produced beliefs/i)).not.toBeInTheDocument();
+  });
+
   it("shows an error state with a retry button when the screener request fails", async () => {
     mockFetchSequence([{ ok: false, status: 500, json: { detail: "boom" } }]);
     renderDashboard();

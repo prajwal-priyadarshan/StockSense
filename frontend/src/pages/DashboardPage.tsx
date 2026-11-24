@@ -135,7 +135,11 @@ export function DashboardPage() {
   }
 
   if (rows.length === 0) {
-    return <EmptyState message={copy.screenerEmpty} />;
+    // Beliefs that are all "no edge" are not the same as no beliefs: say which one this is.
+    const noEdge = screener.data?.no_edge ?? 0;
+    return (
+      <EmptyState message={noEdge > 0 ? copy.screenerAllNoEdge(HORIZON, noEdge) : copy.screenerEmpty} />
+    );
   }
 
   return (

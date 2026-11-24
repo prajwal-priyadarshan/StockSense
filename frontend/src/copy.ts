@@ -31,5 +31,8 @@ export const copy = {
   notComputedYet: "Not computed yet. This arrives once the relevant phase is running.",
   loginFailed: "Could not sign in. Check the password and try again.",
   screenerEmpty: "No screener rows yet. The forecasting layer has not produced beliefs for this horizon.",
+  screenerAllNoEdge: (horizon: number, noEdgeCount: number) =>
+    `No symbol has an edge at ${horizon}d. ${noEdgeCount} ${noEdgeCount === 1 ? "symbol is" : "symbols are"} marked no edge: ` +
+    "the model found no evidence that beats the base rate at this horizon.",
   sampleTooSmall: "n too small",
 } as const;
