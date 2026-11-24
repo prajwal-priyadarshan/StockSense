@@ -41,6 +41,7 @@ from stocksense_observability import (
 from stocksense_schemas import ViewSubscriptionsPayload
 
 from stocksense_tick_ingest.feed_factory import build_feed
+from stocksense_tick_ingest.feed_retry import connect_with_retry
 from stocksense_tick_ingest.feed_status import (
     effective_feed_status,
     report_feed_status,
@@ -106,7 +107,35 @@ class AppState:
             )
         )
 
-        first = await build_feed(self.settings, self.clock)
+        try:
+            first = await build_feed(self.settings, self.clock)
+        except Exception as exc:  # noqa: BLE001 - a broker outage must not end the process
+            # The login raised (network down, connection reset, broker unavailable). Stay up in
+            # health-only mode, report the feed down, and keep trying in the background.
+            self._log_feed_retry(exc, 0.0)
+            self._startup_feed_status = "down"
+            self._tasks.append(asyncio.create_task(self._connect_when_available()))
+            return
+        await self._attach_feed(first)
+
+    def _log_feed_retry(self, exc: Exception, next_wait_seconds: float) -> None:
+        logger.warning(
+            "feed_connect_failed",
+            extra={"error": f"{type(exc).__name__}: {exc}", "retry_in_seconds": next_wait_seconds},
+        )
+
+    async def _connect_when_available(self) -> None:
+        first = await connect_with_retry(
+            lambda: build_feed(self.settings, self.clock),
+            on_failure=self._log_feed_retry,
+            wait_first=True,  # start() has just failed once; do not log in again straight away
+        )
+        try:
+            await self._attach_feed(first)
+        except Exception:  # noqa: BLE001 - a task's error would otherwise vanish unlogged
+            logger.exception("feed_attach_failed")
+
+    async def _attach_feed(self, first: TickFeed | None) -> None:
         self._connection = (
             ResilientFeed(first, lambda: build_feed(self.settings, self.clock), self.clock)
             if first is not None
