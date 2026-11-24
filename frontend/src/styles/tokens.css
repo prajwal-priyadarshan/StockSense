@@ -1,55 +1,74 @@
-/* StockSense design tokens (docs/UI-SPEC.md §4). Copied verbatim; this is the entire design
-   system - every component reads these custom properties and none hard-codes a colour, size or
-   spacing value (see §15 enhancement hook 1). */
+/* StockSense design tokens: the "Nova" theme (docs/UI-SPEC.md §4). Near-black surfaces, warm
+   white text, one amber accent that carries the brand glow, and glass (translucent) panels with
+   pill-shaped controls. This is the entire design system: every component reads these custom
+   properties and none hard-codes a colour, size or spacing value (see §15 enhancement hook 1). */
 
 :root {
-  /* Surfaces and text — monochrome */
+  /* Surfaces and text. Warm neutrals, never pure white on pure black. */
+  --bg:            #050506;
+  --bg-subtle:     rgba(255, 255, 255, 0.035);   /* glass panel */
+  --bg-inset:      rgba(255, 255, 255, 0.06);    /* hover, selected, loading block */
+  --bg-solid:      #0d0c0b;                      /* where a panel must be opaque (menus, dialogs) */
+  --border:        rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text:          #f6efe6;
+  --text-muted:    #a8a096;
+  --text-faint:    #6e675f;
+
+  /* Meaning: colour that carries information. Amber is the brand and the only accent. */
+  --up:      #62d394;   /* price or probability up */
+  --down:    #ff7a6b;   /* price or probability down */
+  --warn:    #ffb454;   /* stale, degraded, quota */
+  --accent:  #ffa94d;   /* links, focus, the active state */
+
+  /* The accretion-disk ramp, hot core to cool rim. Used by the hero swirl and the gradient text. */
+  --glow-1: #fff1d6;
+  --glow-2: #ffc880;
+  --glow-3: #ff9d4a;
+  --glow-4: #e8641f;
+  --glow-5: #8f2f0a;
+  --accent-gradient: linear-gradient(100deg, var(--glow-1) 0%, var(--glow-2) 35%, var(--glow-3) 100%);
+
+  /* The cream call-to-action */
+  --cta-bg:   linear-gradient(180deg, #fff6e6 0%, #f3dfbf 100%);
+  --cta-text: #1b150d;
+
+  /* Type. Headlines are light and tightly tracked; numbers are mono with tabular figures. */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  --fs-xs: 11px;  --fs-sm: 12px;  --fs-md: 14px;
+  --fs-lg: 17px;  --fs-xl: 24px;  --fs-2xl: 32px;  --fs-hero: clamp(38px, 5vw, 72px);
+  --lh-tight: 1.1; --lh-normal: 1.55;
+  --tracking-tight: -0.03em;
+
+  /* Space: a 4px scale, nothing between */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
+  --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 72px;
+
+  /* Shape. Controls are pills, panels are softly rounded. */
+  --radius:      12px;
+  --radius-lg:   20px;
+  --radius-pill: 999px;
+  --border-w: 1px;
+  --transition: 180ms ease-out;
+  --max-content: 1400px;
+  --shadow-glow: 0 0 0 1px var(--border), 0 10px 40px -12px rgba(255, 140, 60, 0.18);
+}
+
+/* The Nova theme is dark. A light variant is kept for anyone who sets data-theme="light". */
+:root[data-theme="light"] {
   --bg:            #ffffff;
   --bg-subtle:     #f7f7f8;
   --bg-inset:      #efeff1;
+  --bg-solid:      #ffffff;
   --border:        #e2e2e5;
   --border-strong: #c9c9ce;
   --text:          #16161a;
   --text-muted:    #6b6b73;
   --text-faint:    #9a9aa2;
-
-  /* Meaning — the only colours in the product */
-  --up:      #15803d;   /* price or probability up */
-  --down:    #b91c1c;   /* price or probability down */
-  --warn:    #a16207;   /* stale, degraded, quota */
-  --accent:  #1d4ed8;   /* links and focus only */
-
-  /* Type */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-  --fs-xs: 11px;  --fs-sm: 12px;  --fs-md: 13px;
-  --fs-lg: 16px;  --fs-xl: 20px;  --fs-2xl: 26px;
-  --lh-tight: 1.25; --lh-normal: 1.5;
-
-  /* Space — a 4px scale, nothing between */
-  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
-  --s-5: 24px; --s-6: 32px; --s-7: 48px;
-
-  /* Other */
-  --radius: 4px;
-  --border-w: 1px;
-  --transition: 150ms ease-out;
-  --max-content: 1400px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg:            #0f0f11;
-    --bg-subtle:     #17171a;
-    --bg-inset:      #1f1f23;
-    --border:        #2a2a30;
-    --border-strong: #3d3d45;
-    --text:          #ececf0;
-    --text-muted:    #9a9aa4;
-    --text-faint:    #6b6b75;
-    --up:     #4ade80;
-    --down:   #f87171;
-    --warn:   #fbbf24;
-    --accent: #7ba2f7;
-  }
+  --up:     #15803d;
+  --down:   #b91c1c;
+  --warn:   #a16207;
+  --accent: #b45309;
+  --cta-text: #1b150d;
 }
