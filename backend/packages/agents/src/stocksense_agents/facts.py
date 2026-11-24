@@ -19,6 +19,11 @@ SCENARIO_LABELS: Mapping[str, str] = {
 }
 
 
+def _range_bound(probs: Mapping[str, float]) -> str:
+    """ "range-bound 72%, " when stored, else nothing (older rows have no range share)."""
+    return f"range-bound {probs['range']:.0%}, " if "range" in probs else ""
+
+
 def sessions(count: int) -> str:
     """ "1 session" or "5 sessions": a horizon of one session is not "1 sessions"."""
     return f"{count} session" if count == 1 else f"{count} sessions"
@@ -65,7 +70,7 @@ def screener_facts(rows: Sequence[Mapping[str, Any]], *, horizon: int, side: str
                 fact_id=f"F{len(facts) + 1}",
                 text=f"{row['symbol']} over {sessions(horizon)}: {side} score "
                 f"{float(row['score']):+.2f} (re-rating {probs['rerate']:.0%}, "
-                f"de-rating {probs['derate']:.0%}).",
+                f"{_range_bound(probs)}de-rating {probs['derate']:.0%}).",
             )
         )
     return facts
