@@ -21,13 +21,22 @@ logger = logging.getLogger(__name__)
 SYSTEM_PROMPT = (
     "You explain a stock's computed belief to a retail reader. Use only the numbered facts. "
     "Cite each fact you use as [F1], [F2] and so on. Do not introduce any number that is not in "
-    "the facts, do not predict prices, and do not recommend a trade."
+    "the facts, do not predict prices, and do not recommend a trade. Re-rating, range-bound and "
+    "de-rating are the model's own scenario probabilities for the stock's price over the stated "
+    "horizon, not analyst opinions: never mention analysts, upgrades or downgrades unless a fact "
+    "does."
 )
 _CITATION = re.compile(r"\[F(\d+)\]")
 # The Narrator explains; it never recommends a trade or promises an outcome.
 _RECOMMENDATION = re.compile(
     r"\b(buy|sell|hold|accumulate|target price|guaranteed|sure to|will reach)\b", re.IGNORECASE
 )
+
+
+# Words that would attribute the numbers to a source the facts never name. The numbers can all be
+# right while the story is invented (the scenario probabilities are the model's, not analysts'),
+# which the number check cannot see. Allowed only when a fact itself uses the word.
+_INVENTED_SOURCE = re.compile(r"\b(analysts?|upgrad\w*|downgrad\w*|brokerages?)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -61,6 +70,9 @@ def check_narrative(text: str, facts: list[Fact]) -> list[str]:
             problems.append(f"citation to unknown fact F{cited}")
     for word in sorted({m.group(0).lower() for m in _RECOMMENDATION.finditer(text)}):
         problems.append(f"recommendation language: {word}")
+    in_facts = {m.group(0).lower() for m in _INVENTED_SOURCE.finditer(_fact_block(facts))}
+    for word in sorted({m.group(0).lower() for m in _INVENTED_SOURCE.finditer(text)} - in_facts):
+        problems.append(f"unsupported term: {word}")
     return problems
 
 

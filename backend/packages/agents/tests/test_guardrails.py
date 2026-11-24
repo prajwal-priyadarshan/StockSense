@@ -306,3 +306,23 @@ def test_a_rejected_model_answer_is_logged_with_its_text(caplog: pytest.LogCaptu
     record = next(r for r in caplog.records if r.getMessage() == "narrative_rejected")
     assert "unsupported number 99%" in str(record.__dict__["problems"])
     assert "Re-rating is 99%" in str(record.__dict__["text"])
+
+
+def test_a_claim_the_facts_never_make_is_rejected() -> None:
+    # The numbers can all be right while the story is invented: the facts are the model's own
+    # scenario probabilities, not analyst opinions.
+    facts = [Fact("F1", "INFY over 5 sessions: re-rating probability 14%.")]
+    problems = check_narrative("14% of analysts upgrade INFY [F1].", facts)
+    assert "unsupported term: analysts" in problems
+    assert "unsupported term: upgrade" in problems
+
+
+def test_such_a_term_is_allowed_when_a_fact_uses_it() -> None:
+    facts = [Fact("F1", "The news item says analysts upgraded INFY, a 14% move.")]
+    assert check_narrative("Analysts upgraded INFY [F1], a 14% move.", facts) == []
+
+
+def test_the_prompt_says_what_the_scenario_probabilities_are() -> None:
+    from stocksense_agents.narrator import SYSTEM_PROMPT
+
+    assert "not analyst" in SYSTEM_PROMPT.lower()
