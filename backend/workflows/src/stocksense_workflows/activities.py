@@ -94,17 +94,21 @@ async def refresh_daily_bars(as_of_iso: str | None) -> dict[str, Any]:
     now = clock.now()
     as_of = date.fromisoformat(as_of_iso) if as_of_iso else now.astimezone(IST).date()
     if as_of.weekday() >= 5 or as_of in load_holidays():
-        # Nothing to forecast, but this is the only job that pulls daily bars, and a run that was
-        # delayed (the stack was off at 16:00) can land on a closed day. Use it to heal sessions
-        # missed in the meantime: the short look-back skips bars already stored. Never let this
-        # best-effort pass fail the run, or Temporal would retry a no-op for hours.
+        # Nothing to forecast. But this is the only job that pulls daily bars, and the schedule
+        # starts it with no date, so a run delayed by the stack being off (the one case where the
+        # date it lands on is wrong) can fall on a closed day. For that undated run, heal the
+        # sessions missed in the meantime: the short look-back skips bars already stored. A run for
+        # an explicit date is a deliberate request and stays a clean no-op with no broker login.
+        # The heal is best-effort: it never fails the run, or Temporal would retry a no-op
+        # for hours.
         skipped: dict[str, Any] = {"as_of": as_of.isoformat(), "skipped": "not a trading day"}
-        try:
-            healed = await _refresh_recent_bars(now, as_of)
-            skipped["healed"] = healed.written
-        except Exception as error:  # noqa: BLE001 - reported in the result, never raised
-            skipped["healed"] = 0
-            skipped["heal_error"] = f"{type(error).__name__}: {error}"
+        if as_of_iso is None:
+            try:
+                healed = await _refresh_recent_bars(now, as_of)
+                skipped["healed"] = healed.written
+            except Exception as error:  # noqa: BLE001 - reported in the result, never raised
+                skipped["healed"] = 0
+                skipped["heal_error"] = f"{type(error).__name__}: {error}"
         return skipped
 
     result = await _refresh_recent_bars(now, as_of)

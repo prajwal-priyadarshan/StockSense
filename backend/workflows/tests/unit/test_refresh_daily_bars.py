@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -50,27 +50,49 @@ class _Calls:
         monkeypatch.setattr(activities, "refresh_daily", refresh_daily)
 
 
-def _run(as_of: str) -> dict[str, Any]:
+class _Clock:
+    """A scheduled run that fires late: 16:00 IST on the holiday."""
+
+    def now(self) -> datetime:
+        return datetime(2026, 11, 24, 10, 30, tzinfo=UTC)
+
+
+def _run(as_of: str | None) -> dict[str, Any]:
     return asyncio.run(activities.refresh_daily_bars(as_of))
 
 
-@pytest.mark.parametrize("closed_day", [HOLIDAY, WEEKEND])
-def test_a_closed_day_still_refreshes_recent_bars_and_is_still_skipped(
-    monkeypatch: pytest.MonkeyPatch, closed_day: str
+def test_a_scheduled_run_on_a_closed_day_still_refreshes_recent_bars(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The schedule starts the workflow with no date, so the activity uses the day it runs on. A run
+    # delayed onto a holiday must still heal the sessions missed while the stack was off.
     calls = _Calls(coverage=0)  # nobody has a bar for a closed day, and that must not matter
     calls.install(monkeypatch)
-    result = _run(closed_day)
+    monkeypatch.setattr(activities, "LiveClock", _Clock)
+    result = _run(None)
     assert result["skipped"] == "not a trading day"
     assert result["healed"] == 300
-    assert calls.refreshed == [date.fromisoformat(closed_day)]
+    assert calls.refreshed == [date.fromisoformat(HOLIDAY)]
 
 
-def test_a_broker_failure_on_a_closed_day_is_reported_not_raised(
+@pytest.mark.parametrize("closed_day", [HOLIDAY, WEEKEND])
+def test_a_run_for_an_explicit_closed_day_is_a_clean_no_op(
+    monkeypatch: pytest.MonkeyPatch, closed_day: str
+) -> None:
+    # A deliberate request for a closed day must not log in to the broker.
+    calls = _Calls()
+    calls.install(monkeypatch)
+    result = _run(closed_day)
+    assert result == {"as_of": closed_day, "skipped": "not a trading day"}
+    assert calls.refreshed == []
+
+
+def test_a_broker_failure_on_a_scheduled_closed_day_is_reported_not_raised(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _Calls(fail_login=True).install(monkeypatch)
-    result = _run(HOLIDAY)
+    monkeypatch.setattr(activities, "LiveClock", _Clock)
+    result = _run(None)
     assert result["skipped"] == "not a trading day"
     assert result["healed"] == 0
     assert "Connection reset" in result["heal_error"]
