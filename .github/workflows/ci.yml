@@ -46,6 +46,9 @@ jobs:
       - name: Frontend API types up to date
         run: uv run scripts/export_ts_types --check
 
+      - name: Event catalogue up to date
+        run: uv run scripts/export_event_catalogue --check
+
   # The tenancy lint and the row-level-security isolation tests need a real database: they apply
   # every migration to a scratch database and connect as a restricted role. On the plain `backend`
   # job they skip, so this job is what makes them a gate.
