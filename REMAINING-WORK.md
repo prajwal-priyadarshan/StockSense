@@ -1061,6 +1061,17 @@ workflow, a frontend test.
   evidence, native mobile client, physical isolation for a tenant that needs it, multi-member workspace features.
 - [ ] Q-13 Two things the docs say must **not** be built without their own ADR: automatic no-approval execution, and any cross-tenant aggregate.
 
+Found and handled in the 2026-11-24 health check (branch `fix/no-edge-when-evidence-ignored`). The first five are done; the last three stay open.
+
+- [x] Q-14 (done 2026-11-24, `17eb69c`) A belief's version did not include its no-edge outcome, so a belief written while data was stale kept its ledger row (one row per version) after the data was fresh, and the screener, which reads the ledger, stayed empty. The outcome is now part of the version.
+- [x] Q-15 (done 2026-11-24, `9be7f0f`) A fitted tempering tau of 0 (5 and 20 sessions since July 2026) made every symbol's belief the same base rate, and the screener listed them all as calls. Such a horizon is now marked no edge. This is the same weakness as E-36 and E-37; the cure is better evidence, not a different threshold.
+- [x] Q-16 (done 2026-11-24, `9da08be`, `99fcfa5`) Dashboard fixed to the 5-day horizon with a message saying no beliefs existed. It now opens on 1 day, has a 1d / 5d / 20d switcher, and says when every belief is no edge.
+- [x] Q-17 (done 2026-11-24, `7d2e54e`) The daily end-of-day run uses the day its activity executes. After a delay it landed on a holiday and skipped the bar refresh, so missed sessions were never healed. A closed day now runs the look-back refresh too. Starting the run with the schedule's own date is still better (see Q-19).
+- [x] Q-18 (done 2026-11-24, `af0b59f`) `run_services start` stopped at the first failure, and tick_ingest (which logs in to the broker) starts first, so a broker outage took the whole stack down. tick_ingest is now optional: reported as degraded, the rest starts, and a later `start` retries it.
+- [ ] Q-19 Start `EodWorkflow` with the scheduled date instead of `None`, so a delayed run forecasts the day it was scheduled for. Needs a decision on how a catch-up run labels its forecasts (`origin`, `known_time`).
+- [ ] Q-20 tick_ingest exits when the broker login fails at startup. It should stay up, report not-ready and retry the login with back-off, so the feed recovers without a manual `start`.
+- [ ] Q-21 Smaller UI items: the stock page's evidence table has no time column, so repeated intraday signals look duplicated; chat says "over 1 sessions".
+
 ---
 
 ## 20. Suggested build order (dependency-ordered, free-first)
