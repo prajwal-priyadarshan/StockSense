@@ -83,6 +83,31 @@ def test_a_number_that_only_rounds_to_a_fact_is_flagged_at_the_answer_precision(
     assert unsupported_numbers("0.61234", "value 0.6100") == ["0.61234"]
 
 
+FACTS_TEXT = "F1: rerate probability 14%. F2: range probability 72%. F3: derate probability 13%."
+
+
+def test_numbered_list_markers_are_not_claims() -> None:
+    # A model that lays an answer out as "1. ... 2. ... 3." is numbering its points, not stating
+    # figures. Rejecting those answers threw away good ones for the template.
+    answer = "1. Re-rating is 14%.\n2. Range-bound is 72%.\n3. De-rating is 13%."
+    assert unsupported_numbers(answer, FACTS_TEXT) == []
+
+
+def test_a_list_marker_does_not_hide_an_invented_number() -> None:
+    assert unsupported_numbers("1. Re-rating is 99%.", FACTS_TEXT) == ["99%"]
+
+
+def test_only_sequential_markers_are_ignored() -> None:
+    # A line that opens with a number that is not the next list marker is still a claim.
+    assert unsupported_numbers("1. Re-rating is 14%.\n7. is also high", FACTS_TEXT) == ["7"]
+    assert unsupported_numbers("There were 2. things", FACTS_TEXT) == ["2"]
+
+
+def test_a_second_list_may_restart_at_one() -> None:
+    answer = "1. Re-rating is 14%.\n2. Range is 72%.\n\nThen:\n1. De-rating is 13%."
+    assert unsupported_numbers(answer, FACTS_TEXT) == []
+
+
 # --- narrator: model text is checked, and a failed check falls back to the template -------------
 
 
