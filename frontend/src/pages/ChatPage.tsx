@@ -7,6 +7,14 @@ import { sseFetch } from "../lib/sseFetch";
 import { copy } from "../copy";
 import type { ChatSessionCreated } from "../types/api";
 
+/** Questions the chat can answer, one per kind of thing it knows. They fill the box; the user sends. */
+const STARTERS = [
+  "Which stocks lean towards re-rating at the 1 day horizon?",
+  "What is the belief for RELIANCE at 5 days?",
+  "Compare TCS and INFY",
+  "How well calibrated is the model?",
+];
+
 interface Message {
   role: "user" | "assistant";
   content: string;
@@ -126,21 +134,32 @@ export function ChatPage() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", maxHeight: "calc(100vh - 120px)" }}>
-      <div style={{ flex: 1, overflow: "auto", display: "flex", flexDirection: "column", gap: "var(--s-3)" }} aria-live="polite">
-        {messages.length === 0 && <p className="muted">Ask about a symbol's belief, forecast, evidence or the screener.</p>}
+    <div className="chat">
+      <div className="chat-log" aria-live="polite">
+        {messages.length === 0 && (
+          <div className="chat-empty">
+            <p className="muted">Ask about a symbol's belief, forecast, evidence or the screener.</p>
+            <div className="starters">
+              {STARTERS.map((question) => (
+                <button
+                  key={question}
+                  type="button"
+                  data-starter=""
+                  disabled={!sessionId}
+                  onClick={() => {
+                    setDraft(question);
+                    boxRef.current?.focus();
+                  }}
+                >
+                  {question}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {messages.map((m, i) => (
-          <div key={i} data-role={m.role} style={{ textAlign: m.role === "user" ? "right" : "left" }}>
-            <div
-              style={{
-                display: "inline-block",
-                maxWidth: "70%",
-                padding: "var(--s-2) var(--s-3)",
-                border: m.role === "assistant" ? "var(--border-w) solid var(--border)" : "none",
-                borderRadius: "var(--radius)",
-                background: m.role === "user" ? "var(--bg-subtle)" : "transparent",
-              }}
-            >
+          <div key={i} data-role={m.role} className={`turn turn--${m.role}`}>
+            <div className={`bubble bubble--${m.role}`}>
               {m.role === "assistant" && m.content ? (
                 <ChatText text={m.content} facts={m.facts} />
               ) : (
@@ -149,7 +168,7 @@ export function ChatPage() {
                 </p>
               )}
               {m.source && (
-                <p className="muted" style={{ margin: "var(--s-1) 0 0", fontSize: "var(--fs-xs)" }}>
+                <p className="chat-meta">
                   source: {m.source}
                   {m.source === "template" && m.reasons && m.reasons.length > 0 && (
                     <>
@@ -165,11 +184,11 @@ export function ChatPage() {
         <div ref={bottomRef} />
       </div>
       <form
+        className="chat-form"
         onSubmit={(e) => {
           e.preventDefault();
           send();
         }}
-        style={{ display: "flex", gap: "var(--s-2)", marginTop: "var(--s-3)" }}
       >
         <textarea
           ref={boxRef}
@@ -179,17 +198,8 @@ export function ChatPage() {
           disabled={!sessionId || sending}
           placeholder="Ask a question…"
           rows={2}
-          style={{
-            flex: 1,
-            resize: "vertical",
-            padding: "var(--s-2)",
-            border: "var(--border-w) solid var(--border-strong)",
-            borderRadius: "var(--radius)",
-            background: "var(--bg)",
-            color: "var(--text)",
-          }}
         />
-        <button type="submit" disabled={!sessionId || sending || !draft.trim()}>
+        <button type="submit" className="btn-cta" disabled={!sessionId || sending || !draft.trim()}>
           Send
         </button>
       </form>

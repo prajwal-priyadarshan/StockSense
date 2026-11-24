@@ -46,21 +46,13 @@ export function TradingPage() {
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: "var(--s-4)", marginBottom: "var(--s-5)" }}>
-        <h1 style={{ fontSize: "var(--fs-xl)", margin: 0 }}>Trading</h1>
+      <div className="page-head">
+        <h1 className="page-title">Trading</h1>
         <ModeBadge mode={mode} />
         <button
           type="button"
           onClick={() => setKillDialogOpen(true)}
-          style={{
-            marginLeft: "auto",
-            border: "var(--border-w) solid var(--border-strong)",
-            borderRadius: "var(--radius)",
-            padding: "var(--s-1) var(--s-3)",
-            background: killSwitch.data?.active ? "var(--down)" : "transparent",
-            color: killSwitch.data?.active ? "#fff" : "inherit",
-            cursor: "pointer",
-          }}
+          className={`kill ${killSwitch.data?.active ? "kill--armed" : ""}`}
         >
           Kill switch: {killSwitch.data ? (killSwitch.data.active ? "armed" : "off") : "—"}
         </button>
@@ -76,26 +68,19 @@ export function TradingPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Confirm kill switch"
-          style={{
-            border: "var(--border-w) solid var(--border-strong)",
-            borderRadius: "var(--radius)",
-            padding: "var(--s-4)",
-            marginBottom: "var(--s-5)",
-            background: "var(--bg-subtle)",
-          }}
+          className="card confirm"
         >
           <p>{killSwitch.data?.active ? "Disarm" : "Arm"} the kill switch? Arming cancels every open order.</p>
-          <label style={{ display: "block", marginBottom: "var(--s-2)" }}>
+          <label className="field">
             <span className="muted">Reason</span>
-            <input value={killReason} onChange={(e) => setKillReason(e.target.value)} style={{ display: "block", width: "100%" }} />
+            <input value={killReason} onChange={(e) => setKillReason(e.target.value)} />
           </label>
-          <label style={{ display: "block", marginBottom: "var(--s-3)" }}>
+          <label className="field">
             <span className="muted">Password (re-authentication)</span>
             <input
               type="password"
               value={killPassword}
               onChange={(e) => setKillPassword(e.target.value)}
-              style={{ display: "block", width: "100%" }}
             />
           </label>
           {setKillSwitch.isError && (
@@ -103,7 +88,7 @@ export function TradingPage() {
               {setKillSwitch.error instanceof ApiError ? setKillSwitch.error.detail : copy.unexpectedError("n/a")}
             </p>
           )}
-          <div style={{ display: "flex", gap: "var(--s-2)" }}>
+          <div className="row">
             <button type="button" onClick={confirmKillSwitch} disabled={setKillSwitch.isPending || !killReason || !killPassword}>
               Confirm
             </button>
@@ -114,8 +99,8 @@ export function TradingPage() {
         </div>
       )}
 
-      <section style={{ marginBottom: "var(--s-6)" }}>
-        <h2 style={{ fontSize: "var(--fs-lg)" }}>Proposals</h2>
+      <section className="block">
+        <h2 className="section-title">Proposals</h2>
         {proposals.isLoading && <LoadingBlock height={240} label="Loading proposals" />}
         {proposals.isError && (
           <ErrorState
@@ -125,15 +110,7 @@ export function TradingPage() {
         )}
         {proposals.data && proposals.data.length === 0 && <EmptyState message="No proposals awaiting approval." />}
         {proposals.data?.map((p) => (
-          <div
-            key={p.proposal_id}
-            style={{
-              border: "var(--border-w) solid var(--border)",
-              borderRadius: "var(--radius)",
-              padding: "var(--s-3)",
-              marginBottom: "var(--s-3)",
-            }}
-          >
+          <div key={p.proposal_id} className="card proposal">
             <p style={{ margin: 0 }}>
               <strong>{p.side.toUpperCase()}</strong> {formatQuantity(p.quantity)} {p.symbol} @ {formatMoney(p.limit_price)} (
               {p.state})
@@ -151,7 +128,7 @@ export function TradingPage() {
               </ul>
             )}
             {p.state === "awaiting_approval" && (
-              <div style={{ display: "flex", gap: "var(--s-2)" }}>
+              <div className="row">
                 <button type="button" onClick={() => setConfirming({ proposalId: p.proposal_id, decision: "approve" })}>
                   Approve
                 </button>
@@ -175,8 +152,8 @@ export function TradingPage() {
         ))}
       </section>
 
-      <section>
-        <h2 style={{ fontSize: "var(--fs-lg)" }}>Orders</h2>
+      <section className="block">
+        <h2 className="section-title">Orders</h2>
         {orders.isLoading && <LoadingBlock height={240} label="Loading orders" />}
         {orders.isError && (
           <ErrorState

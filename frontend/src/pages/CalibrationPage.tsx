@@ -48,25 +48,27 @@ export function CalibrationPage() {
 
   return (
     <div>
-      <h1 style={{ fontSize: "var(--fs-xl)" }}>Calibration</h1>
-      <p className="muted">
-        {withSampleSize("resolved forecasts", calibration.data.resolved_forecasts)}
-      </p>
+      <div className="page-head">
+        <h1 className="page-title">Calibration</h1>
+        <span className="stat">{withSampleSize("resolved forecasts", calibration.data.resolved_forecasts)}</span>
+      </div>
 
-      <label style={{ display: "block", marginBottom: "var(--s-3)" }}>
-        <span className="muted">Horizon</span>{" "}
-        <select
-          value={horizon}
-          onChange={(e) => setHorizon(e.target.value === "all" ? "all" : Number(e.target.value))}
-        >
-          <option value="all">All</option>
-          {horizons.map((h) => (
-            <option key={h} value={h}>
-              {h}d
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="toolbar">
+        <label className="inline-field">
+          <span className="muted">Horizon</span>
+          <select
+            value={horizon}
+            onChange={(e) => setHorizon(e.target.value === "all" ? "all" : Number(e.target.value))}
+          >
+            <option value="all">All</option>
+            {horizons.map((h) => (
+              <option key={h} value={h}>
+                {h}d
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       <div className="table-scroll">
         <table>
@@ -113,9 +115,9 @@ export function CalibrationPage() {
         </table>
       </div>
 
-      <section style={{ marginTop: "var(--s-6)" }}>
-        <h2 style={{ fontSize: "var(--fs-lg)" }}>Reliability diagram</h2>
-        <p className="muted" title={copy.notComputedYet}>
+      <section className="block">
+        <h2 className="section-title">Reliability diagram</h2>
+        <p className="muted card" title={copy.notComputedYet}>
           {"—"} the API does not return per-bucket reliability data yet, only the headline
           coverage figures in the table above.
         </p>
@@ -133,8 +135,8 @@ function ReliabilitySection() {
   const reliability = useReliability();
   const data = reliability.data;
   return (
-    <section style={{ marginTop: "var(--s-5)" }}>
-      <h2 style={{ fontSize: "var(--fs-lg)" }}>Evidence source reliability</h2>
+    <section className="block">
+      <h2 className="section-title">Evidence source reliability</h2>
       {reliability.isLoading && <LoadingBlock height={80} label="Loading reliability" />}
       {reliability.isError && (
         <ErrorState
@@ -169,7 +171,7 @@ function ReliabilitySection() {
               ))}
             </tbody>
           </table>
-          <p className="muted">
+          <p className="muted note">
             Tempering by horizon:{" "}
             {data.tempering.map((t) => `${t.horizon} sessions ${t.tau.toFixed(2)}`).join(", ")}. A value near
             0 means the evidence adds little over the model alone. Regime-conditioned weights are not built yet.

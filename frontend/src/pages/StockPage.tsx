@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useStockPage, useStockEvidence } from "../queries/useStockPage";
 import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
@@ -57,9 +57,7 @@ function BeliefRow({ belief, forecasts }: { belief: Belief; forecasts: Forecast[
             {belief.no_edge_reasons.length > 0 && (
               <ul style={{ margin: "var(--s-1) 0 0", paddingLeft: "var(--s-4)" }}>
                 {belief.no_edge_reasons.map((r) => (
-                  <li key={r} className="muted">
-                    {r}
-                  </li>
+                  <li key={r}>{r}</li>
                 ))}
               </ul>
             )}
@@ -73,7 +71,7 @@ function BeliefRow({ belief, forecasts }: { belief: Belief; forecasts: Forecast[
           type="button"
           disabled={!forecast}
           onClick={() => setExpanded((e) => !e)}
-          style={{ background: "none", border: "none", color: "var(--accent)", cursor: forecast ? "pointer" : "default" }}
+          className="btn-link"
         >
           {forecast ? (expanded ? "Hide quantiles" : "Show quantiles") : MISSING}
         </button>
@@ -136,12 +134,12 @@ function DeepAnalysisRunner({ symbol }: { symbol: string }) {
   }
 
   return (
-    <div style={{ marginTop: "var(--s-3)" }}>
-      <button type="button" onClick={run} disabled={running}>
+    <div className={`analysis ${stages.length > 0 || narrative || error ? "card" : ""}`}>
+      <button type="button" onClick={run} disabled={running} className="btn-cta">
         {running ? "Running…" : "Run deep analysis"}
       </button>
       {stages.length > 0 && (
-        <ul className="muted" style={{ marginTop: "var(--s-2)" }}>
+        <ul className="muted stages">
           {stages.map((s, i) => (
             <li key={`${s}-${i}`}>{s}</li>
           ))}
@@ -180,21 +178,22 @@ export function StockPage() {
 
   return (
     <div>
-      <header style={{ marginBottom: "var(--s-5)" }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: "var(--s-3)" }}>
-          <h1 style={{ fontSize: "var(--fs-2xl)", margin: 0 }}>{stock.data.symbol}</h1>
-          <span className="numeric" style={{ fontSize: "var(--fs-lg)" }}>
-            {formatPrice(quote.ltp)}
-          </span>
-          <span className={`numeric ${quote.change >= 0 ? "up" : "down"}`}>
+      <header className="stock-head">
+        <Link to="/dashboard" className="muted back">
+          ← Dashboard
+        </Link>
+        <div className="stock-title">
+          <h1 className="page-title">{stock.data.symbol}</h1>
+          <span className="numeric stock-price">{formatPrice(quote.ltp)}</span>
+          <span className={`numeric pill ${quote.change >= 0 ? "up" : "down"}`}>
             {formatChange(quote.change, quote.change_pct)}
           </span>
           <RegimeChip value={null} />
         </div>
       </header>
 
-      <section style={{ marginBottom: "var(--s-6)" }}>
-        <h2 style={{ fontSize: "var(--fs-lg)" }}>Belief</h2>
+      <section className="block">
+        <h2 className="section-title">Belief</h2>
         {sortedBeliefs.length === 0 ? (
           <EmptyState message={copy.beliefsNotAvailable} />
         ) : (
@@ -203,7 +202,7 @@ export function StockPage() {
               <thead>
                 <tr>
                   <th scope="col">Horizon</th>
-                  <th scope="col">5d view</th>
+                  <th scope="col">Scenarios</th>
                   <th scope="col" className="numeric">
                     80% range
                   </th>
@@ -222,8 +221,8 @@ export function StockPage() {
         <DeepAnalysisRunner symbol={stock.data.symbol} />
       </section>
 
-      <section style={{ marginBottom: "var(--s-6)" }}>
-        <h2 style={{ fontSize: "var(--fs-lg)" }}>Evidence</h2>
+      <section className="block">
+        <h2 className="section-title">Evidence</h2>
         {evidence.isLoading && <LoadingBlock height={160} label="Loading evidence" />}
         {evidence.isError && (
           <ErrorState
@@ -278,12 +277,12 @@ export function StockPage() {
         )}
       </section>
 
-      <section style={{ marginBottom: "var(--s-6)" }}>
-        <h2 style={{ fontSize: "var(--fs-lg)" }}>Challenges</h2>
+      <section className="block">
+        <h2 className="section-title">Challenges</h2>
         {sortedBeliefs.every((b) => b.challenges.length === 0) ? (
           <p className="muted">No active challenges.</p>
         ) : (
-          <ul>
+          <ul className="card plain-list">
             {sortedBeliefs.flatMap((b) =>
               b.challenges.map((c) => (
                 <li key={`${b.horizon}-${c}`}>
@@ -295,9 +294,9 @@ export function StockPage() {
         )}
       </section>
 
-      <section>
-        <h2 style={{ fontSize: "var(--fs-lg)" }}>Track record</h2>
-        <p className="muted">
+      <section className="block">
+        <h2 className="section-title">Track record</h2>
+        <p className="muted card">
           Per-symbol coverage and CRPS are not exposed by the API yet - `GET /v1/calibration` reports
           model-wide figures only. See the Calibration page for the model's overall track record.
         </p>

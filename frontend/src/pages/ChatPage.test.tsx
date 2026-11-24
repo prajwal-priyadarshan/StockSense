@@ -58,6 +58,31 @@ describe("ChatPage", () => {
     vi.restoreAllMocks();
   });
 
+  it("offers starter questions that fill the box without sending anything", async () => {
+    mockChat([["done", { source: "template", reasons: [], facts: [] }]]);
+    renderChat();
+    const box = await screen.findByPlaceholderText("Ask a question…");
+    await waitFor(() => expect(box).not.toBeDisabled());
+    const starters = screen.getAllByRole("button").filter((b) => b.getAttribute("data-starter") !== null);
+    expect(starters.length).toBeGreaterThanOrEqual(3);
+    fireEvent.click(starters[0]);
+    expect(box).toHaveValue(starters[0].textContent);
+    // Nothing was sent: only the session was opened.
+    const urls = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.includes("/messages"))).toBe(false);
+  });
+
+  it("hides the starters once a conversation has begun", async () => {
+    mockChat([
+      ["token", { text: "Done." }],
+      ["done", { source: "template", reasons: [], facts: [] }],
+    ]);
+    renderChat();
+    await ask("hi");
+    await screen.findByText("Done.");
+    expect(document.querySelector("[data-starter]")).toBeNull();
+  });
+
   it("renders the model's markdown and citations instead of showing them raw", async () => {
     mockChat([
       ["route", { intent: "belief" }],

@@ -68,7 +68,8 @@ export function Modal({ open, title, onClose, children, variant = "dialog" }: Mo
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(0,0,0,0.4)",
+        background: "rgba(0,0,0,0.62)",
+        backdropFilter: "blur(4px)",
         display: "flex",
         justifyContent: isDrawer ? "flex-end" : "center",
         alignItems: isDrawer ? "stretch" : "center",
@@ -82,11 +83,12 @@ export function Modal({ open, title, onClose, children, variant = "dialog" }: Mo
         aria-labelledby={titleId}
         tabIndex={-1}
         style={{
-          background: "var(--bg)",
+          background: "var(--bg-solid)",
           color: "var(--text)",
           border: "var(--border-w) solid var(--border-strong)",
-          borderRadius: isDrawer ? 0 : "var(--radius)",
-          padding: "var(--s-4)",
+          borderRadius: isDrawer ? 0 : "var(--radius-lg)",
+          padding: "var(--s-5)",
+          boxShadow: "var(--shadow-glow)",
           width: isDrawer ? "min(480px, 100%)" : "min(520px, calc(100% - 32px))",
           maxHeight: "100%",
           overflow: "auto",

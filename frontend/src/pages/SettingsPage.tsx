@@ -17,15 +17,19 @@ const TABS: { name: string; needs: string }[] = [
 export function SettingsPage() {
   return (
     <div>
-      <h1 style={{ fontSize: "var(--fs-xl)" }}>Settings</h1>
-      <p className="muted">Not yet available for this single-user build. Each tab below names what it needs.</p>
-      <ul>
+      <div className="page-head">
+        <h1 className="page-title">Settings</h1>
+      </div>
+      <p className="muted lede">Not yet available for this single-user build. Each tab below names what it needs.</p>
+      <div className="settings-grid">
         {TABS.map((t) => (
-          <li key={t.name} style={{ marginBottom: "var(--s-2)" }}>
-            <strong>{t.name}</strong> <span className="muted">&mdash; needs {t.needs}</span>
-          </li>
+          <article key={t.name} className="card">
+            <h3 className="section-title">{t.name}</h3>
+            <p className="muted">needs {t.needs}</p>
+            <span className="pill">not available yet</span>
+          </article>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }
