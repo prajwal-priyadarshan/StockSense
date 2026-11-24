@@ -231,7 +231,7 @@ Versions come from `uv.lock` and the Compose file.
 | **Redis** | Hot state, idempotency keys, pub/sub, locks | 7 / client 8.1 | 01 | In use |
 | **SeaweedFS** (S3 API) + **boto3** | Raw payloads, recorded sessions, artifacts (replaced MinIO) | latest / 1.43 | 01 | In use |
 | **pgvector** | Semantic search over news and filings (tables and cosine index exist; the embedder is a placeholder hashing function) | n/a | 05 | In use |
-| SQL migrations | Schema evolution, 20 so far | ADR-0011 | 01 | In use |
+| SQL migrations | Schema evolution, 32 so far | ADR-0011 | 01 | In use |
 
 ### Market and alternative data
 
@@ -348,39 +348,41 @@ the next one's prerequisite.
 
 ## Project status
 
-*Last reviewed: 2026-11-16. The full, itemised list of what the docs specify and the code does not
-yet deliver is in [`REMAINING-WORK.md`](REMAINING-WORK.md).*
+*Last reviewed: 2026-11-24. The full, itemised list of what the docs specify and the code does not
+yet deliver is in [`REMAINING-WORK.md`](REMAINING-WORK.md): of its 441 checkable items, 117 are done,
+110 partly done and 214 open.*
 
-The code today is a **single-user, end-of-day, batch** system on top of a **real-time ingestion path
-that has never received a live tick**. The docs describe a continuous, event-driven, multi-tenant
-system; most of that target is not built yet.
+The code today is a **single-user system with a working real-time path**: live ticks have flowed
+since 2026-11-17, an event-driven belief engine keeps beliefs current, and the gateway, chat, alerts
+and paper trading sit on top. Multi-tenancy is built for one deployment. The remaining distance to the
+docs is mostly the work that needs a live account, calendar time, legal sign-off, or a better model.
 
 | Phase | Status | Notes |
 |:-:|---|---|
 | 00 | Done | Constraints verified, ADRs accepted, monorepo, CI. V15 to V18 and V20 still have no named owner |
-| 01 | Part A built, Part B started | Platform code is built. Tenancy foundation started 2026-11-16: platform and tenant schemas, `tenant_id` and forced row-level security on every tenant table, roles, `packages/tenancy`, repositories take a tenant context, and an isolation suite proved against real Postgres. Not built: registration and login, `packages/security` (Argon2, JWT, encryption), quotas, audit-log writer, tenant service. The services still connect as a superuser, which bypasses RLS, so isolation is not yet enforced at runtime |
-| 02 | Built, unverified | The live feed has never delivered a tick, so latency, recorded sessions and dynamic subscription are unverified. Tenant-aware feed not built |
-| 03 | Mostly built (offline) | Features, baselines, GARCH, HMM, conformal, quantile GBM, forecast issue and resolve, Auditor, promotion gate, calibration API and page. The GBM does not beat EWMA-normal, so the gate keeps EWMA-normal. Online regime filter, nowcast, Dagster and an MLflow registry are not built |
-| 04 | Largely built as a batch job | Evidence producers, LR tables, belief update, no-edge, reliability, tempering, screener, evidence endpoint. No event-driven belief engine service, no ranking service, no flow scout, no projection tables. Beliefs are only marginally better than model-only at 1 session and worse at 20 |
-| 05 | Guardrails built, no model ever called | LLM client with budgets, caching, redaction and recording; quote and numeric validation; Conductor rules; Event Analyst and LLM Skeptic (not wired); News Scout (no feed configured); pgvector tables; chat over SSE. No LLM key is configured, no filings scout, no Fundamental or Regime analyst, no agent tools package, no prompts or evals directories |
-| 06 | Partly built | Temporal with DeepAnalysis (3 of 7 stages), Eod and TradeProposal workflows; Sentinel in the EOD batch; WebSocket alert channel. No ChatTurn or Replay workflow, no portfolio sync, no notification centre CRUD |
-| 07 | Built for paper, single user | Policy, Risk Warden (12 rules), OMS state machine, SimBroker, kill switch, reconciliation, paper and replay reports. The 20-session paper period has not run: no proposal clears the entry threshold |
-| 08 | Guards and docs only | Live guards, an order adapter that avoids duplicates, update ledger, pre-session checklist, compliance register, 5 runbooks. Nothing is connected to a live account; all of Gate B is open |
+| 01 | Built for one deployment | Part A (platform) built. Part B: migrations 0021 to 0032, `packages/tenancy`, `security`, `quotas`, `services/tenant`, the gateway accounts API, a hash-chained audit log, two runtime database roles and a CI isolation job. Not built: the usage service, scheduled purge and chain verification, platform-staff login and `/admin/v1`, tenant-scoped prompts and LLM cache |
+| 02 | Built and running | Live ticks flow; 2 of the 5 sessions needed for intraday work are recorded. Not done: replay of a recording, dynamic subscription checks, intraday models, the online regime filter, tenant caps and entitlement checks in the push gateway. The feed service now stays up and retries when the broker login fails |
+| 03 | Mostly built (offline) | Features, baselines, GARCH, HMM, conformal, quantile GBM, forecast issue and resolve, Auditor, promotion gate, calibration API and page, retention and compression. The GBM does not beat EWMA-normal, so the gate keeps EWMA-normal. Online regime filter, nowcast, a Dagster decision and an MLflow registry are not built |
+| 04 | Built, event-driven | An event-driven `belief_engine` with decay tick and rebuild, a ranking service, a technical analyst, reliability and tempering. **Belief quality is the main product risk:** at 5 and 20 sessions the fitted tempering is 0, so evidence adds nothing over the base rate and those horizons are marked no edge; only the 1-day screener carries signal. No flow scout, regime-conditioned likelihood ratios or projections yet |
+| 05 | Guardrails built, model in use | The Groq free tier is configured. Chat answers from the model with number, quote, citation and invented-source checks, and falls back to a plain template with the reason shown. `packages/tools` is built but not wired. No LLM gateway service, filings scout, fundamental or regime analyst, or prompt registry |
+| 06 | Partly built | Temporal EOD schedule (16:00 IST), DeepAnalysis (3 of 7 stages) and TradeProposal workflows, an event-driven Sentinel with rule CRUD, an alert WebSocket. No ChatTurn or Replay workflow, portfolio sync, notification centre or email |
+| 07 | Built for paper | Per-tenant policies, a platform kill switch, 14 Risk Warden rules, OMS state machine, SimBroker, reconciliation, paper and replay reports. The 20-session paper period has not run: no proposal clears the entry threshold |
+| 08 | Guards and docs only | Live guards, an order adapter that avoids duplicates, update ledger, a pre-session checklist, a compliance register and 12 runbooks. Nothing is connected to a live account; all of Gate B is open |
 
-**Verified:** lint, typecheck and the test suite pass (778 passed and 7 skipped on 2026-11-16; the skips are Temporal integration tests that need a local server); Docker infra,
-migrations 0001 to 0020 and topics apply cleanly; Angel One login and historical data work over REST;
-the Nifty 50 backfill holds 12,550 daily and 451,800 one-minute bars; the EOD cycle, calibration,
-Sentinel, trading replay and paper reports have been run against stored bars; a worker killed
-mid-analysis resumes on a real Temporal server.
+**Verified:** lint, type checks and the backend and frontend test suites pass in CI form (`make check`,
+about 1,100 backend tests); the two generated-file checks (`export_api_docs`, `export_ts_types`) pass;
+Docker infra, all 32 migrations and the topics apply cleanly; Angel One login, historical data and the
+live WebSocket work; the EOD cycle, calibration, Sentinel, trading replay and paper reports have been run
+against stored bars; chat, the screener, the stock page, calibration, alerts and the paper trading page
+were exercised in a browser against the running stack.
 
 **Not yet verified:**
 
-- **Live tick feed.** The Angel One WebSocket connects and is then closed by the server. Cause unknown.
-- Dev dashboard, dynamic subscription, tick-to-push latency and feed-status behaviour against real ticks.
-- Minute bars against an independent broker source.
-- **Zero market sessions recorded.** Phase 03 intraday work needs five.
-- **Any real LLM call.** No model key is configured; answer quality, extraction accuracy and cost are unmeasured.
-- **Any live order.** No live broker account has been used.
+- Tick-to-push latency and dynamic subscription against a full session; minute bars against an
+  independent broker source.
+- Only 2 of the 5 recorded market sessions that Phase 03 intraday work needs.
+- Answer quality, extraction accuracy and cost of the model beyond the first evaluation set.
+- Any live order. No live broker account has been used, and live trading is off by design.
 
 Itemised checklists: [`PHASE-02`](docs/PHASE-02-realtime-data.md) §9 and §14,
 [`PHASE-03`](docs/PHASE-03-uncertainty-core.md) §14, and [`REMAINING-WORK.md`](REMAINING-WORK.md).
