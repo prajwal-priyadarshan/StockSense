@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,6 +66,65 @@ describe("DashboardPage", () => {
     await waitFor(() => expect(screen.getByText(/no symbol has an edge/i)).toBeInTheDocument());
     expect(screen.getByText(/50 symbols are marked no edge/i)).toBeInTheDocument();
     expect(screen.queryByText(/has not produced beliefs/i)).not.toBeInTheDocument();
+  });
+
+  it("opens on the 1-day horizon and offers 1d, 5d and 20d", async () => {
+    const empty: ScreenerResponse = { horizon: 1, rerate: [], derate: [], no_edge: 50 };
+    mockFetchSequence([
+      { ok: true, json: empty },
+      { ok: true, json: emptyDashboard },
+    ]);
+    renderDashboard();
+    const oneDay = await screen.findByRole("button", { name: "1d" });
+    expect(oneDay).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "5d" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "20d" })).toHaveAttribute("aria-pressed", "false");
+    const urls = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.includes("/v1/screener?horizon=1"))).toBe(true);
+  });
+
+  it("loads the chosen horizon when a switcher button is pressed, even from an empty list", async () => {
+    // Answer by URL, not by call order: the page asks for a different horizon after the click.
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      const horizon = /horizon=(\d+)/.exec(String(url))?.[1];
+      const body = String(url).includes("/v1/screener")
+        ? { horizon: Number(horizon), rerate: [], derate: [], no_edge: 50 }
+        : emptyDashboard;
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+    }) as unknown as typeof fetch;
+    renderDashboard();
+    fireEvent.click(await screen.findByRole("button", { name: "5d" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "5d" })).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => {
+      const urls = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+      expect(urls.some((u) => u.includes("/v1/screener?horizon=5"))).toBe(true);
+    });
+    expect(await screen.findByText(/no symbol has an edge at 5d/i)).toBeInTheDocument();
+  });
+
+  it("names the horizon in the table's view column", async () => {
+    const screener: ScreenerResponse = {
+      horizon: 1,
+      rerate: [
+        {
+          symbol: "RELIANCE",
+          horizon: 1,
+          score: 0.05,
+          probabilities: { rerate: 0.5, range: 0.3, derate: 0.2 },
+          no_edge: false,
+          reasons: [],
+        },
+      ],
+      derate: [],
+      no_edge: 0,
+    };
+    mockFetchSequence([
+      { ok: true, json: screener },
+      { ok: true, json: emptyDashboard },
+    ]);
+    renderDashboard();
+    expect(await screen.findByRole("columnheader", { name: "1d view" })).toBeInTheDocument();
+    expect(screen.getByText(/1 symbol with an edge at 1d/i)).toBeInTheDocument();
   });
 
   it("shows an error state with a retry button when the screener request fails", async () => {
