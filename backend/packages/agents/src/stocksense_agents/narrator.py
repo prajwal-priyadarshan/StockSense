@@ -8,12 +8,15 @@ the reason is recorded. The template is never empty, so a stock page always has 
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 
 from stocksense_llm_client import LLMGateway, LLMRequest
 
 from stocksense_agents.numbers import unsupported_numbers
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
     "You explain a stock's computed belief to a retail reader. Use only the numbered facts. "
@@ -90,5 +93,10 @@ async def narrate(facts: list[Fact], *, gateway: LLMGateway | None, model: str) 
         return Narrative(fallback, "template", ("model returned no usable text",))
     problems = check_narrative(response.text, facts)
     if problems:
+        # The stored message keeps only the fallback, so keep the rejected text here: a recurring
+        # rejection cannot be diagnosed without seeing what the model wrote.
+        logger.warning(
+            "narrative_rejected", extra={"problems": problems, "text": response.text[:2000]}
+        )
         return Narrative(fallback, "template", tuple(problems))
     return Narrative(response.text.strip(), "llm")

@@ -282,3 +282,27 @@ def test_an_event_claim_only_one_outlet_made_is_downweighted_and_a_corroborated_
     several = run_skeptic(**common, cluster_sources={"story-1": 3})  # type: ignore[arg-type]
     assert not [c for c in several if c.check == "single_source"]
     assert not [c for c in run_skeptic(**common) if c.check == "single_source"]  # no data: no claim
+
+
+def test_a_rejected_model_answer_is_logged_with_its_text(caplog: pytest.LogCaptureFixture) -> None:
+    # The stored message only keeps the fallback, so without this the rejected text is lost and a
+    # recurring rejection cannot be diagnosed.
+    facts = [Fact("F1", "rerate probability 14%.")]
+
+    @dataclass
+    class _Gateway:
+        async def complete(self, request: LLMRequest) -> LLMResponse:
+            return LLMResponse(
+                text="Re-rating is 99% likely, as the facts show [F1].",
+                model="m",
+                input_tokens=1,
+                output_tokens=1,
+                cost_usd=0.0,
+            )
+
+    with caplog.at_level("WARNING", logger="stocksense_agents.narrator"):
+        result = asyncio.run(narrate(facts, gateway=_Gateway(), model="m"))  # type: ignore[arg-type]
+    assert result.source == "template"
+    record = next(r for r in caplog.records if r.getMessage() == "narrative_rejected")
+    assert "unsupported number 99%" in str(record.__dict__["problems"])
+    assert "Re-rating is 99%" in str(record.__dict__["text"])
