@@ -6,7 +6,7 @@ import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
 import { ScenarioBar } from "../components/data/ScenarioBar";
 import { RegimeChip } from "../components/data/RegimeChip";
-import { formatChange, formatDateIst, formatPrice, MISSING } from "../lib/format";
+import { formatChange, formatDateIst, formatPrice, formatTimestampIst, MISSING } from "../lib/format";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
 import { sseFetch } from "../lib/sseFetch";
@@ -238,6 +238,7 @@ export function StockPage() {
               <thead>
                 <tr>
                   <th scope="col">Date</th>
+                  <th scope="col">Time</th>
                   <th scope="col">Source</th>
                   <th scope="col">Claim</th>
                   <th scope="col">Strength</th>
@@ -260,6 +261,7 @@ export function StockPage() {
                     // list is read-only and never reordered, so an index key is safe here.
                     <tr key={`${e.evidence_key}-${e.valid_date}-${e.cluster_id}-${i}`}>
                       <td>{formatDateIst(e.valid_date)}</td>
+                      <td className="numeric">{formatTimestampIst(e.known_time)}</td>
                       <td>{e.source}</td>
                       <td>{claim}</td>
                       <td>{strength}</td>

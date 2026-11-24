@@ -78,6 +78,18 @@ describe("StockPage", () => {
     expect(await screen.findByText(/evidence has no out-of-sample value at horizon 5/i)).toBeInTheDocument();
   });
 
+  it("shows when each evidence item became known, so repeated signals can be told apart", async () => {
+    mockApi([
+      { ...sameClaim, known_time: "2026-11-18T05:49:02Z" },
+      { ...sameClaim, known_time: "2026-11-18T09:42:02Z" },
+      { ...sameClaim, known_time: null },
+    ]);
+    renderStock();
+    expect(await screen.findByRole("columnheader", { name: "Time" })).toBeInTheDocument();
+    expect(screen.getByText("11:19:02 IST")).toBeInTheDocument();
+    expect(screen.getByText("15:12:02 IST")).toBeInTheDocument();
+  });
+
   it("renders every evidence row, without key collisions, when one claim repeats in a session", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     mockApi([sameClaim, sameClaim, sameClaim]);
