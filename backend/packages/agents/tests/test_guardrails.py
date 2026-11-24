@@ -83,6 +83,31 @@ def test_a_number_that_only_rounds_to_a_fact_is_flagged_at_the_answer_precision(
     assert unsupported_numbers("0.61234", "value 0.6100") == ["0.61234"]
 
 
+FACTS_TEXT = "F1: rerate probability 14%. F2: range probability 72%. F3: derate probability 13%."
+
+
+def test_numbered_list_markers_are_not_claims() -> None:
+    # A model that lays an answer out as "1. ... 2. ... 3." is numbering its points, not stating
+    # figures. Rejecting those answers threw away good ones for the template.
+    answer = "1. Re-rating is 14%.\n2. Range-bound is 72%.\n3. De-rating is 13%."
+    assert unsupported_numbers(answer, FACTS_TEXT) == []
+
+
+def test_a_list_marker_does_not_hide_an_invented_number() -> None:
+    assert unsupported_numbers("1. Re-rating is 99%.", FACTS_TEXT) == ["99%"]
+
+
+def test_only_sequential_markers_are_ignored() -> None:
+    # A line that opens with a number that is not the next list marker is still a claim.
+    assert unsupported_numbers("1. Re-rating is 14%.\n7. is also high", FACTS_TEXT) == ["7"]
+    assert unsupported_numbers("There were 2. things", FACTS_TEXT) == ["2"]
+
+
+def test_a_second_list_may_restart_at_one() -> None:
+    answer = "1. Re-rating is 14%.\n2. Range is 72%.\n\nThen:\n1. De-rating is 13%."
+    assert unsupported_numbers(answer, FACTS_TEXT) == []
+
+
 # --- narrator: model text is checked, and a failed check falls back to the template -------------
 
 
@@ -257,3 +282,47 @@ def test_an_event_claim_only_one_outlet_made_is_downweighted_and_a_corroborated_
     several = run_skeptic(**common, cluster_sources={"story-1": 3})  # type: ignore[arg-type]
     assert not [c for c in several if c.check == "single_source"]
     assert not [c for c in run_skeptic(**common) if c.check == "single_source"]  # no data: no claim
+
+
+def test_a_rejected_model_answer_is_logged_with_its_text(caplog: pytest.LogCaptureFixture) -> None:
+    # The stored message only keeps the fallback, so without this the rejected text is lost and a
+    # recurring rejection cannot be diagnosed.
+    facts = [Fact("F1", "rerate probability 14%.")]
+
+    @dataclass
+    class _Gateway:
+        async def complete(self, request: LLMRequest) -> LLMResponse:
+            return LLMResponse(
+                text="Re-rating is 99% likely, as the facts show [F1].",
+                model="m",
+                input_tokens=1,
+                output_tokens=1,
+                cost_usd=0.0,
+            )
+
+    with caplog.at_level("WARNING", logger="stocksense_agents.narrator"):
+        result = asyncio.run(narrate(facts, gateway=_Gateway(), model="m"))  # type: ignore[arg-type]
+    assert result.source == "template"
+    record = next(r for r in caplog.records if r.getMessage() == "narrative_rejected")
+    assert "unsupported number 99%" in str(record.__dict__["problems"])
+    assert "Re-rating is 99%" in str(record.__dict__["text"])
+
+
+def test_a_claim_the_facts_never_make_is_rejected() -> None:
+    # The numbers can all be right while the story is invented: the facts are the model's own
+    # scenario probabilities, not analyst opinions.
+    facts = [Fact("F1", "INFY over 5 sessions: re-rating probability 14%.")]
+    problems = check_narrative("14% of analysts upgrade INFY [F1].", facts)
+    assert "unsupported term: analysts" in problems
+    assert "unsupported term: upgrade" in problems
+
+
+def test_such_a_term_is_allowed_when_a_fact_uses_it() -> None:
+    facts = [Fact("F1", "The news item says analysts upgraded INFY, a 14% move.")]
+    assert check_narrative("Analysts upgraded INFY [F1], a 14% move.", facts) == []
+
+
+def test_the_prompt_says_what_the_scenario_probabilities_are() -> None:
+    from stocksense_agents.narrator import SYSTEM_PROMPT
+
+    assert "not analyst" in SYSTEM_PROMPT.lower()

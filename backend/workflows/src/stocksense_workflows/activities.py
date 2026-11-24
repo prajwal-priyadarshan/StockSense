@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from stocksense_agents.facts import belief_facts
@@ -33,7 +33,7 @@ from stocksense_data_access import (
 from stocksense_events import EventProducer
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
 from stocksense_price_scout.main import build_client, load_universe
-from stocksense_price_scout.refresh import refresh_daily
+from stocksense_price_scout.refresh import RefreshResult, refresh_daily
 from stocksense_tenancy import TenantContext
 from stocksense_trading.platform_switch import read_platform_switch
 from temporalio import activity
@@ -68,6 +68,19 @@ def _gateway(settings: Settings, clock: LiveClock) -> LLMGateway | None:
     )
 
 
+async def _refresh_recent_bars(now: datetime, as_of: date) -> RefreshResult:
+    """Log in to the broker and pull the recent daily bars for the universe."""
+    settings = _settings()
+    pool = PostgresPool(settings.postgres_dsn)
+    await pool.open()
+    try:
+        client, _window = await asyncio.to_thread(build_client, settings, now)
+        universe = await load_universe(pool, "nifty50", now)
+        return await refresh_daily(client, pool, universe, as_of=as_of, now=now)
+    finally:
+        await pool.close()
+
+
 @activity.defn(name="refresh_daily_bars")
 async def refresh_daily_bars(as_of_iso: str | None) -> dict[str, Any]:
     """Pull the day's daily bars from the broker before the end-of-day cycle forecasts from them.
@@ -81,17 +94,24 @@ async def refresh_daily_bars(as_of_iso: str | None) -> dict[str, Any]:
     now = clock.now()
     as_of = date.fromisoformat(as_of_iso) if as_of_iso else now.astimezone(IST).date()
     if as_of.weekday() >= 5 or as_of in load_holidays():
-        return {"as_of": as_of.isoformat(), "skipped": "not a trading day"}
+        # Nothing to forecast. But this is the only job that pulls daily bars, and the schedule
+        # starts it with no date, so a run delayed by the stack being off (the one case where the
+        # date it lands on is wrong) can fall on a closed day. For that undated run, heal the
+        # sessions missed in the meantime: the short look-back skips bars already stored. A run for
+        # an explicit date is a deliberate request and stays a clean no-op with no broker login.
+        # The heal is best-effort: it never fails the run, or Temporal would retry a no-op
+        # for hours.
+        skipped: dict[str, Any] = {"as_of": as_of.isoformat(), "skipped": "not a trading day"}
+        if as_of_iso is None:
+            try:
+                healed = await _refresh_recent_bars(now, as_of)
+                skipped["healed"] = healed.written
+            except Exception as error:  # noqa: BLE001 - reported in the result, never raised
+                skipped["healed"] = 0
+                skipped["heal_error"] = f"{type(error).__name__}: {error}"
+        return skipped
 
-    settings = _settings()
-    pool = PostgresPool(settings.postgres_dsn)
-    await pool.open()
-    try:
-        client, _window = await asyncio.to_thread(build_client, settings, now)
-        universe = await load_universe(pool, "nifty50", now)
-        result = await refresh_daily(client, pool, universe, as_of=as_of, now=now)
-    finally:
-        await pool.close()
+    result = await _refresh_recent_bars(now, as_of)
     summary = {
         "as_of": as_of.isoformat(),
         "universe": result.universe,

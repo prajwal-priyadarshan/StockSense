@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch, ApiError } from "../lib/apiClient";
+import { ChatText } from "../components/chat/ChatText";
+import { setChatQuota } from "../queries/useChatQuota";
 import { sseFetch } from "../lib/sseFetch";
 import { copy } from "../copy";
 import type { ChatSessionCreated } from "../types/api";
@@ -9,14 +12,16 @@ interface Message {
   content: string;
   source?: string;
   facts?: string[];
+  /** Why the plain facts are shown instead of a model answer, or a note about the data's age. */
+  reasons?: string[];
 }
 
 /**
  * UI-SPEC §6.5 Chat. `POST /v1/chat/sessions` then `POST /v1/chat/sessions/{id}/messages`
  * (`services/gateway/.../routers/chat.py`), the latter streaming SSE `route`/`token`/`done`
  * events. There is no `GET` to list a session's prior messages, so history only exists for the
- * life of this tab, and there is no chat-quota endpoint, so the quota banner from §6.5 is not
- * shown (nothing to read it from honestly).
+ * life of this tab. There is no chat-quota endpoint, but the stream carries a `quota` event with
+ * what is left today; it is published to the query cache and shown in the sidebar.
  *
  * The single pane here covers the spec's "one pane on mobile" case; the two-pane citation layout
  * (clicking `[1]` scrolls a right-hand evidence pane) is not built - citations are not yet
@@ -30,6 +35,8 @@ export function ChatPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     apiFetch<ChatSessionCreated>("/v1/chat/sessions", { method: "POST" })
@@ -40,6 +47,12 @@ export function ChatPage() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  // The box is disabled while an answer streams, which drops focus; give it back so the next
+  // question can be typed straight away.
+  useEffect(() => {
+    if (sessionId && !sending) boxRef.current?.focus();
+  }, [sessionId, sending]);
 
   async function send() {
     if (!sessionId || !draft.trim() || sending) return;
@@ -61,22 +74,37 @@ export function ChatPage() {
               next[next.length - 1] = { ...last, content: last.content + payload.text };
               return next;
             });
+          } else if (evt.event === "quota") {
+            const payload = JSON.parse(evt.data) as { limit: number; remaining: number };
+            setChatQuota(queryClient, { limit: payload.limit, remaining: payload.remaining });
           } else if (evt.event === "done") {
-            const payload = JSON.parse(evt.data) as { source: string; facts: string[] };
+            const payload = JSON.parse(evt.data) as { source: string; reasons?: string[]; facts: string[] };
             setMessages((m) => {
               const next = [...m];
               const last = next[next.length - 1];
-              next[next.length - 1] = { ...last, source: payload.source, facts: payload.facts };
+              next[next.length - 1] = {
+                ...last,
+                source: payload.source,
+                facts: payload.facts,
+                reasons: payload.reasons ?? [],
+              };
               return next;
             });
           }
         },
       );
     } catch (err) {
-      setMessages((m) => [
-        ...m,
-        { role: "assistant", content: err instanceof Error ? err.message : copy.unexpectedError("n/a") },
-      ]);
+      const message = err instanceof Error ? err.message : copy.unexpectedError("n/a");
+      // Put the error where the answer was going to be, instead of leaving an empty bubble above it.
+      setMessages((m) => {
+        const next = [...m];
+        const last = next[next.length - 1];
+        if (last && last.role === "assistant" && !last.content) {
+          next[next.length - 1] = { ...last, content: message };
+          return next;
+        }
+        return [...next, { role: "assistant", content: message }];
+      });
     } finally {
       setSending(false);
     }
@@ -102,7 +130,7 @@ export function ChatPage() {
       <div style={{ flex: 1, overflow: "auto", display: "flex", flexDirection: "column", gap: "var(--s-3)" }} aria-live="polite">
         {messages.length === 0 && <p className="muted">Ask about a symbol's belief, forecast, evidence or the screener.</p>}
         {messages.map((m, i) => (
-          <div key={i} style={{ textAlign: m.role === "user" ? "right" : "left" }}>
+          <div key={i} data-role={m.role} style={{ textAlign: m.role === "user" ? "right" : "left" }}>
             <div
               style={{
                 display: "inline-block",
@@ -113,10 +141,22 @@ export function ChatPage() {
                 background: m.role === "user" ? "var(--bg-subtle)" : "transparent",
               }}
             >
-              <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{m.content || (sending && i === messages.length - 1 ? "…" : "")}</p>
+              {m.role === "assistant" && m.content ? (
+                <ChatText text={m.content} facts={m.facts} />
+              ) : (
+                <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>
+                  {m.content || (sending && i === messages.length - 1 ? "…" : "")}
+                </p>
+              )}
               {m.source && (
                 <p className="muted" style={{ margin: "var(--s-1) 0 0", fontSize: "var(--fs-xs)" }}>
                   source: {m.source}
+                  {m.source === "template" && m.reasons && m.reasons.length > 0 && (
+                    <>
+                      {" "}
+                      &middot; the model's answer was not used ({m.reasons.join("; ")})
+                    </>
+                  )}
                 </p>
               )}
             </div>
@@ -132,6 +172,7 @@ export function ChatPage() {
         style={{ display: "flex", gap: "var(--s-2)", marginTop: "var(--s-3)" }}
       >
         <textarea
+          ref={boxRef}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={handleKeyDown}

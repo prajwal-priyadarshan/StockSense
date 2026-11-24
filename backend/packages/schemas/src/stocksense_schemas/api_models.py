@@ -7,7 +7,7 @@ and sharing models would silently couple them.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
@@ -102,6 +102,9 @@ class EvidenceModel(BaseModel):
     cluster_id: str
     valid_date: date
     half_life_sessions: float
+    # When the evidence became known. The same claim can repeat many times in one session with the
+    # same date and cluster (the intraday producer), and this is what tells those rows apart.
+    known_time: datetime | None = None
     # Past cases behind this evidence's likelihood ratio at the 5 session horizon. None means too
     # few to use (the ratio is 1, so it carries no information): shown as "n too small".
     n_obs: int | None = None

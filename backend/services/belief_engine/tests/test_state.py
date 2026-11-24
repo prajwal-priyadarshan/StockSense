@@ -209,6 +209,49 @@ def test_the_version_changes_only_when_the_inputs_change() -> None:
 # --- the evidence flood (E-40) is the publisher's job; see test_service ---
 
 
+def test_a_belief_that_turns_from_no_edge_to_edge_is_a_new_version() -> None:
+    # The ledger keeps one row per version (ON CONFLICT DO NOTHING). If the version ignored the
+    # no-edge outcome, a belief written while the data was stale would shadow the fresh one for the
+    # whole day, and the screener (which reads the ledger) would keep showing it as no edge.
+    stale = _state(_ev(1))
+    stale.note_bar("INFY", AS_OF - timedelta(days=10))
+    fresh = _state(_ev(1))
+    fresh.note_bar("INFY", AS_OF)
+    a = stale.belief("INFY", 5, AS_OF)
+    b = fresh.belief("INFY", 5, AS_OF)
+    assert a is not None and b is not None
+    assert "market data is stale" in a.no_edge_reasons
+    assert "market data is stale" not in b.no_edge_reasons
+    assert a.version != b.version
+
+
+def test_a_belief_with_an_edge_has_a_version_distinct_from_the_pre_outcome_version() -> None:
+    # Versions written before the outcome joined the hash were digests of the inputs alone. A belief
+    # with no reasons must not hash back to that value, or it would collide with the old stale row.
+    from stocksense_belief_engine.state import _digest
+
+    fresh = _state(*(_ev(n) for n in range(1, 6)))
+    fresh.note_bar("INFY", AS_OF)
+    belief = fresh.belief("INFY", 5, AS_OF)
+    assert belief is not None
+    assert belief.no_edge_reasons == ()
+    inputs_only = _digest(
+        [
+            "INFY",
+            "5",
+            AS_OF.isoformat(),
+            fresh.config.lr.version,
+            repr(fresh.config.tau[5]),
+            *(
+                f"{k[0]}:{k[1]}={fresh.config.reliability[k]!r}"
+                for k in sorted(fresh.config.reliability)
+            ),
+            *(f"ev-{n}" for n in range(1, 6)),
+        ]
+    )
+    assert belief.version != inputs_only
+
+
 def test_the_engine_never_mentions_a_tenant() -> None:
     """Beliefs are class S: shared, market-wide, with no tenant anywhere (E-01)."""
     source = Path(__file__).resolve().parents[1] / "src" / "stocksense_belief_engine"

@@ -14,6 +14,25 @@ _NUMBER = re.compile(
 
 
 _EMBEDDED_DIGITS = re.compile(r"(?<=[A-Za-z_])(\d+)(?=[A-Za-z_])")
+_LIST_MARKER = re.compile(r"^([ \t]*)(\d{1,2})[.)][ \t]+", re.MULTILINE)
+
+
+def _without_list_markers(text: str) -> str:
+    """Blank out the ordinals of a numbered list ("1. ... 2. ..."): they number the points, they
+    are not figures. Only a marker that continues the list (or starts one at 1) counts, so a line
+    that merely opens with some other number is still checked and cannot hide an invented figure."""
+    expected = 1
+    pieces: list[str] = []
+    last = 0
+    for match in _LIST_MARKER.finditer(text):
+        ordinal = int(match.group(2))
+        if ordinal != 1 and ordinal != expected:
+            continue
+        expected = ordinal + 1
+        pieces.append(text[last : match.start(2)])
+        last = match.end()
+    pieces.append(text[last:])
+    return "".join(pieces)
 
 
 def extract_numbers(text: str) -> list[tuple[float, int, bool]]:
@@ -36,7 +55,7 @@ def unsupported_numbers(answer: str, facts: str) -> list[str]:
     # restating that as "a 20-day breakout" is faithful, not invented. They count as supported.
     fact_values += [float(d) for d in _EMBEDDED_DIGITS.findall(facts)]
     violations: list[str] = []
-    for value, decimals, is_percent in extract_numbers(answer):
+    for value, decimals, is_percent in extract_numbers(_without_list_markers(answer)):
         candidates: Iterable[float] = fact_values
         if is_percent:
             candidates = [*fact_values, *(v * 100 for v in fact_values)]

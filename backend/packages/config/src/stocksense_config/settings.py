@@ -173,7 +173,7 @@ class Settings(BaseSettings):
 
     @property
     def auth_disabled(self) -> bool:
-        """True only in `local`: the flag is ignored in every other environment, so auth stays on."""
+        """True only in `local`: the flag is ignored elsewhere, so auth stays on."""
         return self.gateway_auth_disabled and self.stocksense_env is Environment.LOCAL
 
     @model_validator(mode="after")

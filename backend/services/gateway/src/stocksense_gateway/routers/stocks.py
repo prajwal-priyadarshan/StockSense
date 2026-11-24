@@ -105,6 +105,7 @@ async def get_stock_evidence(symbol: str, request: Request, days: int = 30) -> l
             cluster_id=row.cluster_id,
             valid_date=row.valid_date,
             half_life_sessions=row.half_life_sessions,
+            known_time=row.known_time,
             n_obs=observed.get(row.evidence_key),
         )
         for row in rows

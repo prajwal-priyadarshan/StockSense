@@ -87,6 +87,7 @@ export interface EvidenceModel {
   cluster_id: string;
   valid_date: string;
   half_life_sessions: number;
+  known_time?: string | null;
   n_obs?: number | null;
 }
 

@@ -892,7 +892,7 @@ All pages poll with React Query `refetchInterval`; **there is no WebSocket clien
 - [x] J-23 Number and time formatting rules (Indian digit grouping, IST 24-hour, `—` for missing, sample size beside statistics).
   Done: `lib/format.test.ts` pins every row of UI-SPEC §10; it found `formatMoney` dropping paise at or below ₹1,000, now fixed.
 - [ ] J-24 All ten state renderings from UI-SPEC §8, including quota exceeded, suspended and disconnected.
-- [ ] J-25 Copy module covering every message in UI-SPEC §13 (20 lines today).
+- [x] J-25 Copy module covering every message in UI-SPEC §13. Done: `src/copy.ts` (the existing module, which pages already use) now holds all 11 lines, with tests for the wording and the tone rules (`src/copy.test.ts`).
 - [ ] J-26 Dashboard: Regime and Status columns, screener panels, "type `/`" interactions, mobile card mode.
 - [ ] J-27 Dashboard and stock pages for horizons including the **nowcast** row.
 - [ ] J-28 Calibration page: reliability diagram SVG, coverage table, breakdown by regime and by source.
@@ -1060,6 +1060,21 @@ workflow, a frontend test.
 - [ ] Q-12 Backlog candidates named in Phase 08 §15 (after launch): enhanced frontend pass, more evidence sources, universe upgrade, options data as
   evidence, native mobile client, physical isolation for a tenant that needs it, multi-member workspace features.
 - [ ] Q-13 Two things the docs say must **not** be built without their own ADR: automatic no-approval execution, and any cross-tenant aggregate.
+
+Found and handled in the 2026-11-24 health check (branch `fix/no-edge-when-evidence-ignored`). Everything here is done except Q-19, which needs a decision.
+
+- [x] Q-14 (done 2026-11-24, `17eb69c`) A belief's version did not include its no-edge outcome, so a belief written while data was stale kept its ledger row (one row per version) after the data was fresh, and the screener, which reads the ledger, stayed empty. The outcome is now part of the version.
+- [x] Q-15 (done 2026-11-24, `9be7f0f`) A fitted tempering tau of 0 (5 and 20 sessions since July 2026) made every symbol's belief the same base rate, and the screener listed them all as calls. Such a horizon is now marked no edge. This is the same weakness as E-36 and E-37; the cure is better evidence, not a different threshold.
+- [x] Q-16 (done 2026-11-24, `9da08be`, `99fcfa5`) Dashboard fixed to the 5-day horizon with a message saying no beliefs existed. It now opens on 1 day, has a 1d / 5d / 20d switcher, and says when every belief is no edge.
+- [x] Q-17 (done 2026-11-24, `7d2e54e`, `2039f23`) The daily end-of-day run uses the day its activity executes. After a delay it landed on a holiday and skipped the bar refresh, so missed sessions were never healed. An undated (scheduled) run on a closed day now runs the look-back refresh too; a run for an explicit date stays a clean no-op with no broker login. Starting the run with the schedule's own date is still better (see Q-19).
+- [x] Q-18 (done 2026-11-24, `af0b59f`) `run_services start` stopped at the first failure, and tick_ingest (which logs in to the broker) starts first, so a broker outage took the whole stack down. tick_ingest is now optional: reported as degraded, the rest starts, and a later `start` retries it.
+- [ ] Q-19 Start `EodWorkflow` with the scheduled date instead of `None`, so a delayed run forecasts the day it was scheduled for. Needs a decision on how a catch-up run labels its forecasts (`origin`, `known_time`).
+- [x] Q-22 (done 2026-11-24, `9d6aae7`) The chat answer check treated the markers of a numbered list ("1. 2. 3.") as unsupported figures and threw good model answers away for the plain template. A marker is ignored only when it continues a list or starts one at 1, so an invented number cannot hide there.
+- [x] Q-23 (done 2026-11-24, `31d7ba8`, `0557c2c`) The chat page showed raw markdown and citation markers, left an empty bubble above an error, lost focus after each answer, never showed the chat quota the gateway sends, and did not say why the plain template was shown. All fixed, with tests, and checked in the browser.
+- [x] Q-24 (done 2026-11-24, `60ee3cc`, `dc3a6d7`) A chat answer attributed the model's own re-rating and de-rating probabilities to "analysts upgrading and downgrading". The numbers were right, so the number check could not see it. The prompt now says what the probabilities are, an answer that brings in analysts, upgrades, downgrades or brokerages is rejected unless a fact uses the word, and the screener facts include the range-bound share so the model need not work out a remainder.
+- [x] Q-25 (done 2026-11-24, `e1cb002`) A rejected model answer is now logged with the problems found and its text, so a recurring rejection can be diagnosed.
+- [x] Q-20 (done 2026-11-24, `75f6887`) tick_ingest exited when the broker login failed at startup. It now stays up in health-only mode (healthz ok, readyz unhealthy, feed reported down) and reconnects in the background with a back-off from 30 seconds to 15 minutes. Verified by pointing it at a dead broker address. Missing or rejected credentials still stop retrying.
+- [x] Q-21 (done 2026-11-24, `8477d78`, `6013579`, `9e93aa7`) The stock page's evidence table has a Time column (the evidence response gained an optional `known_time`), and chat says "1 session", not "1 sessions".
 
 ---
 

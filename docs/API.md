@@ -180,6 +180,7 @@ Title: StockSense API Gateway
 | `cluster_id` | string | yes |
 | `valid_date` | string | yes |
 | `half_life_sessions` | number | yes |
+| `known_time` | string/null | no |
 | `n_obs` | integer/null | no |
 
 ### ForecastModel

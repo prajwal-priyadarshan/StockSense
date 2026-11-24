@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useScreener } from "../queries/useScreener";
 import { useDashboardQuotes } from "../queries/useDashboard";
@@ -13,7 +13,11 @@ import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
 import type { ScreenerItem } from "../types/api";
 
-const HORIZON = 5; // sessions; matches the gateway dashboard's own default (dashboard.py)
+// Sessions. 1d first: it is the horizon where the model's evidence has out-of-sample value, so the
+// longer ones are often all "no edge" (a fitted tempering tau of 0).
+const HORIZONS = [1, 5, 20] as const;
+type Horizon = (typeof HORIZONS)[number];
+const DEFAULT_HORIZON: Horizon = 1;
 
 type SortKey = "symbol" | "score";
 type SortDir = "asc" | "desc";
@@ -45,7 +49,8 @@ interface Row extends ScreenerItem {
  *    being silently dropped (§1.4 "no edge is a first-class state").
  */
 export function DashboardPage() {
-  const screener = useScreener(HORIZON);
+  const [horizon, setHorizon] = useState<Horizon>(DEFAULT_HORIZON);
+  const screener = useScreener(horizon);
   const dashboard = useDashboardQuotes();
   const quotes = dashboard.data?.quotes;
   const watchedSymbols = useMemo(() => (quotes ?? []).map((q) => q.symbol), [quotes]);
@@ -125,25 +130,52 @@ export function DashboardPage() {
     );
   }
 
-  if (screener.isLoading) {
-    return <LoadingBlock height={480} label="Loading screener" />;
-  }
+  const switcher = (
+    <div role="group" aria-label="Horizon" style={{ display: "flex", gap: "var(--s-2)" }}>
+      {HORIZONS.map((h) => (
+        <button
+          key={h}
+          type="button"
+          aria-pressed={h === horizon}
+          onClick={() => setHorizon(h)}
+          style={{ fontWeight: h === horizon ? 600 : 400 }}
+        >
+          {`${h}d`}
+        </button>
+      ))}
+    </div>
+  );
 
-  if (screener.isError) {
-    const detail = screener.error instanceof ApiError ? screener.error.detail : copy.unexpectedError("n/a");
-    return <ErrorState detail={detail} onRetry={() => screener.refetch()} />;
-  }
-
-  if (rows.length === 0) {
-    return <EmptyState message={copy.screenerEmpty} />;
+  if (screener.isLoading || screener.isError || rows.length === 0) {
+    let body: ReactNode;
+    if (screener.isLoading) {
+      body = <LoadingBlock height={480} label="Loading screener" />;
+    } else if (screener.isError) {
+      const detail = screener.error instanceof ApiError ? screener.error.detail : copy.unexpectedError("n/a");
+      body = <ErrorState detail={detail} onRetry={() => screener.refetch()} />;
+    } else {
+      // Beliefs that are all "no edge" are not the same as no beliefs: say which one this is.
+      const noEdge = screener.data?.no_edge ?? 0;
+      body = <EmptyState message={noEdge > 0 ? copy.screenerAllNoEdge(horizon, noEdge) : copy.screenerEmpty} />;
+    }
+    return (
+      <div>
+        <div style={{ display: "flex", alignItems: "baseline", gap: "var(--s-4)", marginBottom: "var(--s-3)" }}>
+          <h1 style={{ fontSize: "var(--fs-xl)", margin: 0 }}>Dashboard</h1>
+          {switcher}
+        </div>
+        {body}
+      </div>
+    );
   }
 
   return (
     <div>
       <div style={{ display: "flex", alignItems: "baseline", gap: "var(--s-4)", marginBottom: "var(--s-3)" }}>
         <h1 style={{ fontSize: "var(--fs-xl)", margin: 0 }}>Dashboard</h1>
+        {switcher}
         <span className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-          {rows.length} symbols with an edge at {HORIZON}d
+          {rows.length} {rows.length === 1 ? "symbol" : "symbols"} with an edge at {horizon}d
           {screener.data && screener.data.no_edge > 0 && (
             <> &middot; {screener.data.no_edge} more symbols: {copy.noEdgeShort} (not individually listed)</>
           )}
@@ -177,7 +209,7 @@ export function DashboardPage() {
                 Change
               </th>
               <th scope="col">Regime</th>
-              <th scope="col">5d view</th>
+              <th scope="col">{`${horizon}d view`}</th>
               <th scope="col">80% range</th>
               <th scope="col">Status</th>
               {renderSortableHeader("score", "Score", true)}

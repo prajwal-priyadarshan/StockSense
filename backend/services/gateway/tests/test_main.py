@@ -1188,6 +1188,25 @@ def test_evidence_by_id_and_forecast_history() -> None:
         assert history[0]["status"] == "resolved" and history[0]["realised_scenario"] == "range"
 
 
+def test_the_evidence_list_says_when_each_item_became_known() -> None:
+    # The intraday producer repeats one claim many times in a session with the same date and
+    # cluster; the time is what tells those rows apart.
+    from stocksense_data_access.belief_repo import EvidenceRow
+
+    rows = [
+        EvidenceRow(
+            f"ev-{n}", "INFY", "technical.intraday_range_expansion:weak",
+            "technical.intraday_range_expansion", "weak", "technical",
+            "2026-11-17|intraday_price_action", date(2026, 11, 17), NOW, 0.5,
+        )
+        for n in range(2)
+    ]  # fmt: skip
+    app = create_app(_FakeAppState(evidence=rows), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        body = client.get("/v1/stocks/INFY/evidence", headers=_auth_headers()).json()
+    assert [item["known_time"] for item in body] == [NOW.isoformat().replace("+00:00", "Z")] * 2
+
+
 def test_trade_decisions_are_audited_and_a_failed_audit_blocks_the_approval() -> None:
     calls: list[tuple[str, str]] = []
 

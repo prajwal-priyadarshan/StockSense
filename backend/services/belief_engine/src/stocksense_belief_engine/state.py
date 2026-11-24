@@ -259,6 +259,7 @@ class BeliefState:
             total_weight=result.total_weight,
             calibration_failing=config.calibration_failing.get(horizon, False),
             data_stale=(as_of - last_bar).days > STALE_CALENDAR_DAYS,
+            evidence_ignored=tau <= 0.0,
         )
         if is_blocked(challenges):
             blocked_by = sorted({c.check for c in challenges if c.action == "block"})
@@ -273,6 +274,12 @@ class BeliefState:
                 *(f"{k[0]}:{k[1]}={config.reliability[k]!r}" for k in sorted(config.reliability)),
                 *sorted(ev.evidence_id for ev in usable),
                 *(f"challenge:{i}" for i in sorted(self._raised.get(symbol, {}))),
+                # The outcome is part of the identity: the ledger keeps one row per version, so a
+                # belief first written as no edge (stale data) must not shadow the same belief once
+                # the data is fresh.
+                # Always present, even with no reasons: an empty list must still differ from the
+                # versions written before the outcome was part of the identity.
+                f"no_edge:{'|'.join(reasons)}",
             ]
         )
         return LiveBelief(
