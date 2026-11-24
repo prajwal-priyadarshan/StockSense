@@ -4,6 +4,10 @@
 Tracks applied filenames in `ledger.schema_migrations`; each migration runs in its own
 transaction. Safe to re-run — already-applied migrations are skipped.
 
+Also tops up the monthly partitions of `ledger.events` two years ahead on every run. The table is
+partitioned by month and Postgres rejects a row that has no partition; migration 0002 created only
+two months, so without this any writer would start failing a couple of months after the install.
+
 Usage: POSTGRES_DSN=postgresql://... backend/scripts/run_migrations
 """
 
@@ -17,6 +21,7 @@ from pathlib import Path
 import asyncpg
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
+PARTITION_MONTHS_AHEAD = 24
 
 _BOOTSTRAP_SQL = """
 CREATE SCHEMA IF NOT EXISTS ledger;
@@ -25,6 +30,17 @@ CREATE TABLE IF NOT EXISTS ledger.schema_migrations (
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 """
+
+
+async def _ensure_event_partitions(conn: asyncpg.Connection) -> None:
+    """Create any missing monthly partition of ledger.events for the coming two years."""
+    exists = await conn.fetchval("SELECT to_regprocedure('ledger.ensure_events_partition(date)')")
+    if exists is None:
+        return  # a database that has not reached migration 0002 yet
+    await conn.execute(
+        "SELECT ledger.ensure_events_partition((CURRENT_DATE + make_interval(months => g))::date) "
+        f"FROM generate_series(0, {PARTITION_MONTHS_AHEAD}) AS g"
+    )
 
 
 async def run_migrations(dsn: str) -> list[str]:
@@ -46,6 +62,7 @@ async def run_migrations(dsn: str) -> list[str]:
                 )
             applied.append(path.name)
             print(f"applied {path.name}")
+        await _ensure_event_partitions(conn)
     finally:
         await conn.close()
     return applied
