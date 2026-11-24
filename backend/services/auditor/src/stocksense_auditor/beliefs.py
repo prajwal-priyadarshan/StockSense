@@ -378,6 +378,7 @@ async def run_beliefs_for_day(
                 total_weight=result.total_weight,
                 calibration_failing=calibration_failing.get(horizon, False),
                 data_stale=data_stale,
+                evidence_ignored=tempering[horizon] <= 0.0,
             )
             if is_blocked(challenges):
                 blocked_by = sorted({c.check for c in challenges if c.action == "block"})

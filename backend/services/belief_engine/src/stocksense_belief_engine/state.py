@@ -259,6 +259,7 @@ class BeliefState:
             total_weight=result.total_weight,
             calibration_failing=config.calibration_failing.get(horizon, False),
             data_stale=(as_of - last_bar).days > STALE_CALENDAR_DAYS,
+            evidence_ignored=tau <= 0.0,
         )
         if is_blocked(challenges):
             blocked_by = sorted({c.check for c in challenges if c.action == "block"})

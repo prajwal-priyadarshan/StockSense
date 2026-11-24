@@ -55,6 +55,34 @@ def test_thin_evidence_is_no_edge() -> None:
     assert any("insufficient reliable evidence" in r for r in reasons)
 
 
+def test_a_horizon_whose_evidence_is_ignored_is_no_edge() -> None:
+    # tau = 0 means the fit found no out-of-sample value in the evidence, so the belief is just
+    # the base rate and says nothing about this stock.
+    reasons = no_edge_reasons(
+        CLEAR,
+        horizon=5,
+        width80=0.05,
+        total_weight=2.0,
+        calibration_failing=False,
+        data_stale=False,
+        evidence_ignored=True,
+    )
+    assert any("no out-of-sample value" in r for r in reasons)
+
+
+def test_evidence_that_is_used_adds_no_such_reason() -> None:
+    reasons = no_edge_reasons(
+        CLEAR,
+        horizon=5,
+        width80=0.05,
+        total_weight=2.0,
+        calibration_failing=False,
+        data_stale=False,
+        evidence_ignored=False,
+    )
+    assert reasons == []
+
+
 def test_a_range_wider_than_the_horizon_limit_is_no_edge() -> None:
     reasons = no_edge_reasons(
         CLEAR,

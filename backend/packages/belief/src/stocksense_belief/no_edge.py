@@ -20,10 +20,17 @@ def no_edge_reasons(
     total_weight: float,
     calibration_failing: bool,
     data_stale: bool,
+    evidence_ignored: bool = False,
 ) -> list[str]:
+    """`evidence_ignored` is true when the horizon's fitted tempering tau is zero: the fit found no
+    out-of-sample value in the evidence, so every symbol's belief is the same base rate."""
     reasons: list[str] = []
     if data_stale:
         reasons.append("market data is stale")
+    if evidence_ignored:
+        reasons.append(
+            f"evidence has no out-of-sample value at horizon {horizon}; the belief is the base rate"
+        )
     if calibration_failing:
         reasons.append("the production model is failing calibration for this horizon")
     if total_weight < MIN_TOTAL_WEIGHT:
