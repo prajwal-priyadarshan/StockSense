@@ -3,6 +3,7 @@
 from stocksense_clock.base import CancelHandle, Clock
 from stocksense_clock.calendar import (
     IST,
+    calendar_covered_through,
     load_holidays,
     minute_of_session,
     previous_trading_day,
@@ -21,6 +22,7 @@ __all__ = [
     "Clock",
     "LiveClock",
     "ReplayClock",
+    "calendar_covered_through",
     "load_holidays",
     "minute_of_session",
     "previous_trading_day",

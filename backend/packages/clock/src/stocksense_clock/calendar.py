@@ -40,6 +40,15 @@ def load_holidays() -> frozenset[date]:
     return frozenset(date.fromisoformat(entry["date"]) for entry in payload["holidays"])
 
 
+def calendar_covered_through(holidays: frozenset[date] | None = None) -> date:
+    """The last day the bundled holiday list can speak for: the end of the last year it lists
+    holidays for. Past that day every holiday would silently count as a trading day, so callers
+    that must not guess (the pre-session checklist) compare today against it. `date.min` for an
+    empty list."""
+    days = load_holidays() if holidays is None else holidays
+    return date(max(days).year, 12, 31) if days else date.min
+
+
 def session_state(at_utc: datetime, holidays: frozenset[date]) -> MarketSessionState:
     """The NSE equity session state at a UTC instant, given a holiday calendar."""
     if at_utc.tzinfo is None:

@@ -136,3 +136,39 @@ def test_a_down_feed_outside_the_session_does_not_block_and_backups_only_warn() 
         NOW = saved
     assert report.ready  # the feed is expected to be down overnight
     assert [w.name for w in report.warnings] == ["backups current"]  # a warning, not a blocker
+
+
+def _on(day: date, store: "_Store | None" = None) -> Any:
+    store = store or _Store(latest_bar=date(2026, 1, 1))
+    store.values["applied"] = expected_migrations(MIGRATIONS)
+    now = datetime(day.year, day.month, day.day, 9, 0, tzinfo=UTC)
+    return asyncio.run(run_checklist(store, now=now, migrations_dir=MIGRATIONS))
+
+
+def _calendar_checks(report: Any) -> list[Any]:
+    return [c for c in report.checks if c.name == "holiday calendar"]
+
+
+def test_the_holiday_calendar_is_a_check_and_passes_while_it_covers_today() -> None:
+    report = _run(_Store())
+    [check] = _calendar_checks(report)
+    assert check.ok
+    assert not any(w.name == "holiday calendar" for w in report.warnings)
+
+
+def test_it_warns_when_the_calendar_ends_within_sixty_days() -> None:
+    report = _on(date(2026, 11, 24), _Store(latest_bar=date(2026, 11, 23)))
+    [check] = _calendar_checks(report)
+    assert check.ok  # still covered: a paper day must not be blocked yet
+    [warning] = [w for w in report.warnings if w.name == "holiday calendar"]
+    assert "2026-12-31" in warning.detail
+    assert "REMAINING-WORK P-10" in warning.detail
+
+
+def test_it_blocks_the_day_once_the_calendar_has_run_out() -> None:
+    # After the last covered day every holiday would silently count as a trading day.
+    report = _on(date(2027, 1, 5), _Store(latest_bar=date(2027, 1, 4)))
+    assert not report.ready
+    [check] = _calendar_checks(report)
+    assert not check.ok
+    assert "2026-12-31" in check.detail

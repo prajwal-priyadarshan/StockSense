@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
-from stocksense_clock import IST, load_holidays
+from stocksense_clock import IST, calendar_covered_through, load_holidays
 
 
 @dataclass(frozen=True)
@@ -68,6 +68,7 @@ async def run_checklist(
     checks.append(
         CheckResult("database reachable", reachable, "SELECT 1" if reachable else "no response")
     )
+    checks.append(_calendar_check(today))
 
     if reachable:
         applied = await store.applied_migrations()
@@ -126,6 +127,7 @@ async def run_checklist(
     )
     ready = all(c.ok for c in checks)
     warnings = (
+        *_calendar_warning(today),
         CheckResult(
             "backups current",
             False,
@@ -134,6 +136,39 @@ async def run_checklist(
         ),
     )
     return ReadyReport(ready=ready, checks=tuple(checks), live_checks=live, warnings=warnings)
+
+
+# A calendar that ends soon is worth saying so; one that has ended stops the day.
+CALENDAR_WARN_DAYS = 60
+
+
+def _calendar_check(today: date) -> CheckResult:
+    """Past the last day the bundled NSE holiday list covers, every holiday would count as a
+    trading day, so the day does not start until the next year's list is added (P-10)."""
+    through = calendar_covered_through()
+    if today <= through:
+        return CheckResult("holiday calendar", True, f"covers every day through {through}")
+    return CheckResult(
+        "holiday calendar",
+        False,
+        f"ends {through}: add the new year's NSE holidays to packages/clock "
+        "(data/holidays.json); until then a holiday would count as a trading day",
+    )
+
+
+def _calendar_warning(today: date) -> tuple[CheckResult, ...]:
+    through = calendar_covered_through()
+    remaining = (through - today).days
+    if 0 <= remaining <= CALENDAR_WARN_DAYS:
+        return (
+            CheckResult(
+                "holiday calendar",
+                False,
+                f"ends {through} ({remaining} days): add the new year's NSE holidays "
+                "(REMAINING-WORK P-10)",
+            ),
+        )
+    return ()
 
 
 _FEED_SESSIONS = frozenset({"pre_open", "normal", "closing"})
