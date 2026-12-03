@@ -877,7 +877,29 @@ About 4,000 fewer lines of non-test code, no dead pages, one clear purpose, and 
 > - B4: the October workflow was terminated. Rule from now on: a field added to a workflow input gets a default.
 > - B5 to B8: real day change, last-close fallback, every stock on the dashboard ranked by its move from the base
 >   rate, horizon switch. Until B9 is fixed, the dashboard says "passes checks", not "edge".
-> - Still open: B9 to B12.
+> - B9 (fixed the same day): an edge is now a move of at least 2 points away from the horizon's base rate whose
+>   size has beaten the base rate before (mean Brier gain above zero over at least 100 resolved cases at the same
+>   horizon), fitted point in time in `packages/belief/src/stocksense_belief/track.py`. Beliefs before 3 December
+>   keep the old rule so past days rebuild exactly. Result on 3 December: 1 edge in 150 beliefs.
+> - Still open: B10 to B12.
+>
+> **Research finding behind B9** (resolved official beliefs to 2 December; gain is base-rate Brier minus belief
+> Brier, so positive means the belief helped; t ignores same-day correlation and overlapping horizons, so it
+> overstates certainty):
+>
+> | Horizon | Move | Cases | Mean gain | Beat base rate | Naive t |
+> |:-:|---|--:|--:|--:|--:|
+> | 1d | under 2 pts | 6,860 | +0.0004 | 39% | 3.65 |
+> | 1d | 2 to 4 pts | 747 | -0.0003 | 49% | -0.19 |
+> | 1d | 4 to 6 pts | 157 | +0.0004 | 42% | 0.08 |
+> | 5d | 2 to 4 pts | 326 | +0.0031 | 63% | 1.66 |
+> | 5d | 4 to 6 pts | 181 | +0.0046 | 60% | 1.07 |
+> | 5d | 6 to 10 pts | 159 | -0.0233 | 41% | -3.52 |
+> | 20d | 6 to 10 pts | 87 | -0.0317 | 29% | -3.57 |
+> | 20d | 10 pts or more | 74 | -0.0764 | 20% | -3.79 |
+>
+> Large moves at 5 and 20 days were harmful: the price-only evidence overreacts. None of the helpful buckets is
+> clearly significant. This is the baseline the new agents (news, fundamentals, flows) have to improve on.
 
 | ID | Bug | Where | Fix | Done when |
 |---|---|---|---|---|
