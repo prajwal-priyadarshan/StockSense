@@ -686,6 +686,11 @@ and its UI card through `frontend/src/components/agents/`. The contract test the
 
 ## 6. Cleanup: files to delete and how
 
+> **Status, 3 December 2026: done** on branch `chore/agent-platform-cleanup` (tag `v0-before-agent-rescope`
+> marks the state before). Two deliberate differences from the steps below: `sample_events.py` and its exported
+> schemas were **kept**, because the event-bus tests (envelope, producer, consumer, dead-letter queue, replay) use
+> them as their fixture; and the `crontab` line was left for you to fix by hand. Bug B1 was fixed as part of this.
+
 Run everything from the repository root. **Do the steps in order. After each step run the check and commit.** If a
 check fails, fix the listed edits before moving on.
 
