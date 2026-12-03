@@ -15,6 +15,7 @@ from pathlib import Path
 
 from stocksense_belief.evidence import EVIDENCE_TYPES
 from stocksense_belief.lr import LRTable
+from stocksense_belief.track import ResolvedMove, fit_shift_track
 from stocksense_clock import load_holidays, sessions_between
 from stocksense_data_access import PostgresPool
 from stocksense_data_access.belief_repo import BeliefRepository, EvidenceRow, LRRow
@@ -92,6 +93,15 @@ async def load_config(
         return None
     reliability = await repo.latest_reliability(as_of)
     tau = await repo.latest_tempering(as_of)
+    # Latest version per resolved belief, the same set the end-of-day job fits its track from.
+    latest = {
+        (r.symbol, r.horizon, r.maturity_date): r
+        for r in await repo.resolved_beliefs(as_of or date.max)
+    }
+    track = fit_shift_track(
+        ResolvedMove(r.horizon, r.prior, r.probabilities, r.realised_scenario)
+        for _, r in sorted(latest.items())
+    )
     sources = frozenset({spec.source for spec in EVIDENCE_TYPES.values()})
     return EngineConfig(
         lr=lr,
@@ -99,6 +109,7 @@ async def load_config(
         tau={h: tau.get(h, 1.0) for h in HORIZONS},
         known_sources=sources,
         calibration_failing=dict(calibration_failing or {}),
+        shift_track=track,
         # The table stores only keys fitted on enough observations; a taxonomy-valid key that was
         # too rare to fit is correctly neutral (LR = 1), not unknown. Unknown types are refused by
         # the taxonomy check instead.

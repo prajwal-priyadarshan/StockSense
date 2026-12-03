@@ -40,6 +40,7 @@ from stocksense_belief.engine import BeliefResult, WeightedEvidence, compute_bel
 from stocksense_belief.evidence import EVIDENCE_TYPES
 from stocksense_belief.lr import LRTable
 from stocksense_belief.no_edge import no_edge_reasons
+from stocksense_belief.track import EDGE_RULE_FROM, ShiftTrack
 from stocksense_clock import IST
 from stocksense_domain import Scenario
 from stocksense_observability.metrics import counter
@@ -89,6 +90,8 @@ class EngineConfig:
     tau: Mapping[int, float]
     known_sources: frozenset[str]
     calibration_failing: Mapping[int, bool] = field(default_factory=dict)
+    # B9: past moves by (horizon, size bucket) and whether they beat the base rate.
+    shift_track: ShiftTrack = field(default_factory=dict)
     horizons: tuple[int, ...] = HORIZONS
     lookback_sessions: int = LOOKBACK_SESSIONS
     strict_lr: bool = True  # reject keys the likelihood-ratio table has never seen
@@ -260,6 +263,8 @@ class BeliefState:
             calibration_failing=config.calibration_failing.get(horizon, False),
             data_stale=(as_of - last_bar).days > STALE_CALENDAR_DAYS,
             evidence_ignored=tau <= 0.0,
+            prior=result.prior,
+            track=config.shift_track if as_of >= EDGE_RULE_FROM else None,
         )
         if is_blocked(challenges):
             blocked_by = sorted({c.check for c in challenges if c.action == "block"})

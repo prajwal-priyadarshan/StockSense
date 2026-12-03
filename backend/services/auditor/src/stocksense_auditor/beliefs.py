@@ -39,6 +39,7 @@ from stocksense_belief.lr import LabelledSession, LRTable, fit_lr_table
 from stocksense_belief.no_edge import no_edge_reasons
 from stocksense_belief.reliability import ResolvedBelief, reliability_weights
 from stocksense_belief.tempering import fit_tempering
+from stocksense_belief.track import EDGE_RULE_FROM, ResolvedMove, fit_shift_track
 from stocksense_clock import IST
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
 from stocksense_data_access.belief_hot_copy import BeliefHotCopy
@@ -164,6 +165,17 @@ def _resolved_records(rows: Sequence[ResolvedBeliefRow], horizon: int) -> list[R
         )
         for row in rows
         if row.horizon == horizon
+    ]
+
+
+def _resolved_moves(rows: Sequence[ResolvedBeliefRow]) -> list[ResolvedMove]:
+    """One move per resolved belief (a rerun of a day can leave several versions; the last wins)."""
+    latest: dict[tuple[str, int, date], ResolvedBeliefRow] = {}
+    for row in rows:
+        latest[(row.symbol, row.horizon, row.maturity_date)] = row
+    return [
+        ResolvedMove(row.horizon, row.prior, row.probabilities, row.realised_scenario)
+        for _, row in sorted(latest.items())
     ]
 
 
@@ -336,6 +348,8 @@ async def run_beliefs_for_day(
             reliability_counts[(source, horizon)] = len(records)
         tempering[horizon] = fit_tempering(records)
         tempering_counts[horizon] = len(records)
+    # B9: has a move of each size paid off before? Point in time like the fits above.
+    track = fit_shift_track(_resolved_moves(resolved)) if as_of >= EDGE_RULE_FROM else None
 
     summary = BeliefDaySummary(
         as_of=as_of, lr_table=lr, reliability=reliability, tempering=tempering
@@ -379,6 +393,8 @@ async def run_beliefs_for_day(
                 calibration_failing=calibration_failing.get(horizon, False),
                 data_stale=data_stale,
                 evidence_ignored=tempering[horizon] <= 0.0,
+                prior=result.prior,
+                track=track,
             )
             if is_blocked(challenges):
                 blocked_by = sorted({c.check for c in challenges if c.action == "block"})
