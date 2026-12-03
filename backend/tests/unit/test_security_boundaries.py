@@ -98,18 +98,46 @@ def test_no_tenant_cache_key_is_built_outside_the_tenancy_package() -> None:
     assert not violations, "use stocksense_tenancy.tenant_key:\n" + "\n".join(violations)
 
 
+_METRIC_FACTORIES = frozenset({"counter", "gauge", "histogram", "Counter", "Gauge", "Histogram"})
+
+
+def _tenant_labelled_metrics(source: str) -> list[int]:
+    """Lines of metric definitions whose label names mention a tenant. Only the labels count: a
+    metric may be *about* tenants (`tenant_context_missing_total`) without being split by one."""
+    lines = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if name not in _METRIC_FACTORIES:
+            continue
+        labels = [kw.value for kw in node.keywords if kw.arg == "labelnames"]
+        labels += node.args[2:3]  # labelnames is the third positional argument
+        for value in labels:
+            for const in ast.walk(value):
+                if (
+                    isinstance(const, ast.Constant)
+                    and isinstance(const.value, str)
+                    and "tenant" in const.value.lower()
+                ):
+                    lines.append(node.lineno)
+    return lines
+
+
+def test_tenant_label_check_catches_a_tenant_label() -> None:
+    assert _tenant_labelled_metrics('counter("x_total", "d", ["tenant_id"])\n') == [1]
+    assert _tenant_labelled_metrics('gauge("x", "d", labelnames=("Tenant",))\n') == [1]
+    assert _tenant_labelled_metrics('counter("tenant_context_missing_total", "tenant d")\n') == []
+
+
 def test_tenant_id_is_never_a_metric_label() -> None:
     """Per-tenant numbers belong in the usage tables; a tenant label has unbounded cardinality."""
-    violations = []
-    for p in _production_files():
-        text = p.read_text()
-        for match in re.finditer(r"\b(counter|gauge|histogram)\(", text):
-            window = text[match.end() : match.end() + 400]
-            end = window.find(")\n")
-            call = window[: end if end != -1 else len(window)]
-            if re.search(r"tenant", call, re.IGNORECASE):
-                line = text[: match.start()].count("\n") + 1
-                violations.append(f"{p.relative_to(BACKEND)}:{line}")
+    violations = [
+        f"{p.relative_to(BACKEND)}:{line}"
+        for p in _production_files()
+        for line in _tenant_labelled_metrics(p.read_text())
+    ]
     assert not violations, "tenant labels on metrics:\n" + "\n".join(violations)
 
 

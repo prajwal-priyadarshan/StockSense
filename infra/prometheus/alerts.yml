@@ -4,6 +4,15 @@
 # wait for their metrics (REMAINING-WORK N-01).
 
 groups:
+  - name: tenancy
+    rules:
+      - alert: TenantContextMissing
+        expr: increase(stocksense_tenant_context_missing_total[15m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "A query on a tenant table ran without a tenant context"
+          runbook: docs/runbooks/suspected-data-leak.md
+
   - name: llm
     rules:
       - alert: LLMBudgetBlocked

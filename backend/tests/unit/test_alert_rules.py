@@ -18,6 +18,7 @@ SUFFIXES = ("_total", "_bucket", "_count", "_sum", "_created")
 def _load_metric_modules() -> None:
     # Importing a module registers its metrics in the shared registry.
     import stocksense_agents.skeptic  # noqa: F401
+    import stocksense_data_access.postgres  # noqa: F401
     import stocksense_gateway.routers.calibration  # noqa: F401
     import stocksense_llm_client.gateway  # noqa: F401
     import stocksense_push.relay  # noqa: F401
