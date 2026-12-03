@@ -230,9 +230,21 @@ class WatchlistUpdateRequest(BaseModel):
     symbols: list[str]
 
 
+class MarketRegimeModel(BaseModel):
+    """The market's regime as of the latest live daily run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str  # "calm" or "volatile", relative to the history fitted
+    probability: float
+    as_of: date
+    annualised_vol: float
+
+
 class SystemStatusResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     feed_status: str
     market_session: str
     source_health: dict[str, str]
+    regime: MarketRegimeModel | None = None

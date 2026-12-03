@@ -312,3 +312,14 @@ def test_a_belief_resting_on_one_fact_is_challenged_as_fragile_and_a_robust_one_
     robust = _state(*[_ev(i, BULL, cluster=f"c{i}") for i in range(10)]).belief("INFY", 5, AS_OF)
     assert robust is not None
     assert not [c for c in robust.challenges if c.check == "sensitivity"]
+
+
+def test_a_suspect_price_jump_leads_the_no_edge_reasons_from_the_rule_date_on() -> None:
+    state = _state(_ev(1))
+    state.note_price_jump("INFY", "price moved -48% in one session: likely a split or bonus")
+    later = date(2026, 12, 7)
+    belief = state.belief("INFY", 5, later)
+    assert belief is not None and belief.no_edge_reasons[0].startswith("price moved -48%")
+    before = state.belief("INFY", 5, AS_OF)  # earlier days must rebuild exactly as stored
+    assert before is not None
+    assert not any("price moved" in reason for reason in before.no_edge_reasons)

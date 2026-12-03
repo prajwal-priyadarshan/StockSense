@@ -22,7 +22,7 @@ function renderShell(client = new QueryClient({ defaultOptions: { queries: { ret
   return client;
 }
 
-function mockStatus(status: { feed_status: string; market_session: string }) {
+function mockStatus(status: { feed_status: string; market_session: string; regime?: object }) {
   globalThis.fetch = vi.fn().mockResolvedValue({
     ok: true,
     status: 200,
@@ -67,6 +67,16 @@ describe("AppShell", () => {
     expect(await screen.findByText("connected")).toBeInTheDocument();
     expect(screen.getByText(/NIFTY closed/)).toBeInTheDocument();
     expect(screen.queryByText("PAPER")).not.toBeInTheDocument();
+  });
+
+  it("shows the market regime when the daily run has computed one", async () => {
+    mockStatus({
+      feed_status: "connected",
+      market_session: "closed",
+      regime: { label: "calm", probability: 0.91, as_of: "2026-12-03", annualised_vol: 0.12 },
+    });
+    renderShell();
+    expect(await screen.findByText(/Market calm/)).toBeInTheDocument();
   });
 
   it("reports a degraded feed in words, not only in colour", async () => {

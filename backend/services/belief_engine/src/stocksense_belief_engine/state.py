@@ -160,6 +160,7 @@ class BeliefState:
         self._evidence: dict[str, dict[str, LiveEvidence]] = defaultdict(dict)
         self._data_through: dict[str, date] = {}
         self._width80: dict[tuple[str, int], float] = {}
+        self._jumps: dict[str, str] = {}
         self._raised: dict[str, dict[str, Challenge]] = defaultdict(dict)
 
     # --- inputs ---
@@ -167,6 +168,11 @@ class BeliefState:
         """The latest daily bar the engine knows of; staleness is judged against it."""
         if session > self._data_through.get(symbol, date.min):
             self._data_through[symbol] = session
+
+    def note_price_jump(self, symbol: str, description: str) -> None:
+        """The symbol's recent closes hold a step that looks like an unadjusted corporate action,
+        so its beliefs are no edge, with this as the reason."""
+        self._jumps[symbol] = description
 
     def set_width80(self, symbol: str, horizon: int, width: float) -> None:
         """Width of the production model's 80 percent interval, for the no-edge width rule."""
@@ -266,6 +272,8 @@ class BeliefState:
             prior=result.prior,
             track=config.shift_track if as_of >= EDGE_RULE_FROM else None,
         )
+        if symbol in self._jumps and as_of >= EDGE_RULE_FROM:
+            reasons.insert(0, self._jumps[symbol])
         if is_blocked(challenges):
             blocked_by = sorted({c.check for c in challenges if c.action == "block"})
             reasons.append(f"skeptic blocked the belief: {', '.join(blocked_by)}")
@@ -359,6 +367,7 @@ def rebuild(
     known_before: datetime,
     bars: Mapping[str, date] | None = None,
     width80: Mapping[tuple[str, int], float] | None = None,
+    jumps: Mapping[str, str] | None = None,
 ) -> BeliefState:
     """Reconstruct the state from the ledger as the engine would have held it at `known_before`.
     Only evidence known by then is used, in `(known_time, event_id)` order, so a rebuild at a past
@@ -369,6 +378,8 @@ def rebuild(
             state.apply(ev, as_of)
     for symbol, session in (bars or {}).items():  # order-independent: independent per-key work
         state.note_bar(symbol, session)
+    for symbol, description in (jumps or {}).items():  # order-independent: independent per key
+        state.note_price_jump(symbol, description)
     for (symbol, horizon), width in (
         width80 or {}
     ).items():  # order-independent: independent per-key work

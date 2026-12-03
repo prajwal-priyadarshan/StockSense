@@ -19,7 +19,7 @@ from stocksense_belief.track import ResolvedMove, fit_shift_track
 from stocksense_clock import load_holidays, sessions_between
 from stocksense_data_access import PostgresPool
 from stocksense_data_access.belief_repo import BeliefRepository, EvidenceRow, LRRow
-from stocksense_domain import Scenario
+from stocksense_domain import Scenario, latest_price_jump
 
 from stocksense_belief_engine.state import (
     HORIZONS,
@@ -33,6 +33,7 @@ from stocksense_belief_engine.state import (
 
 # Calendar days that comfortably cover LOOKBACK_SESSIONS trading sessions plus holidays.
 LOOKBACK_CALENDAR_DAYS = LOOKBACK_SESSIONS * 2 + 10
+JUMP_SEARCH_CALENDAR_DAYS = 140  # covers the 90 sessions a price jump stays relevant
 
 
 def session_counter() -> SessionsBetween:
@@ -127,6 +128,26 @@ async def last_bar_dates(pool: PostgresPool) -> dict[str, date]:
     return {str(r["symbol"]): r["d"] for r in rows}
 
 
+async def price_jumps(pool: PostgresPool, as_of: date) -> dict[str, str]:
+    """Symbols whose recent daily closes hold a step that looks like an unadjusted split or
+    bonus, with the sentence that says so. The same rule the end-of-day job applies."""
+    query = (
+        "SELECT symbol, (bar_start AT TIME ZONE 'Asia/Kolkata')::date AS d, close "
+        "FROM market.bars_1d "
+        "WHERE (bar_start AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1 AND $2 "
+        "ORDER BY symbol, bar_start"
+    )
+    async with pool.connection() as conn:
+        rows = await conn.fetch(query, as_of - timedelta(days=JUMP_SEARCH_CALENDAR_DAYS), as_of)
+    series: dict[str, tuple[list[date], list[float]]] = defaultdict(lambda: ([], []))
+    for row in rows:
+        days, closes = series[str(row["symbol"])]
+        days.append(row["d"])
+        closes.append(float(row["close"]))
+    found = {s: latest_price_jump(days, closes) for s, (days, closes) in sorted(series.items())}
+    return {s: jump.describe() for s, jump in found.items() if jump is not None}
+
+
 async def production_widths(
     pool: PostgresPool, production: Mapping[int, str], as_of: date | None = None
 ) -> dict[tuple[str, int], float]:
@@ -172,4 +193,5 @@ async def rebuild_state(
         known_before=known_before,
         bars=await last_bar_dates(pool),
         width80=await production_widths(pool, load_production(production_path), as_of),
+        jumps=await price_jumps(pool, as_of),
     )

@@ -5,7 +5,6 @@ import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
 import { ScenarioBar } from "../components/data/ScenarioBar";
-import { RegimeChip } from "../components/data/RegimeChip";
 import { formatChange, formatDateIst, formatPrice, formatTimestampIst, MISSING } from "../lib/format";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
@@ -193,7 +192,6 @@ export function StockPage() {
               last close{quote.price_as_of ? `, ${formatDateIst(quote.price_as_of)}` : ""}
             </span>
           )}
-          <RegimeChip value={null} />
         </div>
       </header>
 

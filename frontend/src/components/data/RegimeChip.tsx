@@ -1,39 +1,31 @@
-import { formatPercent } from "../../lib/format";
+import { formatDateIst, formatPercent } from "../../lib/format";
 import { copy } from "../../copy";
 
 export interface RegimeValue {
-  label: "Calm" | "Trending" | "Stressed";
+  label: string; // "calm" or "volatile", relative to the history the model was fitted on
   probability: number;
+  as_of: string;
+  annualised_vol: number;
 }
 
 /**
- * `Calm 0.72` - text and a border, no fill (UI-SPEC §7 `RegimeChip`).
- *
- * The gateway does not expose a regime field on any response yet (checked `QuoteModel`,
- * `ScreenerItem`, `StockPageResponse` in `packages/schemas/src/stocksense_schemas/api_models.py` -
- * `packages/quant/src/stocksense_quant/regime.py`'s HMM regime model is not wired to any REST
- * endpoint). Per §8 "Not computed yet", this renders the placeholder with a tooltip rather than
- * inventing a regime.
+ * `Market calm 91%` - text and a border, no fill (UI-SPEC §7 `RegimeChip`). The regime is
+ * market-wide (equal-weighted universe returns), so it sits in the top bar, not on each stock.
  */
 export function RegimeChip({ value }: { value: RegimeValue | null | undefined }) {
   if (!value) {
     return (
       <span className="faint" title={copy.notComputedYet}>
-        {"—"}
+        Market {"\u2014"}
       </span>
     );
   }
+  const detail =
+    `Volatility ${formatPercent(value.annualised_vol)} a year over the last 20 sessions. ` +
+    `Calm or volatile is relative to this system's price history, as of ${formatDateIst(`${value.as_of}T15:30:00+05:30`)}`;
   return (
-    <span
-      style={{
-        display: "inline-block",
-        padding: "1px var(--s-3)",
-        border: "var(--border-w) solid var(--border-strong)",
-        borderRadius: "var(--radius-pill)",
-        fontSize: "var(--fs-sm)",
-      }}
-    >
-      {value.label} <span className="numeric">{formatPercent(value.probability)}</span>
+    <span className="pill" title={detail}>
+      Market {value.label} <span className="numeric">{formatPercent(value.probability)}</span>
     </span>
   );
 }

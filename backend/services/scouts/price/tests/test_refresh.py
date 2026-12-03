@@ -153,3 +153,49 @@ def test_a_restated_symbol_has_its_whole_history_rewritten() -> None:
     assert result.restated == ("AAA",)
     assert client.calls == [1, 1]  # the recent window, then the full history
     assert _SplitConn.writes and all("DO UPDATE" in q for q in _SplitConn.writes)
+
+
+class _JumpConn(_Conn):
+    """Stored closes that halve between two sessions three weeks ago."""
+
+    async def fetch(self, query: str, *args: Any) -> list[Any]:
+        def row(day: str, close: float) -> dict[str, Any]:
+            start = datetime.fromisoformat(f"{day}T00:00:00+05:30")
+            return {
+                "symbol": "AAA", "bar_start": start, "bar_end": start + timedelta(days=1),
+                "open": close, "high": close, "low": close, "close": close, "volume": 1,
+                "vwap": None, "trades": None, "is_final": True,
+            }  # fmt: skip
+
+        return [row("2026-10-26", 200.0), row("2026-10-27", 100.0)]
+
+
+class _JumpPool:
+    @asynccontextmanager
+    async def connection(self):  # type: ignore[no-untyped-def]
+        yield _JumpConn()
+
+
+class _DatesClient(_Client):
+    def __init__(self) -> None:
+        super().__init__()
+        self.starts: list[date] = []
+
+    def historical_data(self, token: int, a: Any, b: Any, interval: str) -> list[dict[str, Any]]:
+        self.starts.append(a)
+        return super().historical_data(token, a, b, interval)
+
+
+def test_a_stored_price_jump_widens_the_window_to_catch_a_late_restatement() -> None:
+    client = _DatesClient()
+    asyncio.run(
+        refresh_daily(
+            client,  # type: ignore[arg-type]
+            _JumpPool(),  # type: ignore[arg-type]
+            [(1, "AAA")],
+            as_of=date(2026, 11, 17),
+            now=NOW,
+            retry_delay=0,
+        )
+    )
+    assert client.starts == [date(2026, 10, 17)]  # ten days before the jump, not before today

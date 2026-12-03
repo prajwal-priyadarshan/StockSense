@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Request
-from stocksense_schemas import SystemStatusResponse
+from pydantic import ValidationError
+from stocksense_data_access.belief_hot_copy import MARKET_REGIME_KEY
+from stocksense_schemas import MarketRegimeModel, SystemStatusResponse
 
 router = APIRouter()
 
@@ -32,12 +34,22 @@ def effective_feed_status(feed: dict[str, str], now: datetime) -> str:
     return status
 
 
+def market_regime(fields: dict[str, str]) -> MarketRegimeModel | None:
+    """The stored regime, or None before the first live run or if the entry is unreadable."""
+    try:
+        return MarketRegimeModel.model_validate(fields) if fields else None
+    except ValidationError:
+        return None
+
+
 @router.get("/system/status", response_model=SystemStatusResponse)
 async def get_system_status(request: Request) -> SystemStatusResponse:
     state = request.app.state.app_state
     feed = await state.redis.hgetall("status:feed")
+    regime = await state.redis.hgetall(MARKET_REGIME_KEY)
     return SystemStatusResponse(
         feed_status=effective_feed_status(feed, state.clock.now()),
         market_session=state.clock.market_session().value,
         source_health={"redis": "ok"},
+        regime=market_regime(regime),
     )

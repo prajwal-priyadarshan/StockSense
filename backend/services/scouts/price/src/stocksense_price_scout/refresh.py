@@ -11,6 +11,9 @@ so no adjustment factor is applied here. The danger is a *new* split: later bars
 scale while the stored ones keep the old, which reads as a crash. So when the broker's close for an
 already stored session differs sharply from the stored one, the symbol's whole stored history is
 fetched again and overwritten.
+
+The restatement can come days after the action. While the stored history still has a step of 30
+percent or more, the compared window reaches back to before it, however long the provider takes.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from datetime import date, datetime, timedelta
 
 from stocksense_clock import IST
 from stocksense_data_access import BarsRepository, PostgresPool
-from stocksense_domain import Bar, Symbol
+from stocksense_domain import Bar, Symbol, latest_price_jump
 from stocksense_market_data import MarketDataClient
 
 from stocksense_price_scout.backfill_daily import fetch_daily_bars
@@ -34,6 +37,8 @@ RETRY_DELAY_SECONDS = 2.0
 # A stored close that the broker now reports more than this far away has been restated. Ordinary
 # end-of-day corrections are a fraction of a percent; the smallest common bonus (1:10) moves 9%.
 RESTATED_THRESHOLD = 0.05
+# How far back to look for a stored step that still awaits the provider's restatement.
+JUMP_SEARCH_DAYS = 140
 
 logger = logging.getLogger(__name__)
 
@@ -87,9 +92,17 @@ async def refresh_daily(
     async def fetch(instrument_token: int, symbol: str) -> int:
         name = Symbol(symbol)
         start = now.date() - timedelta(days=lookback_days)
+        recent = await bars.read_bars("1d", name, now - timedelta(days=JUMP_SEARCH_DAYS), now)
+        jump = latest_price_jump(
+            [bar.bar_start.astimezone(IST).date() for bar in recent], [bar.close for bar in recent]
+        )
+        if jump is not None:
+            logger.warning("daily_price_jump", extra={"symbol": symbol, "detail": jump.describe()})
+            start = min(start, jump.day - timedelta(days=lookback_days))
         fresh = await fetch_daily_bars(client, instrument_token, name, start, now.date())
         window_start = datetime.combine(start, datetime.min.time(), tzinfo=IST)
-        if restated(await bars.read_bars("1d", name, window_start, now), fresh):
+        stored = [bar for bar in recent if bar.bar_start >= window_start]
+        if restated(stored, fresh):
             first = await bars.first_bar_start("1d", name)
             assert first is not None  # a restated bar is a stored bar
             history = await fetch_daily_bars(

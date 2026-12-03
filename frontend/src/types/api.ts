@@ -172,6 +172,8 @@ export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;
   source_health: Record<string, string>;
+  /** The market's regime from the latest live daily run, or null before the first one. */
+  regime?: { label: string; probability: number; as_of: string; annualised_vol: number } | null;
 }
 
 // ---- alerts.py ----------------------------------------------------------------------------------

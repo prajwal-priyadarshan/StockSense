@@ -50,7 +50,7 @@ from stocksense_data_access.belief_repo import (
     LRRow,
     ResolvedBeliefRow,
 )
-from stocksense_domain import Scenario, Symbol
+from stocksense_domain import Scenario, Symbol, latest_price_jump
 from stocksense_quant.features import log_returns
 from stocksense_quant.forecaster import IssuedForecast, forecast_id_for
 from stocksense_quant.scenarios import scenario_label
@@ -363,6 +363,7 @@ async def run_beliefs_for_day(
             continue
         evidence.extend(_evidence_rows(symbol, history, idx, known_time))
         data_stale = (as_of - history.dates[-1]).days > STALE_CALENDAR_DAYS
+        jump = latest_price_jump(history.dates[: idx + 1], history.closes[: idx + 1])
         for horizon in HORIZONS:
             issued = production.get((symbol, horizon))
             if issued is None or horizon not in lr.base_rates:
@@ -396,6 +397,8 @@ async def run_beliefs_for_day(
                 prior=result.prior,
                 track=track,
             )
+            if jump is not None and as_of >= EDGE_RULE_FROM:
+                reasons.insert(0, jump.describe())
             if is_blocked(challenges):
                 blocked_by = sorted({c.check for c in challenges if c.action == "block"})
                 reasons.append(f"skeptic blocked the belief: {', '.join(blocked_by)}")

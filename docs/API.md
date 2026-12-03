@@ -218,6 +218,15 @@ Title: StockSense API Gateway
 |---|---|---|
 | `token` | string | yes |
 
+### MarketRegimeModel
+
+| Field | Type | Required |
+|---|---|---|
+| `label` | string | yes |
+| `probability` | number | yes |
+| `as_of` | string | yes |
+| `annualised_vol` | number | yes |
+
 ### MeResponse
 
 | Field | Type | Required |
@@ -381,6 +390,7 @@ Title: StockSense API Gateway
 | `feed_status` | string | yes |
 | `market_session` | string | yes |
 | `source_health` | object | yes |
+| `regime` | MarketRegimeModel/null | no |
 
 ### TemperingItem
 

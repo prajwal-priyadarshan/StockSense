@@ -127,6 +127,13 @@ export interface LoginResponse {
   token: string;
 }
 
+export interface MarketRegimeModel {
+  label: string;
+  probability: number;
+  as_of: string;
+  annualised_vol: number;
+}
+
 export interface MeResponse {
   user_id: string;
   tenant_id: string;
@@ -251,6 +258,7 @@ export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;
   source_health: Record<string, string>;
+  regime?: MarketRegimeModel | null;
 }
 
 export interface TemperingItem {

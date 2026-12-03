@@ -24,7 +24,7 @@ from stocksense_clock import IST, trading_session_window
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
 from stocksense_data_access.belief_hot_copy import BeliefHotCopy
 from stocksense_data_access.belief_repo import EvidenceRow
-from stocksense_domain import Symbol
+from stocksense_domain import Symbol, latest_price_jump
 from stocksense_events import EventProducer
 from stocksense_quant.auditor import (
     ALL_HISTORY,
@@ -43,6 +43,7 @@ from stocksense_quant.forecaster import (
     production_models,
     resolve_forecast,
 )
+from stocksense_quant.market_regime import MarketRegime, current_regime
 from stocksense_schemas import (
     DriftDetectedPayload,
     EvidenceCreatedPayload,
@@ -75,6 +76,7 @@ class EodSummary:
     drift: list[DriftSignal] = field(default_factory=list)
     summaries: Mapping[tuple[str, int, int], GroupSummary] = field(default_factory=dict)
     comparisons: Sequence[PairedSummary] = ()
+    regime: MarketRegime | None = None
     report_path: Path | None = None
 
 
@@ -208,6 +210,17 @@ async def run_eod(
     issued = await _issue(
         as_of, closes, store, holidays, production, producer, known_time, origin, summary
     )
+    summary.regime = current_regime(closes, as_of)
+    if summary.regime is not None and belief_hot_copy is not None:
+        # Live runs only (a backfill passes no hot copy), so a past day never overwrites today's.
+        await belief_hot_copy.set_market_regime(
+            {
+                "label": summary.regime.label,
+                "probability": f"{summary.regime.probability:.4f}",
+                "as_of": summary.regime.as_of.isoformat(),
+                "annualised_vol": f"{summary.regime.annualised_vol:.4f}",
+            }
+        )
 
     if histories is not None:
         beliefs = await run_beliefs_for_day(
@@ -358,6 +371,13 @@ async def _resolve(
         issue_close = closes.get(stored.symbol, {}).get(stored.issue_date)
         if issue_close is not None:
             issued = replace(issued, issue_close=issue_close)
+        series = closes.get(stored.symbol, {})
+        window = sorted(d for d in series if stored.issue_date <= d <= stored.maturity_date)
+        if latest_price_jump(window, [series[d] for d in window], lookback=len(window)):
+            # The two ends are on different price scales until the provider restates history;
+            # scoring now would record a crash that never happened.
+            summary.pending_maturity += 1
+            continue
         resolved = resolve_forecast(issued, maturity_close)
         s = resolved.score
         metrics: dict[str, Any] = {
@@ -438,6 +458,15 @@ async def _aggregate(
             )
 
 
+def _regime_line(regime: MarketRegime | None) -> str:
+    if regime is None:
+        return "not computed (too little history)"
+    return (
+        f"{regime.label} ({regime.probability:.0%}), 20-session volatility "
+        f"{regime.annualised_vol:.0%} a year, over {regime.sessions} sessions to {regime.as_of}"
+    )
+
+
 def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
     """Markdown calibration snapshot. Every figure is read from the ledger, not typed in."""
     lines = [
@@ -449,6 +478,7 @@ def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
         f"- Matured but awaiting a close: {summary.pending_maturity}",
         f"- Skipped (history under {MIN_HISTORY} sessions): {summary.skipped_short_history}",
         f"- Failed to issue: {len(summary.failed)}",
+        f"- Market regime: {_regime_line(summary.regime)}",
         "",
         "## Rolling calibration",
         "",

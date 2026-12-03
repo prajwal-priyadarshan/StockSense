@@ -7,7 +7,6 @@ import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
 import { ScenarioBar } from "../components/data/ScenarioBar";
-import { RegimeChip } from "../components/data/RegimeChip";
 import { formatChange, formatPrice, MISSING } from "../lib/format";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
@@ -184,7 +183,6 @@ export function DashboardPage() {
               <th className="numeric" scope="col">
                 Change
               </th>
-              <th scope="col">Regime</th>
               <th scope="col">{`${horizon}d view`}</th>
               {renderSortableHeader("shift", "Move", true)}
               <th scope="col">Status</th>
@@ -209,9 +207,6 @@ export function DashboardPage() {
                   </td>
                   <td className={`numeric ${price ? (price.change >= 0 ? "up" : "down") : ""}`}>
                     {price ? formatChange(price.change, price.change_pct) : MISSING}
-                  </td>
-                  <td>
-                    <RegimeChip value={null} />
                   </td>
                   <td>
                     <ScenarioBar probs={row.probabilities} />

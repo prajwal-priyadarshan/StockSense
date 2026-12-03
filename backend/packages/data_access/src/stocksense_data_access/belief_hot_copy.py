@@ -21,6 +21,9 @@ def belief_key(symbol: str, horizon: int) -> str:
     return f"belief:{symbol}:{horizon}"
 
 
+MARKET_REGIME_KEY = "regime:market"
+
+
 class BeliefHotCopy:
     def __init__(self, redis: RedisClient) -> None:
         self._redis = redis
@@ -31,6 +34,10 @@ class BeliefHotCopy:
         latest_beliefs` returns, so a reader can treat the two sources interchangeably."""
         payload = json.dumps(belief, default=str)
         await self._redis.hset(belief_key(symbol, horizon), {"data": payload})
+
+    async def set_market_regime(self, regime: dict[str, str]) -> None:
+        """The market's current regime, as the latest live daily run computed it."""
+        await self._redis.hset(MARKET_REGIME_KEY, regime)
 
     async def get_belief(self, symbol: str, horizon: int) -> dict[str, Any] | None:
         fields = await self._redis.hgetall(belief_key(symbol, horizon))
