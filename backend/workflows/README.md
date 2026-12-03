@@ -11,8 +11,6 @@ Location: `backend/workflows` (a service in the uv workspace).
 | `activities.py` | Temporal activities: every side effect the workflows need (PHASE-06 §6.1-6.2). |
 | `client.py` | Start deep-analysis runs. The workflow id is deterministic for (symbol, horizon, snapshot), so a second request for the same snapshot joins the existing run... |
 | `paths.py` | Repository paths shared by the workflow activities. |
-| `trading.py` | The trade-proposal workflow (PHASE-07 §6.2). It waits for a human decision, then submits. |
-| `trading_activities.py` | Activities for trade proposals (PHASE-07 §6.2): every write the approval workflow needs. |
 | `worker.py` | The Temporal worker: runs the workflows and activities on the `stocksense` task queue. |
 | `workflows.py` | Durable workflows (PHASE-06 §6.1-6.2). A workflow only sequences activities and records its progress, so it can be replayed after a worker restart and resume... |
 
@@ -24,7 +22,7 @@ From `backend/`:
 uv run pytest workflows/tests
 ```
 
-Project-level gaps for this component are tracked in [`REMAINING-WORK.md`](../../REMAINING-WORK.md).
+The project plan, including what is left for this component, is [`MULTI-AGENT-PLATFORM-PLAN.md`](../../docs/MULTI-AGENT-PLATFORM-PLAN.md).
 
 Note: the integration tests need a Temporal server at `localhost:7233` (`make up`) and are skipped
 otherwise, so on a bare checkout every test in this package reports as skipped.

@@ -75,7 +75,7 @@ tenant may see, and that filtering happens in the gateway, not in the Ranking se
 
 [`ARCHITECTURE.md`](ARCHITECTURE.md) §4.7 (deterministic core), §6 (belief engine design in full),
 §4.5 (ranking), §4.6 (code analysts); [`TRD.md`](TRD.md) §10 (algorithm), §5.8, §5.15;
-[`MULTI-TENANCY.md`](MULTI-TENANCY.md) §3 for the class S rule.
+[`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §3 for the class S rule.
 
 ## 6. Step-by-step instructions
 

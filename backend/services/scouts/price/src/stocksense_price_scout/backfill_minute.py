@@ -1,5 +1,5 @@
 """Historical minute bar backfill, looping across the provider's max minute-candle window per
-request — 60 days on Kite (`docs/research/broker.md` V4), 30 on Angel One
+request — 60 days on Kite (`docs/archive/broker.md` V4), 30 on Angel One
 (`docs/research/angel-one.md`) — PHASE-02 §6.3.2. Provider-neutral via `MarketDataClient`.
 
 **Unverified against a live account** in this build — candle-shape parsing follows each
@@ -19,7 +19,7 @@ from stocksense_market_data import MarketDataClient
 
 from stocksense_price_scout._kite_dates import parse_kite_date
 
-MAX_MINUTE_LOOKBACK_DAYS = 60  # Kite: docs/research/broker.md V4 (Angel One: 30, see main.py)
+MAX_MINUTE_LOOKBACK_DAYS = 60  # Kite: docs/archive/broker.md V4 (Angel One: 30, see main.py)
 
 
 def date_windows(

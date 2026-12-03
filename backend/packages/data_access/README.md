@@ -21,7 +21,6 @@ Location: `backend/packages/data_access` (a package in the uv workspace).
 | `objectstore.py` | Object store client over an S3-compatible endpoint (MinIO in dev) — PHASE-01 §6.7.4. |
 | `postgres.py` | Async PostgreSQL connection pool and transaction helper (PHASE-01 §6.7.1). |
 | `redis.py` | Redis client wrapper: hashes, sorted sets, pub/sub, locks and idempotency keys (TRD §8.5, PHASE-01 §6.7.3). |
-| `trading_repo.py` | Paper-trading persistence (`trading.*`, PHASE-07). Writes are idempotent where a retry could repeat them: proposals and orders are keyed by deterministic ids... |
 | `universes_repo.py` | Universe repository (`app.universes`) - PHASE-02 §6.2.3. Insert-only versioned symbol lists: publishing a new list is a new `version` row, never an edit. |
 | `watchlist_repo.py` | Watchlist repository (`app.watchlists`) - TRD §8.1, PHASE-02 §6.8 `/v1/watchlist`. |
 
@@ -33,4 +32,4 @@ From `backend/`:
 uv run pytest packages/data_access/tests
 ```
 
-Project-level gaps for this component are tracked in [`REMAINING-WORK.md`](../../../REMAINING-WORK.md).
+The project plan, including what is left for this component, is [`MULTI-AGENT-PLATFORM-PLAN.md`](../../../docs/MULTI-AGENT-PLATFORM-PLAN.md).

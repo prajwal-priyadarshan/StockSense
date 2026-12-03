@@ -5,6 +5,12 @@ The project is pre-alpha and not versioned; entries are grouped under `Unrelease
 
 ## [Unreleased]
 
+### Changed (multi-agent platform rescope, ADR 0023)
+- StockSense is a multi-agent analysis platform and places no orders: trading package, routes, workflow, scripts,
+  pages and reports removed; alert rules lose the holdings scope.
+- Sample service and dev dashboard removed; unused modules removed.
+- Trading, launch and multi-tenancy documents, and `REMAINING-WORK.md`, moved to `docs/archive/`.
+
 ### Added
 - Public landing page listing real product capabilities.
 - Issue templates, pull request template, `SECURITY.md` and this changelog.

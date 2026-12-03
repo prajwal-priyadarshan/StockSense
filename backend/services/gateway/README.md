@@ -20,7 +20,6 @@ Location: `backend/services/gateway` (a service in the uv workspace).
 | `routers/screener.py` | GET /v1/screener - the symbols with the strongest re-rating and de-rating beliefs at one horizon, each with the reasons it ranks there (PHASE-04 §6.7). |
 | `routers/stocks.py` | GET /v1/stocks/{symbol} - quote, bars and open forecasts (TRD §7.1; evidence and beliefs are added by later phases). |
 | `routers/system.py` | GET /v1/system/status (TRD §7.1). |
-| `routers/trading.py` | Paper-trading API (PHASE-07 §6.7). Nothing here can send a live order. Approval and rejection are signals to the proposal's workflow, so the state machine st... |
 | `routers/watchlist.py` | GET/PUT /v1/watchlist (TRD §7.1). |
 | `sse.py` | Server-Sent Events wire format, shared by every SSE endpoint (chat, deep-analysis progress). |
 
@@ -36,4 +35,4 @@ uv run pytest services/gateway/tests
 
 A `Dockerfile` is provided. From `backend/` (the build context): `docker build -f services/gateway/Dockerfile .`
 
-Project-level gaps for this component are tracked in [`REMAINING-WORK.md`](../../../REMAINING-WORK.md).
+The project plan, including what is left for this component, is [`MULTI-AGENT-PLATFORM-PLAN.md`](../../../docs/MULTI-AGENT-PLATFORM-PLAN.md).

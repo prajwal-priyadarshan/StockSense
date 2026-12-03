@@ -18,8 +18,8 @@ Steps for a service that will not start:
 3. Run `make migrate`; migrations are idempotent and record what has been applied.
 
 Steps after data loss with a backup (once backups exist): stop writers, restore the base backup, replay WAL to
-a chosen time, run `make migrate`, run the isolation suite (when it exists), then run
-`backend/scripts/pre_session_check`.
+a chosen time, run `make migrate`, run the isolation suite, then check
+`make status` and `GET /v1/system/status` (every service ready, feed connected in market hours).
 
 Before any go-live: configure `pg_basebackup` with WAL archiving to the object store, record RPO and RTO,
 and complete a timed restore drill. Until then, take a manual `pg_dump` before every migration and every

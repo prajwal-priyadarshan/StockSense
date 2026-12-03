@@ -9,5 +9,5 @@ missing for a trading day.
    rerun issues and resolves only what is missing.
 3. If the daily bars for the day are not in the database, the cycle cannot issue forecasts for it.
    Run the price scout's backfill first.
-4. Confirm the report and the reconciliation run for the day, then run `backend/scripts/pre_session_check`
+4. Confirm the day's report in `backend/replay/reports/`, then check `make status` and `GET /v1/system/status` (every service ready, feed connected in market hours)
    before the next session.

@@ -6,7 +6,7 @@
 | Version      | v2 — multi-tenant |
 | Status       | Draft |
 | Last updated | 2026-11-16 |
-| Related      | [`PRD.md`](PRD.md), [`TRD.md`](TRD.md), [`MULTI-TENANCY.md`](MULTI-TENANCY.md), [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md), [`UI-SPEC.md`](UI-SPEC.md) |
+| Related      | [`PRD.md`](PRD.md), [`TRD.md`](TRD.md), [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md), [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md), [`UI-SPEC.md`](UI-SPEC.md) |
 
 ---
 
@@ -34,7 +34,7 @@
 
 This document describes the **target** system. The code is a **single-user, end-of-day, batch** system
 on top of a real-time ingestion path that has never received a live tick. Do not read the diagrams below as a
-description of what runs today. The itemised gap list is [`REMAINING-WORK.md`](../REMAINING-WORK.md).
+description of what runs today. The itemised gap list is [`REMAINING-WORK.md`](archive/REMAINING-WORK.md).
 
 | Target (this document) | Today |
 |---|---|
@@ -57,7 +57,7 @@ web app; an **Auditor** scores every past forecast and feeds the results back in
 weighted.
 
 The analytical pipeline is **shared across all tenants**; only selection and action are per tenant
-(§9 and [`MULTI-TENANCY.md`](MULTI-TENANCY.md) §2).
+(§9 and [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §2).
 
 ```mermaid
 flowchart TB
@@ -281,7 +281,7 @@ with backoff. Task queues are separated by work class so heavy jobs cannot starv
 
 **LLM gateway.** The single egress for all LLM calls: model routing by task class, mandatory
 structured outputs with repair retries, a versioned prompt registry, caching with the tenant-safety
-rule from [`MULTI-TENANCY.md`](MULTI-TENANCY.md) §10, per-tenant and per-day budgets with a hard
+rule from [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §10, per-tenant and per-day budgets with a hard
 stop, redaction, call recording for deterministic replay, and tracing.
 
 ### 4.4 Event backbone
@@ -554,7 +554,7 @@ detection, belief consistency.
 
 ## 9. Tenancy in the architecture
 
-Full rules in [`MULTI-TENANCY.md`](MULTI-TENANCY.md). The architectural summary:
+Full rules in [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md). The architectural summary:
 
 | Layer | Shared (class S) | Per tenant (class T) |
 |------------------|--------------------------------------------------|---------------------------------------------------------|
@@ -649,7 +649,7 @@ trading surface displays LIVE or PAPER prominently.
 ## 13. Security
 
 - Secrets in a secrets manager; never in git. Broker credentials under envelope encryption with a
-  per-tenant data key ([`MULTI-TENANCY.md`](MULTI-TENANCY.md) §7).
+  per-tenant data key ([`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §7).
 - Least-privilege database roles; the application role is not a table owner and lacks `BYPASSRLS`.
 - Short-lived access tokens, rotating refresh tokens, revocable sessions, and tenant switching only
   through a token exchange.

@@ -9,7 +9,7 @@
 | Owner            | Prajwal |
 | Last updated     | 2026-10-06 |
 | Supersedes       | PRD v1 (single-user; multi-tenancy was a non-goal) |
-| Related          | [`ARCHITECTURE.md`](ARCHITECTURE.md), [`TRD.md`](TRD.md), [`MULTI-TENANCY.md`](MULTI-TENANCY.md), [`UI-SPEC.md`](UI-SPEC.md), [`PHASE-00`–`PHASE-08`](README.md) |
+| Related          | [`ARCHITECTURE.md`](ARCHITECTURE.md), [`TRD.md`](TRD.md), [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md), [`UI-SPEC.md`](UI-SPEC.md), [`PHASE-00`–`PHASE-08`](README.md) |
 
 > **What changed in v2.** v1 scoped StockSense as a single-user personal system and listed
 > multi-tenancy as an explicit non-goal. v2 makes **multi-tenancy a core requirement from the
@@ -63,7 +63,7 @@ The analytical core is **shared** across all tenants — market data, models, be
 are computed once per symbol and are not user-specific. What is **per-tenant** is everything
 personal: watchlists, alert rules, conversations, broker connections, portfolio, proposals, orders
 and usage. This split is what makes the product economical to run for many users and is the single
-most important architectural consequence of v2 (see [`MULTI-TENANCY.md`](MULTI-TENANCY.md) §3).
+most important architectural consequence of v2 (see [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §3).
 
 ## 2. Problem statement
 
@@ -164,7 +164,7 @@ Rules that are not negotiable:
 
 ## 7. Tenancy model
 
-Full technical treatment in [`MULTI-TENANCY.md`](MULTI-TENANCY.md). The product-level rules:
+Full technical treatment in [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md). The product-level rules:
 
 | # | Rule |
 |----|-----------------------------------------------------------------------------------------------------|

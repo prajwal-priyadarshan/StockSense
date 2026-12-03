@@ -5,7 +5,7 @@ Date: 2026-09-24
 
 Context: Phase 02 was built against Kite Connect only (`KiteTicker`, `KiteConnect.historical_data`).
 Zerodha's free "Personal" Kite Connect plan excludes all market data, live and historical, and live
-ticks need the paid ₹500/month plan (`docs/research/broker.md` V1). The project owner cannot commit
+ticks need the paid ₹500/month plan (`docs/archive/broker.md` V1). The project owner cannot commit
 to that subscription, so a free source of live ticks and history is needed for Phases 02–03
 (Phase 03 needs ≥5 recorded live sessions). This revises the "Kite is the tick source" assumption
 in ADR-0009 and `ARCHITECTURE.md` §4.5.

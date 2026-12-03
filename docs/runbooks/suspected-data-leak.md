@@ -8,8 +8,8 @@ another's data (once tenancy exists); unexplained broker activity; an alert from
 1. **Contain (first 15 minutes).**
    - If a broker credential or token may be exposed: log out of the broker's own sessions, revoke or rotate the
      key and TOTP secret with the broker, then update the environment file.
-   - If the leak may let someone place orders: activate the kill switch (`kill-switch.md`) and check the
-     broker's order book for orders you did not place.
+   - Check the broker's own order book for orders you did not place: StockSense places none, so any
+     order there came from the leaked credential.
    - Rotate the gateway JWT secret (invalidates all sessions) and any LLM API key that was exposed.
 2. **Preserve evidence.** Save the relevant logs and the commit or message that exposed it before changing
    anything. Do not paste the secret into the notes.

@@ -10,6 +10,5 @@ small (about 4 KB each).
 | `backfill-<from>-to-<to>-<date>.md` | `run_eod --backfill-from` | always: they document how history was built |
 | `calibration-<date>.md` | `run_calibration` | always |
 | `llm-eval-<date>.md` | `run_llm_eval` | always: the series is how model and prompt changes are judged |
-| `paper-<date>.md`, `trading-replay-*.md`, `slippage-vs-quotes-*.md` | the paper and replay scripts | always |
 
 Nothing here is read by running code, so deleting an old report never changes behaviour.
