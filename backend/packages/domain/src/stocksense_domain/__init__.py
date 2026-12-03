@@ -3,7 +3,12 @@
 from stocksense_domain.bars import Bar
 from stocksense_domain.enums import Horizon, MarketSessionState, Scenario
 from stocksense_domain.instruments import Instrument
-from stocksense_domain.price_jumps import JUMP_THRESHOLD, PriceJump, latest_price_jump
+from stocksense_domain.price_jumps import (
+    JUMP_THRESHOLD,
+    PriceJump,
+    latest_price_jump,
+    price_jump_steps,
+)
 from stocksense_domain.types import EventId, Money, Pct, SnapshotId, Symbol
 from stocksense_domain.universe import Universe, UniverseTier
 
@@ -25,4 +30,5 @@ __all__ = [
     "Universe",
     "UniverseTier",
     "latest_price_jump",
+    "price_jump_steps",
 ]

@@ -29,6 +29,15 @@ class PriceJump:
         )
 
 
+def price_jump_steps(closes: Sequence[float]) -> list[int]:
+    """Every index whose close is a jump from the one before it, oldest first."""
+    return [
+        i
+        for i in range(1, len(closes))
+        if closes[i - 1] > 0 and abs(closes[i] / closes[i - 1] - 1.0) >= JUMP_THRESHOLD
+    ]
+
+
 def latest_price_jump(
     days: Sequence[date], closes: Sequence[float], lookback: int = JUMP_LOOKBACK_SESSIONS
 ) -> PriceJump | None:

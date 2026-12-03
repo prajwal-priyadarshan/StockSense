@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 
-from stocksense_domain import latest_price_jump
+from stocksense_domain import latest_price_jump, price_jump_steps
 
 DAYS = [date(2026, 11, 1) + timedelta(days=i) for i in range(6)]
 
@@ -15,3 +15,8 @@ def test_ordinary_moves_and_old_jumps_are_not_reported() -> None:
     assert latest_price_jump(DAYS, [100.0, 112.0, 98.0, 99.0, 87.0, 90.0]) is None
     assert latest_price_jump(DAYS, [200.0, 100.0, 101.0, 102.0, 103.0, 104.0], lookback=3) is None
     assert latest_price_jump(DAYS[:1], [100.0]) is None
+
+
+def test_every_step_is_listed() -> None:
+    assert price_jump_steps([100.0, 50.0, 51.0, 100.0, 101.0]) == [1, 3]
+    assert price_jump_steps([100.0]) == []

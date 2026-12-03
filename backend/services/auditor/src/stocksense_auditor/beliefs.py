@@ -50,7 +50,7 @@ from stocksense_data_access.belief_repo import (
     LRRow,
     ResolvedBeliefRow,
 )
-from stocksense_domain import Scenario, Symbol, latest_price_jump
+from stocksense_domain import Scenario, Symbol, latest_price_jump, price_jump_steps
 from stocksense_quant.features import log_returns
 from stocksense_quant.forecaster import IssuedForecast, forecast_id_for
 from stocksense_quant.scenarios import scenario_label
@@ -129,15 +129,23 @@ def labelled_sessions(
     histories: Mapping[str, SymbolHistory], cutoff: date
 ) -> list[LabelledSession]:
     """Every session whose horizon matured on or before `cutoff`, with the keys that fired on it
-    and the scenario it realised. Nothing after `cutoff` is read."""
+    and the scenario it realised. Nothing after `cutoff` is read.
+
+    Sessions touched by a price jump (an unadjusted split or bonus) are left out: those whose
+    outcome straddles it, and the `MIN_HISTORY` sessions from it on, whose averages, volatility
+    and events are computed partly on the other price scale. Once the provider restates the
+    history the jump disappears and they are all used again."""
     sessions: list[LabelledSession] = []
     for history in histories.values():
         n = len(history.closes)
+        steps = price_jump_steps(history.closes)
         for horizon in HORIZONS:
             for t in range(MIN_HISTORY, n):
                 j = t + horizon
                 if j >= n or history.dates[j] > cutoff:
                     break
+                if any(step - horizon <= t < step + MIN_HISTORY for step in steps):
+                    continue
                 sigma = history.sigma[horizon][t]
                 if sigma <= 0.0:
                     continue

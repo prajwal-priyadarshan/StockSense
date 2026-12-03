@@ -890,8 +890,11 @@ About 4,000 fewer lines of non-test code, no dead pages, one clear purpose, and 
 >   rewrites that stock's stored history. `corp_actions.py` stays unused.
 > - 14 TECHM forecasts that had been scored against the unadjusted drop were reset to open on 3 December (copy
 >   of the old rows in `backend/logs/techm-forecast-reset-2026-12-03.csv`, not in git). The daily run holds them
->   until the provider restates TECHM. Still affected until then: the likelihood-ratio fit labels outcomes straight
->   from price history, so it still sees TECHM's step.
+>   until the provider restates TECHM.
+> - The likelihood-ratio fit now leaves out sessions touched by such a step (12 of 23,000 on 3 December; the
+>   largest change to any ratio was 0.872 to 0.848). It applies from the next daily fit; the 3 December table is
+>   kept as issued. Still affected until the restatement: TECHM beliefs resolved since 30 November carry an
+>   inflated volatility and are still used by the reliability, tempering and move-size fits.
 > - B12: the daily run computes a market regime (calm or volatile, two-state HMM on the equal-weighted universe,
 >   relative to the stored history) and the top bar shows it. Turning it into `regime.*` evidence is still phase 2.
 >
