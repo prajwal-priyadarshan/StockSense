@@ -8,8 +8,6 @@ const lines: string[] = [
   copy.feedDown("2026-10-06T09:42:04Z"),
   copy.noEdge(38, 45, 1),
   copy.chatQuotaExhausted("00:00 IST"),
-  copy.tradingDisabled,
-  copy.proposalExpired("2026-10-06T09:02:00Z"),
   copy.crossTenant404,
   copy.suspended("unpaid invoice"),
   copy.unexpectedError("req-1"),
@@ -26,9 +24,6 @@ describe("copy (UI-SPEC §13)", () => {
     );
     expect(copy.noEdge(38, 45, 1)).toBe(
       "No edge. The widest scenario is 38%, below the 45% threshold, and one high-severity challenge is unresolved.",
-    );
-    expect(copy.proposalExpired("2026-10-06T09:02:00Z")).toBe(
-      "This proposal expired at 14:32 IST and cannot be approved. Expired proposals are never executed later.",
     );
   });
   it("pluralises, and drops the challenge clause when none are open", () => {

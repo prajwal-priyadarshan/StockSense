@@ -13,8 +13,8 @@ import "../styles/landing.css";
  * Every claim below describes a capability that actually exists in this codebase today (see the
  * phase docs under docs/PHASE-0*.md for what backs each one) - no invented metrics, no fake
  * testimonials, no pricing. This is a single-user system, not a multi-tenant product yet
- * (docs/MULTI-TENANCY.md), so the page frames it as a trading intelligence system, not a SaaS
- * sales pitch.
+ * (docs/MULTI-TENANCY.md), so the page frames it as a multi-agent analysis system, not a SaaS
+ * sales pitch. It analyses only and places no orders.
  */
 
 const CAPABILITIES: Array<{ title: string; body: string; phase: string }> = [
@@ -61,10 +61,10 @@ const CAPABILITIES: Array<{ title: string; body: string; phase: string }> = [
     phase: "Alerts & deep analysis",
   },
   {
-    title: "Paper trading with real guardrails",
+    title: "Analysis, never orders",
     body:
-      "A full risk engine (Risk Warden), approval workflow, simulated broker with slippage and partial fills, and a kill switch - proven in paper mode before any question of live trading is even on the table.",
-    phase: "Risk, OMS & paper trading",
+      "StockSense explains what its agents found and how sure they are. It gives no buy or sell calls and places no orders: the decision, and the brokerage account, stay yours.",
+    phase: "Scope",
   },
 ];
 
@@ -120,7 +120,7 @@ export function LandingPage() {
           <a href="#features" className="badge">
             <span className="badge-tag">
               <span className="badge-dot" aria-hidden="true" />
-              PAPER
+              ANALYSIS
             </span>
             Nifty 50 universe, four horizons
             <Arrow />
@@ -145,15 +145,15 @@ export function LandingPage() {
             </a>
           </div>
           <p className="fine">
-            Single-user system today. Trading mode is paper-only - no live order has ever been
-            placed by this system.
+            Single-user system today. It analyses stocks and places no orders. Not investment
+            advice.
           </p>
         </div>
       </section>
 
       <section id="features" className="section">
         <p className="eyebrow">What it actually does</p>
-        <h2>A trading intelligence system, built on calibrated uncertainty</h2>
+        <h2>A multi-agent analysis system, built on calibrated uncertainty</h2>
         <div className="feature-grid">
           {CAPABILITIES.map((item) => (
             <article key={item.title} className="card feature">

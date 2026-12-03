@@ -47,14 +47,14 @@ describe("LandingPage", () => {
     renderLanding();
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(8);
     expect(screen.getByRole("heading", { name: "Ranges, not single numbers" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Paper trading with real guardrails" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Analysis, never orders" })).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").length).toBeGreaterThanOrEqual(5);
   });
 
-  it("keeps the honest statements: paper only, and not investment advice", () => {
+  it("keeps the honest statements: no orders, and not investment advice", () => {
     renderLanding();
-    expect(screen.getByText(/paper-only/i)).toBeInTheDocument();
-    expect(screen.getByText(/investment advice/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/places no orders/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/investment advice/i).length).toBeGreaterThan(0);
   });
 
   it("draws the swirl as decoration", () => {

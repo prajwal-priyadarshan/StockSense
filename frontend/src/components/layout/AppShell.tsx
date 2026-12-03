@@ -10,9 +10,7 @@ const NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard" },
   { to: "/chat", label: "Chat" },
   { to: "/alerts", label: "Alerts" },
-  { to: "/calibration", label: "Calibration" },
-  { to: "/trading", label: "Trading" },
-  { to: "/settings", label: "Settings" },
+  { to: "/calibration", label: "Track record" },
 ];
 
 function FeedDot({ status }: { status: string | undefined }) {
@@ -30,12 +28,9 @@ function FeedDot({ status }: { status: string | undefined }) {
 
 /**
  * UI-SPEC §5: a top bar with the workspace, a pill of the pages, the market status + IST time, the
- * feed status dot and the trading mode. The pages sit in the pill instead of a side column; the
- * chat quota (there is no read/unread endpoint for alerts) moves to the foot of the page.
- *
- * "Workspace" and "PAPER" are static labels, not invented data: the gateway is single-user with
- * no workspace concept (TRD §7.1), and `trading.py`'s own docstring states nothing in this build
- * can send a live order, so PAPER is simply true, not a toggle the UI reads from anywhere.
+ * feed status dot. The pages sit in the pill instead of a side column; the chat quota (there is
+ * no read/unread endpoint for alerts) moves to the foot of the page. StockSense analyses only: it
+ * places no orders, so there is no trading mode to show.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { data: status } = useSystemStatus();
@@ -68,7 +63,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             NIFTY {status?.market_session ?? "—"} {formatTimestampIst(now.toISOString())}
           </span>
           <FeedDot status={status?.feed_status} />
-          <span className="pill">PAPER</span>
           <button type="button" onClick={logout} className="signout">
             Sign out
           </button>

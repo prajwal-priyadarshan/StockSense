@@ -49,9 +49,7 @@ describe("AppShell", () => {
       ["Dashboard", "/dashboard"],
       ["Chat", "/chat"],
       ["Alerts", "/alerts"],
-      ["Calibration", "/calibration"],
-      ["Trading", "/trading"],
-      ["Settings", "/settings"],
+      ["Track record", "/calibration"],
     ]);
     expect(within(nav).getByRole("link", { name: "Alerts" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Chat" })).not.toHaveAttribute("aria-current");
@@ -63,12 +61,12 @@ describe("AppShell", () => {
     expect(screen.getByText("page content")).toBeInTheDocument();
   });
 
-  it("shows the market session, the feed state and that trading is paper only", async () => {
+  it("shows the market session and the feed state", async () => {
     mockStatus({ feed_status: "connected", market_session: "closed" });
     renderShell();
     expect(await screen.findByText("connected")).toBeInTheDocument();
     expect(screen.getByText(/NIFTY closed/)).toBeInTheDocument();
-    expect(screen.getByText("PAPER")).toBeInTheDocument();
+    expect(screen.queryByText("PAPER")).not.toBeInTheDocument();
   });
 
   it("reports a degraded feed in words, not only in colour", async () => {

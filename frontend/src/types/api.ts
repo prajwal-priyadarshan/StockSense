@@ -151,7 +151,6 @@ export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;
   source_health: Record<string, string>;
-  trading_mode?: "paper" | "live" | string;
 }
 
 // ---- alerts.py ----------------------------------------------------------------------------------
@@ -165,43 +164,6 @@ export interface AlertItem {
   fired_at: string;
   causes: unknown;
   acknowledged: boolean;
-}
-
-// ---- trading.py -----------------------------------------------------------------------------
-
-export interface Proposal {
-  proposal_id: string;
-  symbol: string;
-  side: string;
-  horizon: number;
-  quantity: number;
-  limit_price: number;
-  notional: number;
-  state: string;
-  policy_version: string;
-  rationale: Record<string, unknown>;
-  risk_results: unknown;
-  proposal_sanity: { check: string; action: string; factor: number }[];
-  expires_at: string;
-  decided_by: string | null;
-}
-
-export interface OrderSummary {
-  client_order_id: string;
-  proposal_id: string;
-  symbol: string;
-  side: string;
-  quantity: number;
-  state: string;
-  filled_quantity: number;
-  average_price: number | null;
-}
-
-export interface KillSwitchState {
-  active: boolean;
-  reason?: string;
-  by?: string;
-  at?: string;
 }
 
 // ---- chat.py --------------------------------------------------------------------------------

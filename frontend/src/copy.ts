@@ -20,11 +20,7 @@ export const copy = {
     (unresolvedHigh > 0
       ? `, and ${unresolvedHigh === 1 ? "one" : unresolvedHigh} high-severity challenge${unresolvedHigh === 1 ? " is" : "s are"} unresolved.`
       : "."),
-  proposalExpired: (expiredIso: string) =>
-    `This proposal expired at ${clock(expiredIso)} and cannot be approved. Expired proposals are never executed later.`,
   chatQuotaExhausted: (resetTime: string) => `You have used all chat turns for today. This resets at ${resetTime}.`,
-  tradingDisabled:
-    "Trading is off for this workspace. Enabling it needs a connected broker with order permissions, and every order will still need your approval.",
   crossTenant404: "Not found.",
   suspended: (reason: string) => `This workspace is suspended: ${reason}. Your data is safe. Contact support to restore access.`,
   unexpectedError: (requestId: string) => `Something failed on our side. Request ID ${requestId}. Retrying will not duplicate anything.`,
