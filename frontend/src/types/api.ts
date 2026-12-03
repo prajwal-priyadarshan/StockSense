@@ -145,8 +145,22 @@ export interface CalibrationWindow {
   mean_brier: number;
 }
 
+/** The belief against another model on identical forecasts; a negative difference favours it. */
+export interface CalibrationComparison {
+  baseline: string;
+  horizon: number;
+  window: number;
+  n: number;
+  sessions: number;
+  belief_brier: number;
+  baseline_brier: number;
+  difference: number;
+  sessions_better: number;
+}
+
 export interface CalibrationResponse {
   resolved_forecasts: number;
+  comparisons?: CalibrationComparison[];
   windows: CalibrationWindow[];
 }
 

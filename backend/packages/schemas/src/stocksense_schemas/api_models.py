@@ -166,11 +166,29 @@ class CalibrationWindowModel(BaseModel):
     mean_brier: float
 
 
+class CalibrationComparisonModel(BaseModel):
+    """The belief against another model on identical forecasts. `difference` is belief Brier
+    minus model Brier: negative means the belief did better."""
+
+    model_config = ConfigDict(frozen=True)
+
+    baseline: str
+    horizon: int
+    window: int
+    n: int
+    sessions: int
+    belief_brier: float
+    baseline_brier: float
+    difference: float
+    sessions_better: int
+
+
 class CalibrationResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     resolved_forecasts: int
     windows: list[CalibrationWindowModel]
+    comparisons: list[CalibrationComparisonModel] = []
 
 
 class ReliabilityItem(BaseModel):

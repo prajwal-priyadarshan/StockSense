@@ -44,9 +44,22 @@ export interface BrokerConnectIn {
   credentials: string;
 }
 
+export interface CalibrationComparisonModel {
+  baseline: string;
+  horizon: number;
+  window: number;
+  n: number;
+  sessions: number;
+  belief_brier: number;
+  baseline_brier: number;
+  difference: number;
+  sessions_better: number;
+}
+
 export interface CalibrationResponse {
   resolved_forecasts: number;
   windows: CalibrationWindowModel[];
+  comparisons?: CalibrationComparisonModel[];
 }
 
 export interface CalibrationWindowModel {

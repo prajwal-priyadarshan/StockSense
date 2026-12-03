@@ -527,7 +527,7 @@ def test_calibration_is_empty_before_any_forecast_resolves() -> None:
     app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
         body = client.get("/v1/calibration", headers=_auth_headers()).json()
-    assert body == {"resolved_forecasts": 0, "windows": []}
+    assert body == {"resolved_forecasts": 0, "windows": [], "comparisons": []}
 
 
 def test_calibration_publishes_all_history_gauges_for_grafana() -> None:

@@ -111,12 +111,27 @@ Title: StockSense API Gateway
 | `provider` | string | yes |
 | `credentials` | string | yes |
 
+### CalibrationComparisonModel
+
+| Field | Type | Required |
+|---|---|---|
+| `baseline` | string | yes |
+| `horizon` | integer | yes |
+| `window` | integer | yes |
+| `n` | integer | yes |
+| `sessions` | integer | yes |
+| `belief_brier` | number | yes |
+| `baseline_brier` | number | yes |
+| `difference` | number | yes |
+| `sessions_better` | integer | yes |
+
 ### CalibrationResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `resolved_forecasts` | integer | yes |
 | `windows` | CalibrationWindowModel[] | yes |
+| `comparisons` | CalibrationComparisonModel[] | no |
 
 ### CalibrationWindowModel
 

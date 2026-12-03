@@ -35,6 +35,11 @@ export function CalibrationPage() {
     return horizon === "all" ? all : all.filter((w) => w.horizon === horizon);
   }, [calibration.data, horizon]);
 
+  const comparisons = useMemo(() => {
+    const all = calibration.data?.comparisons ?? [];
+    return horizon === "all" ? all : all.filter((c) => c.horizon === horizon);
+  }, [calibration.data, horizon]);
+
   if (calibration.isLoading) return <LoadingBlock height={420} label="Loading calibration" />;
 
   if (calibration.isError) {
@@ -49,7 +54,7 @@ export function CalibrationPage() {
   return (
     <div>
       <div className="page-head">
-        <h1 className="page-title">Calibration</h1>
+        <h1 className="page-title">Track record</h1>
         <span className="stat">{withSampleSize("resolved forecasts", calibration.data.resolved_forecasts)}</span>
       </div>
 
@@ -70,6 +75,52 @@ export function CalibrationPage() {
         </label>
       </div>
 
+      {comparisons.length > 0 && (
+        <section className="block">
+          <h2 className="section-title">Do the beliefs beat the plain model?</h2>
+          <p className="muted">
+            Only forecasts both made for the same stock and date. Brier score: lower is better, so a negative
+            difference favours the belief.
+          </p>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Against</th>
+                  <th scope="col">Horizon</th>
+                  <th scope="col">Window</th>
+                  <th scope="col" className="numeric">n</th>
+                  <th scope="col" className="numeric">Belief</th>
+                  <th scope="col" className="numeric">Model</th>
+                  <th scope="col" className="numeric">Difference</th>
+                  <th scope="col" className="numeric">Days belief better</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comparisons.map((c) => (
+                  <tr key={`${c.baseline}-${c.horizon}-${c.window}`}>
+                    <td>{c.baseline}</td>
+                    <td className="numeric">{c.horizon}d</td>
+                    <td>{windowLabel(c.window)}</td>
+                    <td className="numeric">{c.n}</td>
+                    <td className="numeric">{c.belief_brier.toFixed(4)}</td>
+                    <td className="numeric">{c.baseline_brier.toFixed(4)}</td>
+                    <td className={`numeric ${c.difference < 0 ? "up" : c.difference > 0 ? "down" : ""}`}>
+                      {`${c.difference > 0 ? "+" : ""}${c.difference.toFixed(4)}`}
+                    </td>
+                    <td className="numeric">{`${c.sessions_better} of ${c.sessions}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <h2 className="section-title">Each model over its own history</h2>
+      <p className="muted">
+        The models started on different dates, so do not compare scores between rows here.
+      </p>
       <div className="table-scroll">
         <table>
           <thead>

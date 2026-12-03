@@ -31,8 +31,10 @@ from stocksense_quant.auditor import (
     NOMINAL,
     DriftSignal,
     GroupSummary,
+    PairedSummary,
     ResolvedRecord,
     detect_coverage_drift,
+    paired_summaries,
     rolling_summaries,
 )
 from stocksense_quant.forecaster import (
@@ -72,6 +74,7 @@ class EodSummary:
     pending_maturity: int = 0
     drift: list[DriftSignal] = field(default_factory=list)
     summaries: Mapping[tuple[str, int, int], GroupSummary] = field(default_factory=dict)
+    comparisons: Sequence[PairedSummary] = ()
     report_path: Path | None = None
 
 
@@ -409,13 +412,16 @@ async def _aggregate(
             crps=row.crps,
             brier=row.brier,
             width_80=row.width_80,
+            symbol=row.symbol,
         )
         for row in rows
     ]
     if not records:
         return
     live = [record for record, row in zip(records, rows, strict=True) if row.origin == "live"]
-    summary.summaries = rolling_summaries(records, (*ROLLING_WINDOWS, ALL_HISTORY))
+    windows = (*ROLLING_WINDOWS, ALL_HISTORY)
+    summary.summaries = rolling_summaries(records, windows)
+    summary.comparisons = paired_summaries(records, BELIEF_MODEL, windows)
     summary.drift = detect_coverage_drift(live) if live else []
     if producer is not None:
         for signal in summary.drift:
@@ -446,8 +452,9 @@ def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
         "",
         "## Rolling calibration",
         "",
-        "Windows count trading sessions, not forecasts. The production model and "
-        f"`{BELIEF_MODEL}` are both listed, so beliefs can be compared with model-only forecasts.",
+        "Windows count trading sessions, not forecasts. Each row covers that model's own "
+        "history, and the models started on different dates, so do not compare scores between "
+        "rows. The comparison table below does that on identical forecasts.",
         "",
         "| Model | Horizon | Window | n | Cov 50% | Cov 80% | Cov 90% | Mean CRPS | Mean Brier |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
@@ -458,6 +465,25 @@ def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
             f"| {model} | {horizon} | {label} | {g.n} | {g.coverage['50']:.3f} | "
             f"{g.coverage['80']:.3f} | {g.coverage['90']:.3f} | {g.mean_crps:.6f} | "
             f"{g.mean_brier:.4f} |"
+        )
+    lines += [
+        "",
+        f"## `{BELIEF_MODEL}` against each model, identical forecasts",
+        "",
+        "Only forecasts both models made for the same symbol and maturity. Difference is belief "
+        "Brier minus model Brier: negative means the belief did better. Quantiles are shared with "
+        "the production model, so CRPS and coverage cannot differ.",
+        "",
+        "| Against | Horizon | Window | n | Sessions | Belief Brier | Model Brier | Difference "
+        "| Sessions belief better |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for c in summary.comparisons:
+        label = "all" if c.window == ALL_HISTORY else str(c.window)
+        lines.append(
+            f"| {c.baseline} | {c.horizon} | {label} | {c.n} | {c.sessions} | "
+            f"{c.model_brier:.4f} | {c.baseline_brier:.4f} | {c.difference:+.4f} | "
+            f"{c.sessions_better} |"
         )
     lines += ["", "## Drift", ""]
     if summary.drift:
