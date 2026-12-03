@@ -888,9 +888,10 @@ About 4,000 fewer lines of non-test code, no dead pages, one clear purpose, and 
 >   step of 30% or more now makes the stock no edge with that reason, is never scored across, is left out of the
 >   market return, and keeps the refresh looking back far enough to pick up a late restatement, which then
 >   rewrites that stock's stored history. `corp_actions.py` stays unused.
-> - **Open data issue:** 14 TECHM forecasts (7 `belief_v1`, 7 `ewma_normal`) issued before 30 November were scored
->   against that unadjusted drop before the guard existed. They are still in the ledger and slightly distort
->   TECHM's share of the calibration figures and likelihood ratios.
+> - 14 TECHM forecasts that had been scored against the unadjusted drop were reset to open on 3 December (copy
+>   of the old rows in `backend/logs/techm-forecast-reset-2026-12-03.csv`, not in git). The daily run holds them
+>   until the provider restates TECHM. Still affected until then: the likelihood-ratio fit labels outcomes straight
+>   from price history, so it still sees TECHM's step.
 > - B12: the daily run computes a market regime (calm or volatile, two-state HMM on the equal-weighted universe,
 >   relative to the stored history) and the top bar shows it. Turning it into `regime.*` evidence is still phase 2.
 >
