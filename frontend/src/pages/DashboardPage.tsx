@@ -158,7 +158,7 @@ export function DashboardPage() {
             {rows.length} {rows.length === 1 ? "symbol" : "symbols"} at {horizon}d
           </span>
           <span className={withView > 0 ? "stat stat--accent" : "stat"}>
-            {withView} pass the checks, {rows.length - withView} {copy.noEdgeShort}
+            {withView} with an edge, {rows.length - withView} {copy.noEdgeShort}
           </span>
         </div>
       </div>
@@ -218,7 +218,7 @@ export function DashboardPage() {
                   </td>
                   <td className="numeric">{row.shift === undefined ? MISSING : `${(row.shift * 100).toFixed(1)} pts`}</td>
                   <td title={row.no_edge ? row.reasons.join("; ") : undefined}>
-                    {row.no_edge ? copy.noEdgeShort : "passes checks"}
+                    {row.no_edge ? copy.noEdgeShort : "edge"}
                   </td>
                   <td className={`numeric ${row.score > 0 ? "up" : row.score < 0 ? "down" : ""}`}>{row.score.toFixed(3)}</td>
                 </tr>

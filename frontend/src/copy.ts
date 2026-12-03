@@ -29,6 +29,6 @@ export const copy = {
   screenerEmpty: "No screener rows yet. The forecasting layer has not produced beliefs for this horizon.",
   screenerAllNoEdge: (horizon: number, noEdgeCount: number) =>
     `No symbol has an edge at ${horizon}d. ${noEdgeCount} ${noEdgeCount === 1 ? "symbol is" : "symbols are"} marked no edge: ` +
-    "the model found no evidence that beats the base rate at this horizon.",
+    "no belief moved away from the base rate by an amount that has paid off before at this horizon.",
   sampleTooSmall: "n too small",
 } as const;

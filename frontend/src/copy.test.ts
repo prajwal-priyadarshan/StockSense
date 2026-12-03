@@ -32,7 +32,7 @@ describe("copy (UI-SPEC §13)", () => {
   });
   it("says why the screener is empty when beliefs exist but none has an edge", () => {
     expect(copy.screenerAllNoEdge(5, 50)).toBe(
-      "No symbol has an edge at 5d. 50 symbols are marked no edge: the model found no evidence that beats the base rate at this horizon.",
+      "No symbol has an edge at 5d. 50 symbols are marked no edge: no belief moved away from the base rate by an amount that has paid off before at this horizon.",
     );
     expect(copy.screenerAllNoEdge(1, 1)).toContain("1 symbol is marked no edge");
   });

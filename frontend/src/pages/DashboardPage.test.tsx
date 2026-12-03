@@ -125,7 +125,7 @@ describe("DashboardPage", () => {
     renderDashboard();
     expect(await screen.findByRole("columnheader", { name: "1d view" })).toBeInTheDocument();
     expect(screen.getByText(/1 symbol at 1d/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 pass the checks, 0 no edge/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 with an edge, 0 no edge/i)).toBeInTheDocument();
   });
 
   it("shows an error state with a retry button when the screener request fails", async () => {
@@ -168,7 +168,7 @@ describe("DashboardPage", () => {
     renderDashboard();
     await waitFor(() => expect(screen.getByText("RELIANCE")).toBeInTheDocument());
     expect(screen.getByText("APOLLOHOSP")).toBeInTheDocument();
-    expect(screen.getByText(/2 pass the checks/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 with an edge/i)).toBeInTheDocument();
   });
 
   it("lists every symbol, no-edge ones included, largest move first, when the gateway sends items", async () => {
