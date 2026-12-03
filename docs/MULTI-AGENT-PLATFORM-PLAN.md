@@ -881,7 +881,18 @@ About 4,000 fewer lines of non-test code, no dead pages, one clear purpose, and 
 >   size has beaten the base rate before (mean Brier gain above zero over at least 100 resolved cases at the same
 >   horizon), fitted point in time in `packages/belief/src/stocksense_belief/track.py`. Beliefs before 3 December
 >   keep the old rule so past days rebuild exactly. Result on 3 December: 1 edge in 150 beliefs.
-> - Still open: B10 to B12.
+> - B10: the report, the API and the Track record page now compare the belief with each model on identical
+>   forecasts only, and say not to compare the own-history rows.
+> - B11: Angel One history is adjusted for older splits and bonuses (checked on six), so no factor is applied. A new
+>   action is **not** adjusted at once: TECHM fell 47.6% on 30 November and was still unadjusted on 3 December. A
+>   step of 30% or more now makes the stock no edge with that reason, is never scored across, is left out of the
+>   market return, and keeps the refresh looking back far enough to pick up a late restatement, which then
+>   rewrites that stock's stored history. `corp_actions.py` stays unused.
+> - **Open data issue:** 14 TECHM forecasts (7 `belief_v1`, 7 `ewma_normal`) issued before 30 November were scored
+>   against that unadjusted drop before the guard existed. They are still in the ledger and slightly distort
+>   TECHM's share of the calibration figures and likelihood ratios.
+> - B12: the daily run computes a market regime (calm or volatile, two-state HMM on the equal-weighted universe,
+>   relative to the stored history) and the top bar shows it. Turning it into `regime.*` evidence is still phase 2.
 >
 > **Research finding behind B9** (resolved official beliefs to 2 December; gain is base-rate Brier minus belief
 > Brier, so positive means the belief helped; t ignores same-day correlation and overlapping horizons, so it
