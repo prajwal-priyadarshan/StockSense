@@ -868,6 +868,17 @@ About 4,000 fewer lines of non-test code, no dead pages, one clear purpose, and 
 
 ## 7. Bugs to fix before building
 
+> **Status, 3 December 2026:** B1 to B8 are fixed on `chore/agent-platform-cleanup`.
+> - B2: the 16:00 run refreshed the bars; the missed sessions (26 November to 2 December) were backfilled. GRASIM
+>   had silently missed six sessions because one broker call failed and the error was swallowed; failed symbols
+>   are now retried once and logged.
+> - B3: the schedule itself fired today. The real fault was that a run only processed today, so days missed while
+>   the laptop was off stayed empty. Each run now issues every missed session first (up to 30).
+> - B4: the October workflow was terminated. Rule from now on: a field added to a workflow input gets a default.
+> - B5 to B8: real day change, last-close fallback, every stock on the dashboard ranked by its move from the base
+>   rate, horizon switch. Until B9 is fixed, the dashboard says "passes checks", not "edge".
+> - Still open: B9 to B12.
+
 | ID | Bug | Where | Fix | Done when |
 |---|---|---|---|---|
 | B1 | One test fails: the new metric name contains "tenant" and the lint rejects it | `backend/packages/data_access/src/stocksense_data_access/postgres.py`, `backend/tests/unit/test_security_boundaries.py` | Make the lint look for a `labelnames` argument containing "tenant" rather than any mention, or rename the metric | `make test` green |
