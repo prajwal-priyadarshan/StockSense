@@ -1,9 +1,10 @@
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from stocksense_price_scout.refresh import MIN_COVERAGE, RefreshResult, refresh_daily
+from stocksense_domain import Bar, Symbol
+from stocksense_price_scout.refresh import MIN_COVERAGE, RefreshResult, refresh_daily, restated
 
 NOW = datetime(2026, 11, 17, 11, 0, tzinfo=UTC)
 
@@ -24,6 +25,9 @@ class _Conn:
 
     async def execute(self, query: str, *args: Any) -> None:
         return None
+
+    async def fetch(self, query: str, *args: Any) -> list[Any]:
+        return []  # nothing stored yet, so nothing can have been restated
 
 
 class _Pool:
@@ -82,3 +86,70 @@ def test_a_symbol_that_fails_once_is_fetched_on_the_retry() -> None:
     assert client.calls == [1, 2, 3, 2]
     assert result.failed == ()
     assert result.written == 3
+
+
+def _bar(day: int, close: float) -> Bar:
+    start = datetime(2026, 11, day, tzinfo=UTC)
+    return Bar(
+        symbol=Symbol("AAA"),
+        bar_start=start,
+        bar_end=start + timedelta(days=1),
+        open=close,
+        high=close,
+        low=close,
+        close=close,
+        volume=1,
+    )
+
+
+def test_a_split_restates_stored_history_and_a_small_correction_does_not() -> None:
+    stored = [_bar(12, 2100.0), _bar(13, 2132.0)]
+    assert restated(stored, [_bar(13, 426.4), _bar(16, 421.0)])  # a 1:5 split
+    assert not restated(stored, [_bar(13, 2133.5), _bar(16, 2050.0)])  # correction, then a new day
+    assert not restated([], [_bar(16, 421.0)])
+
+
+class _SplitConn(_Conn):
+    """One stored close of 5.0 for the session the broker now reports at 1.5."""
+
+    async def fetch(self, query: str, *args: Any) -> list[Any]:
+        start = datetime.fromisoformat("2026-11-17T00:00:00+05:30")
+        row = {
+            "symbol": "AAA", "bar_start": start, "bar_end": start + timedelta(days=1),
+            "open": 5.0, "high": 5.0,
+            "low": 5.0, "close": 5.0, "volume": 1, "vwap": None, "trades": None, "is_final": True,
+        }  # fmt: skip
+        return [row]
+
+    async def fetchval(self, query: str, *args: Any) -> Any:
+        if "min(bar_start)" in query:
+            return datetime.fromisoformat("2026-01-01T00:00:00+05:30")
+        return 1
+
+    writes: list[str] = []
+
+    async def execute(self, query: str, *args: Any) -> None:
+        self.writes.append(query)
+
+
+class _SplitPool:
+    @asynccontextmanager
+    async def connection(self):  # type: ignore[no-untyped-def]
+        yield _SplitConn()
+
+
+def test_a_restated_symbol_has_its_whole_history_rewritten() -> None:
+    client = _Client()
+    result = asyncio.run(
+        refresh_daily(
+            client,  # type: ignore[arg-type]
+            _SplitPool(),  # type: ignore[arg-type]
+            [(1, "AAA")],
+            as_of=date(2026, 11, 17),
+            now=NOW,
+            retry_delay=0,
+        )
+    )
+    assert result.restated == ("AAA",)
+    assert client.calls == [1, 1]  # the recent window, then the full history
+    assert _SplitConn.writes and all("DO UPDATE" in q for q in _SplitConn.writes)

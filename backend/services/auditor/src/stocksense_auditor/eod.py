@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -349,7 +349,13 @@ async def _resolve(
         if maturity_close is None:
             summary.pending_maturity += 1  # close not backfilled yet; try again tomorrow
             continue
-        resolved = resolve_forecast(from_stored(stored), maturity_close)
+        # Both ends of the return come from the same series: after a split the stored history is
+        # rewritten on the new scale, while the forecast still carries its old issue close.
+        issued = from_stored(stored)
+        issue_close = closes.get(stored.symbol, {}).get(stored.issue_date)
+        if issue_close is not None:
+            issued = replace(issued, issue_close=issue_close)
+        resolved = resolve_forecast(issued, maturity_close)
         s = resolved.score
         metrics: dict[str, Any] = {
             "covered_50": s.hits["50"],

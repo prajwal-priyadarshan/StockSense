@@ -4,6 +4,13 @@ This is what the scheduled end-of-day run calls before it forecasts. The first b
 history once; nothing refreshed it afterwards, so by the time anyone looked the newest bar was
 weeks old. A short look-back (days, not a year) keeps the run fast and still heals a gap left by
 a missed day or a broker hiccup, because `write_bar` ignores bars it already has.
+
+Corporate actions: Angel One returns history already adjusted for splits and bonuses (checked on
+3 December 2026 against six of them, from RELIANCE in October 2024 to KOTAKBANK in January 2026),
+so no adjustment factor is applied here. The danger is a *new* split: later bars arrive on the new
+scale while the stored ones keep the old, which reads as a crash. So when the broker's close for an
+already stored session differs sharply from the stored one, the symbol's whole stored history is
+fetched again and overwritten.
 """
 
 from __future__ import annotations
@@ -15,17 +22,31 @@ from datetime import date, datetime, timedelta
 
 from stocksense_clock import IST
 from stocksense_data_access import BarsRepository, PostgresPool
-from stocksense_domain import Symbol
+from stocksense_domain import Bar, Symbol
 from stocksense_market_data import MarketDataClient
 
-from stocksense_price_scout.backfill_daily import backfill_daily
+from stocksense_price_scout.backfill_daily import fetch_daily_bars
 
 MIN_COVERAGE = 0.9  # a day with bars for fewer than this share of the universe is not ready
 # Angel One rate-limits historical calls; a symbol that fails in the 50-symbol loop usually works
 # a moment later (GRASIM missed six sessions this way in November 2026). Failures get one retry.
 RETRY_DELAY_SECONDS = 2.0
+# A stored close that the broker now reports more than this far away has been restated. Ordinary
+# end-of-day corrections are a fraction of a percent; the smallest common bonus (1:10) moves 9%.
+RESTATED_THRESHOLD = 0.05
 
 logger = logging.getLogger(__name__)
+
+
+def restated(stored: list[Bar], fetched: list[Bar]) -> bool:
+    """True when the broker's close for a session already stored has moved sharply."""
+    known = {bar.bar_start: bar.close for bar in stored}
+    return any(
+        bar.bar_start in known
+        and known[bar.bar_start] > 0
+        and abs(bar.close / known[bar.bar_start] - 1.0) > RESTATED_THRESHOLD
+        for bar in fetched
+    )
 
 
 @dataclass(frozen=True)
@@ -35,6 +56,7 @@ class RefreshResult:
     with_bar_today: int
     written: int
     failed: tuple[str, ...]
+    restated: tuple[str, ...] = ()  # symbols whose stored history was rewritten
 
     @property
     def coverage(self) -> float:
@@ -60,16 +82,27 @@ async def refresh_daily(
     what still fails is logged with its error, reported, and counted against coverage."""
     bars = BarsRepository(postgres)
     written = 0
+    rewritten: list[str] = []
 
     async def fetch(instrument_token: int, symbol: str) -> int:
-        return await backfill_daily(
-            client,
-            bars,
-            instrument_token,
-            Symbol(symbol),
-            now.date() - timedelta(days=lookback_days),
-            now.date(),
-        )
+        name = Symbol(symbol)
+        start = now.date() - timedelta(days=lookback_days)
+        fresh = await fetch_daily_bars(client, instrument_token, name, start, now.date())
+        window_start = datetime.combine(start, datetime.min.time(), tzinfo=IST)
+        if restated(await bars.read_bars("1d", name, window_start, now), fresh):
+            first = await bars.first_bar_start("1d", name)
+            assert first is not None  # a restated bar is a stored bar
+            history = await fetch_daily_bars(
+                client, instrument_token, name, first.astimezone(IST).date(), now.date()
+            )
+            for bar in history:
+                await bars.replace_bar("1d", bar)
+            logger.warning("daily_history_restated", extra={"symbol": symbol, "bars": len(history)})
+            rewritten.append(symbol)
+            return len(history)
+        for bar in fresh:
+            await bars.write_bar("1d", bar)
+        return len(fresh)
 
     retry: list[tuple[int, str]] = []
     for instrument_token, symbol in universe:
@@ -97,4 +130,11 @@ async def refresh_daily(
             day_start,
             day_start + timedelta(days=1),
         )
-    return RefreshResult(as_of, len(universe), int(have or 0), written, tuple(sorted(failed)))
+    return RefreshResult(
+        as_of,
+        len(universe),
+        int(have or 0),
+        written,
+        tuple(sorted(failed)),
+        tuple(sorted(rewritten)),
+    )
