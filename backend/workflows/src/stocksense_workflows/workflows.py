@@ -11,19 +11,14 @@ from temporalio import workflow
 from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
-    from temporalio.workflow import ParentClosePolicy
-
     from stocksense_workflows.activities import (
         AnalysisRequest,
         gather_belief_facts,
         narrate_analysis,
-        propose_trades_for_day,
         refresh_daily_bars,
         run_eod_for_day,
         save_analysis_report,
     )
-    from stocksense_workflows.trading import TradeProposalWorkflow
-    from stocksense_workflows.trading_activities import ProposalRef
 
 TASK_QUEUE = "stocksense"
 RETRY = RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=5)
@@ -96,22 +91,5 @@ class EodWorkflow:
         )
         if result.get("skipped"):
             return result
-        proposed: dict[str, Any] = await workflow.execute_activity(
-            propose_trades_for_day,
-            result["as_of"],
-            start_to_close_timeout=timedelta(minutes=5),
-            retry_policy=RETRY,
-        )
-        proposal_ids: list[str] = proposed["proposal_ids"]
-        for proposal_id in proposal_ids:
-            # Each proposal waits for its own approval. ABANDON keeps the approval window open
-            # after this daily run has finished, and the id stops a re-run starting a second one.
-            await workflow.start_child_workflow(
-                TradeProposalWorkflow.run,
-                ProposalRef(proposal_id, tenant_id=proposed["tenant_id"]),
-                id=f"trade-{proposal_id}",
-                parent_close_policy=ParentClosePolicy.ABANDON,
-            )
-        result["proposals_awaiting_approval"] = len(proposal_ids)
         result["bars_refreshed"] = refreshed["written"]
         return result

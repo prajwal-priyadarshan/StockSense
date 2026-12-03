@@ -208,5 +208,3 @@ class SystemStatusResponse(BaseModel):
     feed_status: str
     market_session: str
     source_health: dict[str, str]
-    # `paper` unless the deployment is configured live; every trading surface shows it (I-12).
-    trading_mode: str = "paper"

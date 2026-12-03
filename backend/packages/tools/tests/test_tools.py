@@ -54,9 +54,6 @@ class Nothing:
     async def similar_chunks(self, *a: Any, **k: Any) -> list[Any]:
         return []
 
-    async def positions(self, ctx: TenantContext) -> list[dict[str, Any]]:
-        return [{"symbol": "INFY", "quantity": 10, "average_price": 1400.0, "realised_pnl": 55.0}]
-
     async def ranked(self, name: str, horizon: int, limit: int) -> list[dict[str, Any]]:
         return [{"symbol": "TCS", "reasons": ["re-rating lead of 0.40"]}]
 
@@ -65,7 +62,7 @@ def ctx() -> ToolContext:
     n = Nothing()
     return ToolContext(
         ctx=TenantContext(uuid.uuid4(), uuid.uuid4(), Role.OWNER), now=NOW, beliefs=Beliefs(),
-        bars=n, live=n, forecasts=n, documents=n, trading=n, lists=n,
+        bars=n, live=n, forecasts=n, documents=n, lists=n,
     )  # fmt: skip
 
 
@@ -73,10 +70,10 @@ def run(name: str, **args: Any) -> Any:
     return asyncio.run(call_tool(ctx(), name, args))
 
 
-def test_there_are_exactly_nine_tools() -> None:
+def test_there_are_exactly_eight_tools() -> None:
     assert sorted(TOOL_NAMES) == sorted(
         ["get_belief", "get_evidence", "get_quote", "get_bars", "get_calibration",
-         "get_screener", "search_documents", "get_holdings", "compare"]
+         "get_screener", "search_documents", "compare"]
     )  # fmt: skip
 
 
@@ -119,17 +116,6 @@ def test_bad_arguments_are_refused_with_a_clear_message() -> None:
         run("get_quote", symbol="TCS")
     with pytest.raises(ToolError, match="list must be"):
         run("get_screener", **{"list": "everything"})
-
-
-def test_holdings_are_redacted_unless_values_are_asked_for() -> None:
-    hidden = run("get_holdings")
-    assert (
-        hidden.data[0]["average_price"] == "redacted"
-        and hidden.data[0]["realised_pnl"] == "redacted"
-    )
-    shown = run("get_holdings", include_values=True)
-    assert shown.data[0]["average_price"] == 1400.0
-    assert run("get_holdings", include_values="yes").data[0]["average_price"] == "redacted"
 
 
 def test_calibration_summarises_coverage() -> None:

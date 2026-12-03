@@ -4,7 +4,6 @@ an ON CONFLICT target is right; this can."""
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
 
 from stocksense_data_access import (
@@ -12,7 +11,6 @@ from stocksense_data_access import (
     AnalysisReportsRepository,
     ConversationsRepository,
     PostgresPool,
-    TradingRepository,
     WatchlistRepository,
 )
 from stocksense_data_access.alerts_repo import RuleRow
@@ -88,89 +86,6 @@ def test_conversations_messages_and_reports_are_isolated(tenants: str) -> None:
     _with_pool(tenants, go)
 
 
-def _proposal(pid: str) -> dict[str, object]:
-    return dict(
-        proposal_id=pid, proposal_key="INFY|buy|5", symbol="INFY", side="buy", horizon=5,
-        quantity=10, limit_price=100.0, notional=1000.0, state="proposed",
-        policy_version="policy-v1", rationale={"why": "test"}, created_known_time=NOW,
-        expires_at=NOW.replace(hour=15),
-    )  # fmt: skip
-
-
-def test_trading_flow_is_isolated_and_keys_are_per_tenant(tenants: str) -> None:
-    async def go(pool: PostgresPool) -> None:
-        repo = TradingRepository(pool)
-        # the same ids and the same live proposal key in two tenants must not collide
-        assert await repo.insert_proposal(A, _proposal("p1")) is True
-        assert await repo.insert_proposal(A, _proposal("p2")) is False  # one live per key, in A
-        assert await repo.insert_proposal(B, _proposal("p1")) is True
-        assert (await repo.get_proposal(A, "p1")) is not None
-        assert await repo.get_proposal(B, "p2") is None
-
-        order = dict(
-            client_order_id="o1", proposal_id="p1", symbol="INFY", side="buy", quantity=10,
-            limit_price=100.0, state="approved",
-        )  # fmt: skip
-        await repo.insert_order(A, order)
-        await repo.insert_order(B, order)
-        await repo.record_order_change(
-            A, "o1",
-            transitions=[("approved", "submit", "submitted"), ("submitted", "fill", "filled")],
-            state="filled", filled_quantity=10, average_price=100.0,
-            fills=[("f1", 10, 100.0, 5.0)], known_time=NOW,
-        )  # fmt: skip
-        assert (await repo.get_order(A, "o1"))["state"] == "filled"  # type: ignore[index]
-        assert (await repo.get_order(B, "o1"))["state"] == "approved"  # type: ignore[index]
-        assert len(await repo.transitions_of(A, "o1")) == 2
-        assert await repo.transitions_of(B, "o1") == []
-        assert [f["fill_id"] for f in await repo.fills_with_sides(A)] == ["f1"]
-        assert await repo.fills_with_sides(B) == []
-
-        await repo.save_position(A, "INFY", 10, 100.0, 0.0, NOW)
-        await repo.save_position(A, "INFY", 20, 100.0, 0.0, NOW)  # upsert
-        assert [p["quantity"] for p in await repo.positions(A)] == [20]
-        assert await repo.positions(B) == []
-
-        await repo.record_reconciliation(A, "run-1", NOW, [])
-        await repo.record_reconciliation(A, "run-1", NOW, [{"kind": "position"}])  # idempotent
-        await repo.record_reconciliation(B, "run-1", NOW, [{"kind": "position"}])  # per tenant
-
-    _with_pool(tenants, go)
-
-
-def test_killswitch_is_per_tenant_and_works_for_a_brand_new_tenant(tenants: str) -> None:
-    async def go(pool: PostgresPool) -> None:
-        repo = TradingRepository(pool)
-        fresh = _ctx(uuid.UUID("cccccccc-cccc-cccc-cccc-cccccccccccc"))
-        # a tenant created after the migration has no killswitch row; setting must create it
-        await _ensure_tenant(pool, fresh.tenant_id)
-        assert (await repo.killswitch(fresh))["active"] is False
-        await repo.set_killswitch(fresh, active=True, reason="test", by="owner", at=NOW)
-        assert (await repo.killswitch(fresh))["active"] is True
-        assert (await repo.killswitch(A))["active"] is False  # other tenants unaffected
-
-    _with_pool(tenants, go)
-
-
-async def _ensure_tenant(pool: PostgresPool, tenant_id: uuid.UUID) -> None:
-    # tenants are platform rows; the app role may only read them, so create via the admin DSN
-    import asyncpg
-
-    from tests.integration.conftest import ADMIN_DSN, _with_db
-
-    dsn = pool._dsn  # noqa: SLF001 - test helper reuses the login DSN's database
-    db = dsn.rsplit("/", 1)[1]
-    admin = await asyncpg.connect(_with_db(ADMIN_DSN, db))
-    try:
-        await admin.execute(
-            "INSERT INTO platform.tenants (tenant_id, name, plan_id) VALUES ($1, 'fresh', 'free') "
-            "ON CONFLICT DO NOTHING",
-            tenant_id,
-        )
-    finally:
-        await admin.close()
-
-
 def test_rule_crud_is_per_tenant_and_deleting_keeps_past_alerts(tenants: str) -> None:
     async def go(pool: PostgresPool) -> None:
         repo = AlertsRepository(pool)
@@ -191,26 +106,6 @@ def test_rule_crud_is_per_tenant_and_deleting_keeps_past_alerts(tenants: str) ->
         await repo.save_rule(A, rule)  # the same id comes back enabled
         assert "crud-rule" in [r.rule_id for r in await repo.enabled_rules(A)]
         assert await repo.acknowledge_alert(A, "no-such-alert") is False
-
-    _with_pool(tenants, go)
-
-
-def test_trading_policy_is_per_tenant_versioned_and_off_without_a_row(tenants: str) -> None:
-    async def go(pool: PostgresPool) -> None:
-        repo = TradingRepository(pool)
-        assert await repo.get_policy(B) is None  # no row means trading is off
-        v1 = await repo.save_policy(
-            A, trading_enabled=True, limits={"max_position_value": 50_000},
-            acknowledged_at=NOW, updated_by=USER, at=NOW,
-        )  # fmt: skip
-        v2 = await repo.save_policy(
-            A, trading_enabled=False, limits={}, acknowledged_at=None, updated_by=USER, at=NOW
-        )
-        assert (v1, v2) == (1, 2)
-        mine = await repo.get_policy(A)
-        assert mine is not None and mine["trading_enabled"] is False and mine["version"] == 2
-        assert mine["disclosure_acknowledged_at"] is not None  # an earlier acknowledgement stays
-        assert await repo.get_policy(B) is None  # A's change never reaches B
 
     _with_pool(tenants, go)
 

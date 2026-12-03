@@ -53,7 +53,6 @@ members = [
     "stocksense-tenant",
     "stocksense-tick-ingest",
     "stocksense-tools",
-    "stocksense-trading",
     "stocksense-workflows",
 ]
 
@@ -2946,7 +2945,6 @@ dependencies = [
     { name = "stocksense-belief" },
     { name = "stocksense-llm-client" },
     { name = "stocksense-observability" },
-    { name = "stocksense-trading" },
 ]
 
 [package.metadata]
@@ -2954,7 +2952,6 @@ requires-dist = [
     { name = "stocksense-belief", editable = "packages/belief" },
     { name = "stocksense-llm-client", editable = "packages/llm_client" },
     { name = "stocksense-observability", editable = "packages/observability" },
-    { name = "stocksense-trading", editable = "packages/trading" },
 ]
 
 [[package]]
@@ -3151,7 +3148,6 @@ dependencies = [
     { name = "stocksense-security" },
     { name = "stocksense-tenancy" },
     { name = "stocksense-tenant" },
-    { name = "stocksense-trading" },
     { name = "stocksense-workflows" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -3173,7 +3169,6 @@ requires-dist = [
     { name = "stocksense-security", editable = "packages/security" },
     { name = "stocksense-tenancy", editable = "packages/tenancy" },
     { name = "stocksense-tenant", editable = "services/tenant" },
-    { name = "stocksense-trading", editable = "packages/trading" },
     { name = "stocksense-workflows", editable = "workflows" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
@@ -3381,7 +3376,6 @@ dependencies = [
     { name = "stocksense-events" },
     { name = "stocksense-quant" },
     { name = "stocksense-schemas" },
-    { name = "stocksense-trading" },
 ]
 
 [package.metadata]
@@ -3395,7 +3389,6 @@ requires-dist = [
     { name = "stocksense-events", editable = "packages/events" },
     { name = "stocksense-quant", editable = "packages/quant" },
     { name = "stocksense-schemas", editable = "packages/schemas" },
-    { name = "stocksense-trading", editable = "packages/trading" },
 ]
 
 [[package]]
@@ -3600,17 +3593,6 @@ requires-dist = [
     { name = "stocksense-documents", editable = "packages/documents" },
     { name = "stocksense-tenancy", editable = "packages/tenancy" },
 ]
-
-[[package]]
-name = "stocksense-trading"
-version = "0.1.0"
-source = { editable = "packages/trading" }
-dependencies = [
-    { name = "stocksense-observability" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "stocksense-observability", editable = "packages/observability" }]
 
 [[package]]
 name = "stocksense-workflows"

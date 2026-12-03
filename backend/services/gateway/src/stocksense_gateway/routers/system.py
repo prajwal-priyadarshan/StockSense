@@ -32,12 +32,6 @@ def effective_feed_status(feed: dict[str, str], now: datetime) -> str:
     return status
 
 
-def trading_mode(state: object) -> str:
-    """`live` only when the deployment is configured live; everything else is paper."""
-    env = getattr(getattr(state, "settings", None), "stocksense_env", None)
-    return "live" if getattr(env, "value", env) == "live" else "paper"
-
-
 @router.get("/system/status", response_model=SystemStatusResponse)
 async def get_system_status(request: Request) -> SystemStatusResponse:
     state = request.app.state.app_state
@@ -46,5 +40,4 @@ async def get_system_status(request: Request) -> SystemStatusResponse:
         feed_status=effective_feed_status(feed, state.clock.now()),
         market_session=state.clock.market_session().value,
         source_health={"redis": "ok"},
-        trading_mode=trading_mode(state),
     )

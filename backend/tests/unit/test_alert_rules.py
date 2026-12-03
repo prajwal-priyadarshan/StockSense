@@ -22,7 +22,6 @@ def _load_metric_modules() -> None:
     import stocksense_gateway.routers.calibration  # noqa: F401
     import stocksense_llm_client.gateway  # noqa: F401
     import stocksense_push.relay  # noqa: F401
-    import stocksense_trading.risk  # noqa: F401
 
 
 def _defined_families() -> set[str]:

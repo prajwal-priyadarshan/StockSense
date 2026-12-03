@@ -106,12 +106,6 @@ export interface HTTPValidationError {
   detail?: ValidationError[];
 }
 
-export interface KillSwitchIn {
-  active: boolean;
-  reason: string;
-  password: string;
-}
-
 export interface LoginRequest {
   password: string;
 }
@@ -240,7 +234,6 @@ export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;
   source_health: Record<string, string>;
-  trading_mode?: string;
 }
 
 export interface TemperingItem {
@@ -255,12 +248,6 @@ export interface TokenResponse {
   expires_in: number;
   tenant_id: string;
   role: string;
-}
-
-export interface TradingPolicyIn {
-  trading_enabled: boolean;
-  acknowledge_risk?: boolean;
-  limits?: Record<string, number>;
 }
 
 export interface ValidationError {

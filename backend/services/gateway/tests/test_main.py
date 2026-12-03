@@ -171,86 +171,6 @@ class _FakeConversationsRepo:
         self.sessions[session_id].append(message)
 
 
-class _FakeTradingRepo:
-    policy: dict[str, object] | None = None
-
-    async def get_policy(self, ctx: TenantContext) -> dict[str, object] | None:
-        return self.policy
-
-    async def save_policy(self, ctx: TenantContext, **kw: object) -> int:
-        self.policy = {
-            "trading_enabled": kw["trading_enabled"],
-            "limits": kw["limits"],
-            "disclosure_acknowledged_at": kw["acknowledged_at"],
-            "version": 1,
-        }
-        return 1
-
-    def __init__(self) -> None:
-        self.proposals: dict[str, dict[str, object]] = {
-            "awaiting": {
-                "proposal_id": "awaiting",
-                "symbol": "INFY",
-                "side": "buy",
-                "horizon": 5,
-                "quantity": 10,
-                "limit_price": 1500.0,
-                "notional": 15000.0,
-                "state": "awaiting_approval",
-                "policy_version": "policy-v1",
-                "rationale": {"policy": "policy-v1"},
-                "risk_results": [],
-                "expires_at": datetime(2026, 10, 7, 10, 0, tzinfo=UTC),
-                "decided_by": None,
-            },
-            "done": {
-                "proposal_id": "done",
-                "symbol": "TCS",
-                "side": "buy",
-                "horizon": 5,
-                "quantity": 1,
-                "limit_price": 3000.0,
-                "notional": 3000.0,
-                "state": "expired",
-                "policy_version": "policy-v1",
-                "rationale": {},
-                "risk_results": [],
-                "expires_at": datetime(2026, 10, 7, 10, 0, tzinfo=UTC),
-                "decided_by": None,
-            },
-        }
-
-    async def get_proposal(self, ctx: TenantContext, proposal_id: str) -> dict[str, object] | None:
-        return self.proposals.get(proposal_id)
-
-    async def list_proposals(
-        self, ctx: TenantContext, state: str | None = None, limit: int = 50
-    ) -> list[dict[str, object]]:
-        return [p for p in self.proposals.values() if state is None or p["state"] == state]
-
-    async def list_orders(self, ctx: TenantContext, limit: int = 50) -> list[dict[str, object]]:
-        return []
-
-    async def get_order(self, ctx: TenantContext, client_order_id: str) -> dict[str, object] | None:
-        return None
-
-    async def transitions_of(
-        self, ctx: TenantContext, client_order_id: str
-    ) -> list[dict[str, object]]:
-        return []
-
-    async def positions(self, ctx: TenantContext) -> list[dict[str, object]]:
-        return [{"symbol": "INFY", "quantity": 10, "average_cost": 1000.0, "realised_pnl": 50.0}]
-
-    async def market_snapshot(self, symbol: str) -> object:
-        from types import SimpleNamespace
-
-        return SimpleNamespace(last_close=1100.0)
-
-    async def killswitch(self, ctx: TenantContext) -> dict[str, object]:
-        return {"active": False, "reason": "", "changed_by": "", "changed_known_time": None}
-
-
 class _FakeAlertsRepo:
     def __init__(self) -> None:
         self.rules: list[object] = []
@@ -319,10 +239,6 @@ class _FakeAppState:
         self.llm = None
         self.known = {"INFY", "TCS"}
         self.alerts_repo = _FakeAlertsRepo()
-        self.trading_repo = _FakeTradingRepo()
-        self.operator = "operator"
-        self.signals: list[tuple[str, str, str]] = []
-        self.killswitch_on = False
         self.analysis_repo = _FakeAnalysisRepo(completed=[])
         self.started: list[tuple[str, int]] = []
         self.analysis_statuses: dict[str, str] = {}
@@ -342,18 +258,6 @@ class _FakeAppState:
 
     async def known_symbols(self) -> set[str]:
         return set(self.known)
-
-    async def signal_proposal(self, proposal_id: str, decision: str, by: str) -> None:
-        self.signals.append((proposal_id, decision, by))
-
-    def reauthenticate(self, password: str) -> bool:
-        return password == "test-password"
-
-    async def set_killswitch(
-        self, ctx: TenantContext, *, active: bool, reason: str, by: str
-    ) -> list[str]:
-        self.killswitch_on = active
-        return ["so-cancelled"] if active else []
 
     async def start_analysis(
         self, ctx: TenantContext, symbol: str, horizon: int, snapshot: date
@@ -922,93 +826,6 @@ def test_an_unknown_analysis_is_not_found_and_a_running_one_reports_its_status()
     assert missing.status_code == 404
 
 
-def test_approving_a_proposal_that_is_awaiting_sends_the_signal() -> None:
-    # A fresh, supporting belief is required: proposal_sanity (PHASE-07 §15) re-checks the
-    # current belief at approval time, not just whatever justified the proposal originally.
-    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        response = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers())
-    assert response.status_code == 202
-    assert state.signals == [("awaiting", "approve", str(USER))]
-
-
-def test_a_proposal_that_is_not_awaiting_cannot_be_approved() -> None:
-    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        response = client.post("/v1/proposals/done/approve", headers=_auth_headers())
-    assert response.status_code == 409
-    assert state.signals == []
-
-
-def test_proposal_sanity_blocks_approval_when_no_current_belief_supports_it() -> None:
-    """PHASE-07 §15 handoff: the Skeptic's proposal_sanity check, implemented fully. No belief at
-    all for the proposal's (symbol, horizon) any more is one of the things it blocks on."""
-    state = _FakeAppState()  # no beliefs configured
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        response = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers())
-    assert response.status_code == 409
-    assert "proposal_sanity_no_current_belief" in response.json()["detail"]
-    assert state.signals == []  # the workflow is never signalled
-
-
-def test_proposal_sanity_still_shows_on_a_listed_proposal_without_blocking_the_list() -> None:
-    state = _FakeAppState()  # no beliefs configured -> the "awaiting" proposal is unsupported
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        body = client.get("/v1/proposals", headers=_auth_headers()).json()
-    awaiting = next(p for p in body if p["proposal_id"] == "awaiting")
-    checks = [c["check"] for c in awaiting["proposal_sanity"]]
-    assert "proposal_sanity_no_current_belief" in checks
-
-
-def test_rejecting_a_proposal_is_never_blocked_by_proposal_sanity() -> None:
-    state = _FakeAppState()  # no beliefs configured
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        response = client.post("/v1/proposals/awaiting/reject", headers=_auth_headers())
-    assert response.status_code == 202
-    assert state.signals == [("awaiting", "reject", str(USER))]
-
-
-def test_the_kill_switch_needs_the_password_again() -> None:
-    state = _FakeAppState()
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        wrong = client.post(
-            "/v1/killswitch",
-            json={"active": True, "reason": "test stop", "password": "nope"},
-            headers=_auth_headers(),
-        )
-        assert wrong.status_code == 403
-        assert not state.killswitch_on  # a failed re-authentication changes nothing
-        right = client.post(
-            "/v1/killswitch",
-            json={"active": True, "reason": "test stop", "password": "test-password"},
-            headers=_auth_headers(),
-        )
-    assert right.status_code == 200 and right.json()["cancelled_orders"] == ["so-cancelled"]
-    assert state.killswitch_on
-
-
-def test_the_portfolio_values_positions_at_the_latest_close() -> None:
-    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        body = client.get("/v1/portfolio", headers=_auth_headers()).json()
-    assert body["realised_pnl"] == 50.0
-    assert body["unrealised_pnl"] == 1000.0  # 10 shares, 100 above the 1000 average cost
-    assert body["positions"][0]["mark"] == 1100.0
-
-
-def test_an_unknown_proposal_is_not_found() -> None:
-    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        response = client.get("/v1/proposals/nope", headers=_auth_headers())
-    assert response.status_code == 404
-
-
 def test_another_tenants_analysis_is_indistinguishable_from_an_unknown_one() -> None:
     state = _FakeAppState()
     other = uuid.UUID("99999999-9999-9999-9999-999999999999")
@@ -1063,7 +880,7 @@ def test_login_issues_a_token_for_the_owner_tenant() -> None:
     assert (claims.tid, claims.sub, claims.role) == (TENANT, USER, "owner")
 
 
-def test_a_viewer_can_read_but_cannot_change_or_trade() -> None:
+def test_a_viewer_can_read_but_cannot_change_anything() -> None:
     state = _FakeAppState()
     app = create_app(state, jwt_secret=JWT_SECRET)
     viewer = _auth_headers(role="viewer")
@@ -1076,44 +893,15 @@ def test_a_viewer_can_read_but_cannot_change_or_trade() -> None:
         )
         assert client.post("/v1/chat/sessions", headers=viewer).status_code == 403
         assert client.post("/v1/analysis?symbol=INFY", headers=viewer).status_code == 403
-        assert client.post("/v1/proposals/awaiting/approve", headers=viewer).status_code == 403
-        kill = client.post(
-            "/v1/killswitch",
-            json={"active": True, "reason": "test stop", "password": "test-password"},
-            headers=viewer,
-        )
-        assert kill.status_code == 403
-    assert state.signals == [] and state.killswitch_on is False
 
 
-def test_a_member_can_write_but_cannot_approve_trades_or_use_the_kill_switch() -> None:
+def test_a_member_can_change_the_watchlist() -> None:
     state = _FakeAppState()
     app = create_app(state, jwt_secret=JWT_SECRET)
     member = _auth_headers(role="member")
     with TestClient(app) as client:
-        assert (
-            client.put("/v1/watchlist", json={"symbols": ["TCS"]}, headers=member).status_code
-            == 200
-        )
-        assert client.post("/v1/proposals/awaiting/approve", headers=member).status_code == 403
-        kill = client.post(
-            "/v1/killswitch",
-            json={"active": True, "reason": "test stop", "password": "test-password"},
-            headers=member,
-        )
-        assert kill.status_code == 403
-    assert state.signals == [] and state.killswitch_on is False
-
-
-def test_a_trader_can_approve_and_the_decision_names_them() -> None:
-    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        response = client.post(
-            "/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader")
-        )
-    assert response.status_code == 202
-    assert state.signals == [("awaiting", "approve", str(USER))]
+        response = client.put("/v1/watchlist", json={"symbols": ["TCS"]}, headers=member)
+    assert response.status_code == 200
 
 
 def test_ranked_lists_come_from_redis_and_narrow_to_the_watchlist() -> None:
@@ -1207,72 +995,6 @@ def test_the_evidence_list_says_when_each_item_became_known() -> None:
     assert [item["known_time"] for item in body] == [NOW.isoformat().replace("+00:00", "Z")] * 2
 
 
-def test_trade_decisions_are_audited_and_a_failed_audit_blocks_the_approval() -> None:
-    calls: list[tuple[str, str]] = []
-
-    class Tenant:
-        fail = False
-
-        async def record_action(self, ctx: TenantContext, action: str, **kw: object) -> None:
-            if Tenant.fail:
-                raise RuntimeError("audit store down")
-            calls.append((action, str(kw["target"])))
-
-    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
-    state.tenant_service = Tenant()  # type: ignore[attr-defined]
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    trader = _auth_headers(role="trader")
-    with TestClient(app) as client:
-        ok = client.post("/v1/proposals/awaiting/approve", headers=trader)
-        assert ok.status_code == 202
-        assert calls == [("proposal.approve", "awaiting")]
-        assert state.signals == [("awaiting", "approve", str(USER))]
-
-        Tenant.fail = True
-        blocked = client.post(
-            "/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader")
-        )
-        assert blocked.status_code == 503
-        assert len(state.signals) == 1  # nothing was done without a record
-
-
-def test_trading_policy_needs_the_disclosure_an_owner_and_limits_within_the_platform_maximum() -> (
-    None
-):
-    app = create_app(_FakeAppState(), jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        off = client.get("/v1/tenant/trading", headers=_auth_headers()).json()
-        assert off["trading_enabled"] is False and off["version"] == 0  # no row: off
-
-        no_ack = client.put(
-            "/v1/tenant/trading", json={"trading_enabled": True}, headers=_auth_headers()
-        )
-        assert no_ack.status_code == 422 and "disclosure" in no_ack.json()["detail"]
-        too_high = client.put(
-            "/v1/tenant/trading",
-            json={"trading_enabled": True, "acknowledge_risk": True,
-                  "limits": {"max_position_value": 9_999_999}},
-            headers=_auth_headers(),
-        )  # fmt: skip
-        assert too_high.status_code == 422 and "platform maximum" in too_high.json()["detail"]
-        trader = client.put(
-            "/v1/tenant/trading",
-            json={"trading_enabled": True, "acknowledge_risk": True},
-            headers=_auth_headers(role="trader"),
-        )
-        assert trader.status_code == 403  # only the owner
-
-        ok = client.put(
-            "/v1/tenant/trading",
-            json={"trading_enabled": True, "acknowledge_risk": True,
-                  "limits": {"max_position_value": 50_000}},
-            headers=_auth_headers(),
-        )  # fmt: skip
-        assert ok.status_code == 200 and ok.json()["version"] == 1
-        on = client.get("/v1/tenant/trading", headers=_auth_headers()).json()
-        assert on["trading_enabled"] is True and on["limits"]["max_position_value"] == 50_000
-
-
 class _CountingQuota:
     """A QuotaService stand-in: allows `allowed` uses, then refuses like the real one."""
 
@@ -1364,32 +1086,6 @@ def test_fresh_data_of_any_kind_does_not_trigger_a_refresh() -> None:
     _ask(fake, "show the top re-rating names over 5 sessions")
     _ask(fake, "compare INFY and TCS over 5 sessions")
     assert fake.refresh_calls == 0
-
-
-def test_a_second_approval_click_is_refused_without_signalling_again() -> None:
-    class Repo(_FakeTradingRepo):
-        state = "awaiting_approval"
-
-        async def get_proposal(self, ctx: TenantContext, proposal_id: str) -> dict[str, Any] | None:
-            row = await super().get_proposal(ctx, proposal_id)
-            return None if row is None else {**row, "state": Repo.state}
-
-    state = _FakeAppState(beliefs=[_belief("INFY", 5, 0.61, 0.1)])
-    state.trading_repo = Repo()  # type: ignore[assignment]
-    original = state.signal_proposal
-
-    async def signal(proposal_id: str, decision: str, by: str) -> None:
-        await original(proposal_id, decision, by)
-        Repo.state = "approved"  # the workflow moved on after the first signal
-
-    state.signal_proposal = signal  # type: ignore[method-assign]
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        first = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader"))
-        second = client.post("/v1/proposals/awaiting/approve", headers=_auth_headers(role="trader"))
-    assert first.status_code == 202
-    assert second.status_code == 409 and "not awaiting approval" in second.json()["detail"]
-    assert len(state.signals) == 1  # the workflow was signalled once
 
 
 def test_reliability_endpoint_reports_weights_and_tempering_with_their_sample_sizes() -> None:

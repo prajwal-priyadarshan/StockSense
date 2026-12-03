@@ -3,15 +3,17 @@ that an alert can fire (REMAINING-WORK A-57)."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import asyncpg
 import pytest
-from stocksense_data_access import PostgresPool, TradingRepository
+from stocksense_data_access import PostgresPool, WatchlistRepository
 from stocksense_observability.metrics import REGISTRY
 
-from tests.integration.conftest import TENANT_A, _ctx, _with_pool
+from tests.integration.conftest import TENANT_A, USER, _ctx, _with_pool
 
 METRIC = "stocksense_tenant_context_missing_total"
-QUERY = "SELECT count(*) FROM trading.proposals"
+QUERY = "SELECT count(*) FROM app.watchlists"
 
 
 def _count() -> float:
@@ -35,7 +37,7 @@ def test_a_query_without_a_tenant_context_is_counted(tenants: str) -> None:
 def test_ordinary_use_and_unrelated_errors_are_not_counted(tenants: str) -> None:
     async def go(pool: PostgresPool) -> None:
         before = _count()
-        await TradingRepository(pool).list_proposals(_ctx(TENANT_A))
+        await WatchlistRepository(pool).current(_ctx(TENANT_A), USER, datetime.now(UTC))
         with pytest.raises(asyncpg.PostgresError):
             async with pool.connection() as conn:
                 await conn.fetchval("SELECT * FROM no_such_table")

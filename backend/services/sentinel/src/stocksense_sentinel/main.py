@@ -25,7 +25,6 @@ from stocksense_data_access import (
     AlertsRepository,
     PostgresPool,
     RedisClient,
-    TradingRepository,
     WatchlistRepository,
 )
 from stocksense_events import DlqPublisher, EventConsumer, EventProducer, IdempotencyGuard
@@ -66,7 +65,6 @@ class AppState:
         )
         self.alerts = AlertsRepository(self.postgres)
         self.watchlists = WatchlistRepository(self.postgres)
-        self.trading = TradingRepository(self.postgres)
         self.index = RuleIndex()
         self.limiter = DeliveryLimiter(QuotaService(self.redis, self.clock.now))
         self.tenants: list[TenantContext] = [self.settings.owner_context()]
@@ -95,11 +93,8 @@ class AppState:
                 ],
             )
             now = self.clock.now()
-            positions = await self.trading.positions(ctx)
             self.index.set_scopes(
-                ctx.tenant_id,
-                watchlist=await self.watchlists.current(ctx, ctx.user_id, now),
-                holdings=[str(p["symbol"]) for p in positions if p["quantity"]],
+                ctx.tenant_id, watchlist=await self.watchlists.current(ctx, ctx.user_id, now)
             )
             for r in rows:
                 self._severity[(str(ctx.tenant_id), r.rule_id)] = r.severity

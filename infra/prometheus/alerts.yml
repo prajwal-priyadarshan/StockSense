@@ -1,6 +1,6 @@
 # Prometheus alert rules (REMAINING-WORK N-03). Only metrics that exist in the code today are used;
 # backend/tests/unit/test_alert_rules.py fails if a rule references a metric no code defines.
-# Rules for feed down, consumer lag, reconciliation, kill switch, tenant isolation and auth failures
+# Rules for feed down, consumer lag and auth failures
 # wait for their metrics (REMAINING-WORK N-01).
 
 groups:
@@ -37,15 +37,6 @@ groups:
         annotations:
           summary: "LLM p95 latency above 30 s for task {{ $labels.task }}"
           runbook: docs/runbooks/llm-outage.md
-
-  - name: trading
-    rules:
-      - alert: RiskRejectionSpike
-        expr: sum by (rule) (increase(stocksense_risk_rejections_total[10m])) > 20
-        labels: {severity: warning}
-        annotations:
-          summary: "Risk Warden rejecting heavily on rule {{ $labels.rule }}"
-          runbook: docs/runbooks/stuck-order.md
 
   - name: calibration
     rules:
