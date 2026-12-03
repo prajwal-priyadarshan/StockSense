@@ -145,6 +145,8 @@ export interface QuoteModel {
   realized_vol?: number | null;
   volume_z_score?: number | null;
   belief?: BeliefSummaryModel | null;
+  price_source?: string;
+  price_as_of?: string | null;
 }
 
 export interface RefreshRequest {
@@ -205,6 +207,7 @@ export interface ScreenerItem {
   probabilities: Record<string, number>;
   no_edge: boolean;
   reasons: string[];
+  shift?: number;
 }
 
 export interface ScreenerResponse {
@@ -212,6 +215,7 @@ export interface ScreenerResponse {
   rerate: ScreenerItem[];
   derate: ScreenerItem[];
   no_edge: number;
+  items?: ScreenerItem[];
 }
 
 export interface SessionCreated {

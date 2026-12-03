@@ -38,6 +38,10 @@ class QuoteModel(BaseModel):
     realized_vol: float | None = None
     volume_z_score: float | None = None
     belief: BeliefSummaryModel | None = None
+    # "live" when the price is the feed's last trade; "close" when it is the latest daily close
+    # (after hours, or with the feed off). `price_as_of` is when that price was set.
+    price_source: str = "live"
+    price_as_of: datetime | None = None
 
 
 class BarModel(BaseModel):
@@ -121,6 +125,9 @@ class ScreenerItem(BaseModel):
     probabilities: dict[str, float]
     no_edge: bool
     reasons: list[str]
+    # How far the belief moved from the horizon's base rate: the largest absolute difference
+    # between a scenario's probability and its prior. 0 means "nothing unusual".
+    shift: float = 0.0
 
 
 class ScreenerResponse(BaseModel):
@@ -130,6 +137,9 @@ class ScreenerResponse(BaseModel):
     rerate: list[ScreenerItem]
     derate: list[ScreenerItem]
     no_edge: int
+    # Every symbol with a belief at this horizon, no-edge ones included, largest shift first, so
+    # a page built on it is never empty when beliefs exist.
+    items: list[ScreenerItem] = []
 
 
 class StockPageResponse(BaseModel):

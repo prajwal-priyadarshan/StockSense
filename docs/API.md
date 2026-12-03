@@ -245,6 +245,8 @@ Title: StockSense API Gateway
 | `realized_vol` | number/null | no |
 | `volume_z_score` | number/null | no |
 | `belief` | BeliefSummaryModel/null | no |
+| `price_source` | string | no |
+| `price_as_of` | string/null | no |
 
 ### RefreshRequest
 
@@ -323,6 +325,7 @@ Title: StockSense API Gateway
 | `probabilities` | object | yes |
 | `no_edge` | boolean | yes |
 | `reasons` | string[] | yes |
+| `shift` | number | no |
 
 ### ScreenerResponse
 
@@ -332,6 +335,7 @@ Title: StockSense API Gateway
 | `rerate` | ScreenerItem[] | yes |
 | `derate` | ScreenerItem[] | yes |
 | `no_edge` | integer | yes |
+| `items` | ScreenerItem[] | no |
 
 ### SessionCreated
 

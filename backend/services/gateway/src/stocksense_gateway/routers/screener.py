@@ -1,8 +1,9 @@
-"""GET /v1/screener - the symbols with the strongest re-rating and de-rating beliefs at one
-horizon, each with the reasons it ranks there (PHASE-04 §6.7).
+"""GET /v1/screener - every symbol's belief at one horizon, plus the strongest re-rating and
+de-rating beliefs, each with the reasons it ranks there (PHASE-04 §6.7).
 
-The score is the belief's probability of re-rating minus its probability of de-rating. A belief
-that trips a no-edge condition stays in the list but is marked, and only counts toward `no_edge`.
+The score is the belief's probability of re-rating minus its probability of de-rating; the shift
+is how far the belief moved from the base rate. The re-rating and de-rating lists leave out no-edge
+beliefs; `items` keeps every symbol, ordered by shift, so the dashboard is never empty.
 """
 
 from __future__ import annotations
@@ -25,6 +26,12 @@ def _score(row: dict[str, Any]) -> float:
     return float(probs["rerate"] - probs["derate"])
 
 
+def _shift(row: dict[str, Any]) -> float:
+    prior = row.get("prior") or {}
+    probs = row["probabilities"]
+    return max((abs(probs[k] - prior[k]) for k in probs if k in prior), default=0.0)
+
+
 def _item(row: dict[str, Any]) -> ScreenerItem:
     probs = row["probabilities"]
     reasons = list(row["no_edge_reasons"])
@@ -36,6 +43,7 @@ def _item(row: dict[str, Any]) -> ScreenerItem:
         probabilities=probs,
         no_edge=row["no_edge"],
         reasons=reasons,
+        shift=round(_shift(row), 6),
     )
 
 
@@ -60,6 +68,7 @@ async def get_screener(
         rerate=[_item(r) for r in rerate[:limit]],
         derate=[_item(r) for r in derate[:limit]],
         no_edge=len(rows) - len(actionable),
+        items=[_item(r) for r in sorted(rows, key=lambda r: (-_shift(r), r["symbol"]))][:limit],
     )
 
 

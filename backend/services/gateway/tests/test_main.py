@@ -41,9 +41,28 @@ class _FakeWatchlistRepo:
 
 
 class _FakeBarsRepo:
+    def __init__(self, daily_closes: list[float] | None = None) -> None:
+        self._daily = daily_closes or []  # oldest first; the last one is yesterday's close
+
     async def read_bars(
         self, interval: str, symbol: Symbol, start: datetime, end: datetime
     ) -> list[Bar]:
+        if interval == "1d":
+            today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            n = len(self._daily)
+            return [
+                Bar(
+                    symbol=symbol,
+                    bar_start=today - timedelta(days=n - i),
+                    bar_end=today - timedelta(days=n - i) + timedelta(hours=6),
+                    open=close,
+                    high=close,
+                    low=close,
+                    close=close,
+                    volume=500,
+                )
+                for i, close in enumerate(self._daily)
+            ]
         return [
             Bar(
                 symbol=symbol,
@@ -362,11 +381,41 @@ def test_stock_page_returns_quote_and_bars() -> None:
         assert len(body["bars_1m"]) == 1
 
 
-def test_stock_page_404_when_no_live_quote() -> None:
+def test_stock_page_404_when_there_is_no_price_at_all() -> None:
     app = create_app(_FakeAppState(has_quote=False), jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
         response = client.get("/v1/stocks/INFY", headers=_auth_headers())
         assert response.status_code == 404
+
+
+def test_without_a_live_price_the_stock_page_shows_the_last_close_and_its_change() -> None:
+    state = _FakeAppState(has_quote=False)
+    state.bars_repo = _FakeBarsRepo(daily_closes=[1400.0, 1470.0])
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        quote = client.get("/v1/stocks/INFY", headers=_auth_headers()).json()["quote"]
+    assert quote["ltp"] == 1470.0 and quote["price_source"] == "close"
+    assert quote["change"] == 70.0 and quote["change_pct"] == 5.0
+
+
+def test_a_live_price_changes_against_the_previous_close() -> None:
+    state = _FakeAppState()  # live ltp 1500.5
+    state.bars_repo = _FakeBarsRepo(daily_closes=[1400.0, 1450.0])
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        quote = client.get("/v1/dashboard", headers=_auth_headers()).json()["quotes"][0]
+    assert quote["price_source"] == "live"
+    assert quote["change"] == 50.5 and quote["change_pct"] == 3.48
+
+
+def test_the_dashboard_reads_beliefs_at_the_horizon_asked_for() -> None:
+    cached = {("INFY", 1): {"probabilities": {"rerate": 0.3, "range": 0.5, "derate": 0.2}}}
+    app = create_app(_FakeAppState(dashboard_beliefs=cached), jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        one = client.get("/v1/dashboard?horizon=1", headers=_auth_headers()).json()
+        bad = client.get("/v1/dashboard?horizon=3", headers=_auth_headers())
+    assert one["quotes"][0]["belief"]["horizon"] == 1
+    assert bad.status_code == 422
 
 
 def test_login_with_correct_password_returns_a_usable_token() -> None:
@@ -530,6 +579,7 @@ def _belief(
         "no_edge": no_edge,
         "no_edge_reasons": ["no scenario above 45% (leader 40%)"] if no_edge else [],
         "challenges": [{"check": "thin_sample", "action": "downweight"}],
+        "prior": {"rerate": 0.16, "range": 0.68, "derate": 0.16},
     }
 
 
@@ -557,6 +607,9 @@ def test_screener_ranks_by_rerate_minus_derate_and_excludes_no_edge_from_lists()
     assert [item["symbol"] for item in body["derate"]] == ["BBB"]
     assert body["no_edge"] == 1
     assert any("driven by" in reason for reason in body["rerate"][0]["reasons"])
+    # Every symbol at the horizon is listed, no-edge included, the largest move from normal first.
+    assert [item["symbol"] for item in body["items"]] == ["CCC", "AAA", "BBB"]
+    assert body["items"][0]["no_edge"] is True and body["items"][0]["shift"] == 0.64
 
 
 def test_screener_rejects_an_out_of_range_horizon() -> None:
