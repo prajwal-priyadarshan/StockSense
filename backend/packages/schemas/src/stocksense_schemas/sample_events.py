@@ -1,6 +1,6 @@
-"""Test-only events (`sample.created` / `sample.processed`) proving the platform pattern
-end-to-end (PHASE-01 §6.11): a producer emits `sample.created`, `services/sample` consumes it
-idempotently and emits `sample.processed`.
+"""Minimal events (`sample.created` / `sample.processed`) kept as the fixture the event-bus
+tests (envelope, producer, consumer, dead-letter queue, replay) build on. No service publishes or
+consumes them any more; the sample service they were written for was removed.
 """
 
 from __future__ import annotations

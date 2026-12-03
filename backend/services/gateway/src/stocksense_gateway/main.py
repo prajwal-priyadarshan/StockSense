@@ -298,8 +298,8 @@ def create_app(
     app = FastAPI(title="StockSense API Gateway", lifespan=lifespan)
     app.state.app_state = app_state  # also available before lifespan runs (e.g. in tests)
 
-    # Dev dashboard (tools/dev-dashboard) is static HTML served from its own localhost port, so
-    # browser fetches to the gateway are cross-origin - allow local dev origins (PHASE-02 §6.9).
+    # The web app's dev server (Vite) runs on its own localhost port, so browser fetches to the
+    # gateway are cross-origin - allow local dev origins only.
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",

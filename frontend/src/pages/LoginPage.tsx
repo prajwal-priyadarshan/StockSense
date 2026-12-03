@@ -15,8 +15,8 @@ import { copy } from "../copy";
  * separate Register page. The real gateway (`services/gateway/src/stocksense_gateway/routers/
  * auth.py`) is single-user and password-only - `LoginRequest` has no email field, and there is no
  * `/v1/auth/register` route (TRD §7.1: "single-user in v1"). Building an email field or a
- * register page here would be UI that calls nothing. This matches
- * `tools/dev-dashboard/app.js`'s login mechanism (password only, bearer token stored client-side).
+ * register page here would be UI that calls nothing (password only, bearer token stored
+ * client-side).
  */
 export function LoginPage() {
   const { login } = useAuth();
