@@ -8,6 +8,8 @@ a missed day or a broker hiccup, because `write_bar` ignores bars it already has
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -19,6 +21,11 @@ from stocksense_market_data import MarketDataClient
 from stocksense_price_scout.backfill_daily import backfill_daily
 
 MIN_COVERAGE = 0.9  # a day with bars for fewer than this share of the universe is not ready
+# Angel One rate-limits historical calls; a symbol that fails in the 50-symbol loop usually works
+# a moment later (GRASIM missed six sessions this way in November 2026). Failures get one retry.
+RETRY_DELAY_SECONDS = 2.0
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -46,23 +53,41 @@ async def refresh_daily(
     as_of: date,
     now: datetime,
     lookback_days: int = 10,
+    retry_delay: float = RETRY_DELAY_SECONDS,
 ) -> RefreshResult:
     """Fetch `lookback_days` of daily bars for each symbol, then count who has a bar for `as_of`.
-    One symbol failing never stops the rest; it is reported and counted against coverage."""
+    One symbol failing never stops the rest. Failed symbols are retried once after `retry_delay`;
+    what still fails is logged with its error, reported, and counted against coverage."""
     bars = BarsRepository(postgres)
     written = 0
-    failed: list[str] = []
+
+    async def fetch(instrument_token: int, symbol: str) -> int:
+        return await backfill_daily(
+            client,
+            bars,
+            instrument_token,
+            Symbol(symbol),
+            now.date() - timedelta(days=lookback_days),
+            now.date(),
+        )
+
+    retry: list[tuple[int, str]] = []
     for instrument_token, symbol in universe:
         try:
-            written += await backfill_daily(
-                client,
-                bars,
-                instrument_token,
-                Symbol(symbol),
-                now.date() - timedelta(days=lookback_days),
-                now.date(),
+            written += await fetch(instrument_token, symbol)
+        except Exception:  # noqa: BLE001 - retried below; carry on with the other symbols
+            retry.append((instrument_token, symbol))
+    failed: list[str] = []
+    if retry:
+        await asyncio.sleep(retry_delay)
+    for instrument_token, symbol in retry:
+        try:
+            written += await fetch(instrument_token, symbol)
+        except Exception as error:  # noqa: BLE001 - report it and carry on
+            logger.warning(
+                "daily_refresh_failed",
+                extra={"symbol": symbol, "error": f"{type(error).__name__}: {error}"},
             )
-        except Exception:  # noqa: BLE001 - report it and carry on with the other symbols
             failed.append(symbol)
     day_start = datetime.combine(as_of, datetime.min.time(), tzinfo=IST)
     async with postgres.connection() as conn:

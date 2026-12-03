@@ -33,13 +33,13 @@ class _Pool:
 
 
 class _Client:
-    def __init__(self, bad: str | None = None) -> None:
-        self.bad = bad
+    def __init__(self, fail_times: int = 99) -> None:
+        self.fail_times = fail_times  # token 2 fails this many times, then works
         self.calls: list[int] = []
 
     def historical_data(self, token: int, a: Any, b: Any, interval: str) -> list[dict[str, Any]]:
         self.calls.append(token)
-        if token == 2:
+        if token == 2 and self.calls.count(2) <= self.fail_times:
             raise RuntimeError("broker error")
         return [
             {
@@ -58,9 +58,27 @@ def test_one_failing_symbol_is_reported_and_does_not_stop_the_rest() -> None:
             [(1, "AAA"), (2, "BBB"), (3, "CCC")],
             as_of=date(2026, 11, 17),
             now=NOW,
+            retry_delay=0,
         )
     )
-    assert client.calls == [1, 2, 3]
+    assert client.calls == [1, 2, 3, 2]  # the failure is retried once, after the others
     assert result.failed == ("BBB",)
     assert result.written == 2
     assert result.with_bar_today == 2
+
+
+def test_a_symbol_that_fails_once_is_fetched_on_the_retry() -> None:
+    client = _Client(fail_times=1)
+    result = asyncio.run(
+        refresh_daily(
+            client,  # type: ignore[arg-type]
+            _Pool(),  # type: ignore[arg-type]
+            [(1, "AAA"), (2, "BBB"), (3, "CCC")],
+            as_of=date(2026, 11, 17),
+            now=NOW,
+            retry_delay=0,
+        )
+    )
+    assert client.calls == [1, 2, 3, 2]
+    assert result.failed == ()
+    assert result.written == 3
