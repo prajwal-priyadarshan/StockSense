@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -114,7 +115,7 @@ class AppState:
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
-        configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
+        configure_tracing(SERVICE_NAME, self.settings.tracing_endpoint)
         await self.postgres.open()
         await self.producer.start()
         await self.reload_rules()
@@ -262,7 +263,7 @@ def create_app(app_state: AppStateProtocol) -> FastAPI:
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(create_app(AppState()), host="0.0.0.0", port=8007)  # noqa: S104 - dev bind-all
+    uvicorn.run(create_app(AppState()), host=os.environ.get("BIND_HOST", "127.0.0.1"), port=8007)
 
 
 if __name__ == "__main__":

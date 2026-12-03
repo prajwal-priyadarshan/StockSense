@@ -115,6 +115,14 @@ class Settings(BaseSettings):
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None
     otel_exporter_otlp_traces_endpoint: str = "http://localhost:4318/v1/traces"
+    # Off unless asked for: with no collector running, every span export fails and is logged, which
+    # once filled gigabytes of service logs. Start the observability profile and set this to true.
+    otel_tracing_enabled: bool = False
+
+    @property
+    def tracing_endpoint(self) -> str | None:
+        """Where to send traces, or None when tracing is off."""
+        return self.otel_exporter_otlp_traces_endpoint if self.otel_tracing_enabled else None
 
     # News Scout (PHASE-05 §6.2): no default feed - polling a feed you haven't checked the terms
     # of is a rights question this package cannot answer for you (see stocksense_news_scout's

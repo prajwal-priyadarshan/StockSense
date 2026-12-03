@@ -15,4 +15,6 @@ COPY services ./services
 
 RUN uv sync --frozen --package stocksense_price_scout
 
+# Inside a container the port must be reachable from outside it.
+ENV BIND_HOST=0.0.0.0
 CMD ["uv", "run", "--package", "stocksense_price_scout", "python", "-m", "stocksense_price_scout.main"]

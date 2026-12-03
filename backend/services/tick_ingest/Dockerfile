@@ -13,4 +13,6 @@ COPY services ./services
 RUN uv sync --frozen --package stocksense_tick_ingest
 
 EXPOSE 8002
+# Inside a container the port must be reachable from outside it.
+ENV BIND_HOST=0.0.0.0
 CMD ["uv", "run", "--package", "stocksense_tick_ingest", "python", "-m", "stocksense_tick_ingest.main"]

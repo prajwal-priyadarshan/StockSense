@@ -8,6 +8,7 @@ owner workspace until registration exists (REMAINING-WORK A-34).
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
@@ -120,7 +121,7 @@ class AppState:
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
-        configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
+        configure_tracing(SERVICE_NAME, self.settings.tracing_endpoint)
         await self.postgres.open()
         try:  # exports live here: a missing bucket is created, an unreachable store is not fatal
             await self.objects.ensure_bucket()
@@ -338,7 +339,7 @@ def main() -> None:
             s.get_secret_value() for s in settings.gateway_jwt_retired_secrets
         ),
     )
-    uvicorn.run(app, host="0.0.0.0", port=8004)  # noqa: S104 - dev/container bind-all is intended
+    uvicorn.run(app, host=os.environ.get("BIND_HOST", "127.0.0.1"), port=8004)
 
 
 if __name__ == "__main__":
