@@ -14,13 +14,13 @@ in the database.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
-from stocksense_clock import IST
+from stocksense_clock import IST, trading_session_window
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
 from stocksense_data_access.belief_hot_copy import BeliefHotCopy
 from stocksense_data_access.belief_repo import EvidenceRow
@@ -105,6 +105,71 @@ async def symbols_with_daily_bars(pool: PostgresPool) -> list[str]:
     async with pool.connection() as conn:
         rows = await conn.fetch("SELECT DISTINCT symbol FROM market.bars_1d ORDER BY symbol")
     return [str(row["symbol"]) for row in rows]
+
+
+MAX_CATCH_UP_SESSIONS = 30  # a longer outage is a manual backfill (`run_eod --backfill-from`)
+
+
+def missed_sessions(
+    session_dates: Iterable[date],
+    *,
+    last_issued: date | None,
+    as_of: date,
+    holidays: frozenset[date],
+    limit: int = MAX_CATCH_UP_SESSIONS,
+) -> list[date]:
+    """Trading sessions that have closes but no issued forecasts: after `last_issued`, before
+    `as_of`. With no forecast ever issued nothing is missed (history is built by a backfill)."""
+    if last_issued is None:
+        return []
+    missed = sorted(
+        {
+            d
+            for d in session_dates
+            if last_issued < d < as_of and trading_session_window(d, holidays) is not None
+        }
+    )
+    return missed[-limit:]
+
+
+async def last_issue_date(pool: PostgresPool) -> date | None:
+    async with pool.connection() as conn:
+        value = await conn.fetchval("SELECT max(issue_date) FROM ledger.forecasts")
+    return value if isinstance(value, date) else None
+
+
+async def catch_up(
+    as_of: date,
+    *,
+    pool: PostgresPool,
+    holidays: frozenset[date],
+    production: Mapping[int, str],
+    histories: Mapping[str, SymbolHistory],
+) -> list[date]:
+    """Issue, believe and resolve every session missed since the last run, oldest first, before
+    today's run. Each one is labelled a backfill with its own close as the known time, exactly as
+    `run_eod --backfill-from` would, so a laptop that slept through a week heals itself."""
+    session_dates = {d for history in histories.values() for d in history.dates}
+    days = missed_sessions(
+        session_dates, last_issued=await last_issue_date(pool), as_of=as_of, holidays=holidays
+    )
+    closes = {symbol: dict(zip(h.dates, h.closes, strict=True)) for symbol, h in histories.items()}
+    for day in days:
+        window = trading_session_window(day, holidays)
+        assert window is not None  # missed_sessions keeps trading days only
+        await run_eod(
+            day,
+            pool=pool,
+            holidays=holidays,
+            production=production,
+            producer=None,
+            report_dir=None,
+            known_time=window[1],
+            origin="backfill",
+            closes=closes,
+            histories=histories,
+        )
+    return days
 
 
 async def run_eod(

@@ -16,7 +16,7 @@ from typing import Any
 from stocksense_agents.facts import belief_facts
 from stocksense_agents.narrator import Fact, narrate
 from stocksense_auditor.beliefs import load_histories
-from stocksense_auditor.eod import load_production, run_eod, symbols_with_daily_bars
+from stocksense_auditor.eod import catch_up, load_production, run_eod, symbols_with_daily_bars
 from stocksense_auditor.sentinel_job import run_sentinel
 from stocksense_clock import IST, LiveClock, load_holidays
 from stocksense_config import Settings
@@ -146,6 +146,12 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
         histories = await load_histories(
             BarsRepository(pool), symbols, until=clock.now() + timedelta(days=1)
         )
+        production = load_production(PRODUCTION_PATH)
+        # Sessions missed while the machine or the worker was off are issued first, oldest first,
+        # so the record has no holes and today's fit sees every matured outcome.
+        caught_up = await catch_up(
+            as_of, pool=pool, holidays=holidays, production=production, histories=histories
+        )
         redis = RedisClient(settings.redis_url)
         # A real producer, so the day's evidence, fit and forecasts reach the live belief engine
         # and everything else listening. The bus being down must not stop the day's cycle, which
@@ -164,7 +170,7 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
                 as_of,
                 pool=pool,
                 holidays=holidays,
-                production=load_production(PRODUCTION_PATH),
+                production=production,
                 producer=producer,
                 report_dir=REPORTS_DIR,
                 known_time=clock.now(),
@@ -187,6 +193,7 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
         "drift_signals": len(summary.drift),
         "failed": len(summary.failed),
         "alerts": sentinel["alerts"],
+        "caught_up": [d.isoformat() for d in caught_up],
     }
 
 
