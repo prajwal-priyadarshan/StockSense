@@ -188,6 +188,11 @@ export function StockPage() {
           <span className={`numeric pill ${quote.change >= 0 ? "up" : "down"}`}>
             {formatChange(quote.change, quote.change_pct)}
           </span>
+          {quote.price_source === "close" && (
+            <span className="muted">
+              last close{quote.price_as_of ? `, ${formatDateIst(quote.price_as_of)}` : ""}
+            </span>
+          )}
           <RegimeChip value={null} />
         </div>
       </header>

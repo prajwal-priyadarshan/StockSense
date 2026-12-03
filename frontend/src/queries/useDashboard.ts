@@ -3,14 +3,14 @@ import { apiFetch } from "../lib/apiClient";
 import type { DashboardResponse } from "../types/api";
 
 /**
- * GET /v1/dashboard - watchlist-only quotes (prices, volume, the cached 5d belief summary). Used
- * by the Dashboard page only to fill in Last/Change for symbols that happen to be on the
- * watchlist; the table's row set comes from `useScreener`, not this hook.
+ * GET /v1/dashboard?scope=universe - a quote (price, day change, live or last close) for every
+ * symbol, used by the Dashboard page to fill in Last and Change; the table's rows come from
+ * `useScreener`. Live ticks for watched symbols patch this cache between polls.
  */
-export function useDashboardQuotes() {
+export function useDashboardQuotes(horizon: number) {
   return useQuery({
-    queryKey: ["dashboard"],
-    queryFn: () => apiFetch<DashboardResponse>("/v1/dashboard"),
-    refetchInterval: 5_000,
+    queryKey: ["dashboard", horizon],
+    queryFn: () => apiFetch<DashboardResponse>(`/v1/dashboard?scope=universe&horizon=${horizon}`),
+    refetchInterval: 15_000,
   });
 }

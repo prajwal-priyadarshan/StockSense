@@ -38,6 +38,9 @@ export interface Quote {
   realized_vol: number | null;
   volume_z_score: number | null;
   belief: BeliefSummary | null;
+  /** "live" for the feed's last trade, "close" for the latest daily close. */
+  price_source?: "live" | "close" | string;
+  price_as_of?: string | null;
 }
 
 export interface Bar {
@@ -107,14 +110,18 @@ export interface ScreenerItem {
   probabilities: ScenarioProbs;
   no_edge: boolean;
   reasons: string[];
+  /** Largest move of any scenario away from its base rate (0 = nothing unusual). */
+  shift?: number;
 }
 
 export interface ScreenerResponse {
   horizon: number;
   rerate: ScreenerItem[];
   derate: ScreenerItem[];
-  /** Count only - the backend does not return which symbols these are (screener.py §PHASE-04). */
+  /** How many beliefs at this horizon are no edge. */
   no_edge: number;
+  /** Every symbol with a belief at this horizon, no-edge included, largest shift first. */
+  items?: ScreenerItem[];
 }
 
 export interface StockPageResponse {
