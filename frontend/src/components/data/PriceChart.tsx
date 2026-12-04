@@ -15,10 +15,16 @@ interface Range {
   high: number;
 }
 
-/** The 80% range of the belief's forecasts, one point per horizon. */
+/** The 80% range of the belief's newest forecast at each horizon. Earlier ones still waiting to
+ * mature were issued from other days' prices, so they are left out. */
 export function forecastRanges(forecasts: Forecast[]): Range[] {
-  return forecasts
-    .filter((f) => f.model === "belief_v1")
+  const newest = new Map<number, Forecast>();
+  for (const f of forecasts) {
+    if (f.model !== "belief_v1") continue;
+    const held = newest.get(f.horizon);
+    if (!held || f.issue_date > held.issue_date) newest.set(f.horizon, f);
+  }
+  return [...newest.values()]
     .flatMap((f) => {
       const low = f.price_quantiles["0.1"];
       const high = f.price_quantiles["0.9"];
