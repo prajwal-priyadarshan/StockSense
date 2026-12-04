@@ -20,7 +20,7 @@ from stocksense_agents.base import AgentReport, run_analyst
 from stocksense_agents.facts import belief_facts
 from stocksense_agents.narrator import Fact, narrate
 from stocksense_agents.review import review_reports
-from stocksense_auditor.agents_job import context_for, market_view, report_row
+from stocksense_auditor.agents_job import context_for, market_view, news_feed, report_row
 from stocksense_auditor.beliefs import load_histories
 from stocksense_auditor.eod import (
     catch_up,
@@ -47,9 +47,11 @@ from stocksense_data_access import (
     RedisClient,
 )
 from stocksense_data_access.agent_reports_repo import AgentReportsRepository
+from stocksense_data_access.news_repo import NewsRepository
 from stocksense_data_access.pipeline_runs_repo import PipelineRunsRepository, StepRecorder
 from stocksense_events import EventProducer
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
+from stocksense_news_scout.collect import collect_news
 from stocksense_price_scout.main import build_client, load_universe
 from stocksense_price_scout.refresh import RefreshResult, refresh_daily
 from stocksense_tenancy import TenantContext
@@ -163,6 +165,29 @@ async def refresh_daily_bars(as_of_iso: str | None, scheduled: bool = False) -> 
                 summary,
             )
         return summary
+
+
+@activity.defn(name="collect_news_for_day")
+async def collect_news_for_day(as_of_iso: str) -> dict[str, Any]:
+    """Read the feeds and the new documents before the analysts look, so today's announcements
+    are in today's reports."""
+    clock = LiveClock()
+    settings = _settings()
+    pool = PostgresPool(settings.postgres_dsn)
+    await pool.open()
+    try:
+        recorder = StepRecorder(
+            PipelineRunsRepository(pool), date.fromisoformat(as_of_iso), clock.now
+        )
+        async with recorder.step("news") as step:
+            result = await collect_news(settings, pool, clock)
+            if "skipped" in result:
+                step.skip(result["skipped"])
+            else:
+                step.counts.update({k: v for k, v in result.items() if k != "feeds"})
+    finally:
+        await pool.close()
+    return result
 
 
 @activity.defn(name="run_eod_for_day")
@@ -302,7 +327,8 @@ async def run_agent(request: AnalysisRequest, agent: str, data_through: str) -> 
         history = histories.get(request.symbol)
         if history is None:
             raise ApplicationError(f"no price history for {request.symbol}", non_retryable=True)
-        context = context_for(request.symbol, as_of, history, market_view(histories))
+        news = await news_feed(NewsRepository(pool), as_of, request.symbol)
+        context = context_for(request.symbol, as_of, history, market_view(histories), news)
         report = await asyncio.to_thread(run_analyst, analyst, context)
         row = report_row(report, clock.now())
         await AgentReportsRepository(pool).save_many([row])
@@ -310,6 +336,7 @@ async def run_agent(request: AnalysisRequest, agent: str, data_through: str) -> 
         await pool.close()
     return {
         "agent": report.agent,
+        "scored": analyst.scored,
         "status": report.status,
         "stance": report.stance,
         "summary": report.summary,
@@ -403,6 +430,7 @@ async def save_analysis_report(
 
 __all__ = [
     "AnalysisRequest",
+    "collect_news_for_day",
     "pin_snapshot",
     "read_belief_facts",
     "run_agent",

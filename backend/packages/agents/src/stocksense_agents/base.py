@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Literal, Protocol
 
 from stocksense_quant.market_regime import MarketRegime, current_regime
@@ -62,11 +62,39 @@ class MarketView:
 
 
 @dataclass(frozen=True)
+class NewsEvent:
+    """A company event read out of one document, with the words it was read from."""
+
+    event_id: str
+    document_id: str
+    symbol: str
+    event_type: str
+    direction: str
+    severity: str
+    claim: str
+    quotes: tuple[str, ...]
+    published_at: datetime
+    story_id: str  # shared by documents that tell the same story
+    source_name: str
+    url: str | None = None
+
+
+@dataclass(frozen=True)
+class NewsFeed:
+    """The events known, and the last day the feeds were successfully read: without that, finding
+    nothing would say nothing."""
+
+    events: tuple[NewsEvent, ...]
+    collected_through: date | None
+
+
+@dataclass(frozen=True)
 class AnalysisContext:
     symbol: str
     as_of: date
     series: DailySeries
     market: MarketView
+    news: NewsFeed | None = None
 
 
 @dataclass(frozen=True)

@@ -18,6 +18,7 @@ with workflow.unsafe.imports_passed_through():
 
     from stocksense_workflows.activities import (
         AnalysisRequest,
+        collect_news_for_day,
         narrate_analysis,
         pin_snapshot,
         read_belief_facts,
@@ -34,6 +35,7 @@ RETRY = RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=5)
 # An analyst that keeps failing is reported as failed soon, so the others' report is not held up.
 AGENT_RETRY = RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=2)
 AGENT_NAMES = tuple(a.name for a in ANALYSTS)
+NEWS_RETRY = RetryPolicy(initial_interval=timedelta(seconds=30), maximum_attempts=2)
 # The broker publishes a session's daily candle some time after the close. Waiting for it is the
 # normal case, so the refresh retries patiently (5, 7.5, 11, 17, then every 20 minutes) for roughly
 # four hours before the run is reported as failed.
@@ -145,6 +147,7 @@ _SCHEDULED_START = SearchAttributeKey.for_datetime("TemporalScheduledStartTime")
 # Marks histories written by the workflow before it took the scheduled date and ran alerts as their
 # own step, so a run already in flight when the worker is upgraded replays unchanged.
 _PHASE_1 = "eod-scheduled-date-and-alerts-step"
+_PHASE_3 = "eod-collect-news-step"
 
 
 def _scheduled_start() -> datetime | None:
@@ -175,6 +178,18 @@ class EodWorkflow:
         )
         if refreshed.get("skipped"):
             return refreshed
+        news: dict[str, Any] = {}
+        if day is not None and workflow.patched(_PHASE_3):
+            try:
+                news = await workflow.execute_activity(
+                    collect_news_for_day,
+                    day,
+                    start_to_close_timeout=timedelta(minutes=20),
+                    retry_policy=NEWS_RETRY,
+                )
+            except ActivityError as error:
+                # News is one agent's input: without it the day still runs, and says so.
+                news = {"error": str(error.cause or error)}
         result: dict[str, Any] = await workflow.execute_activity(
             run_eod_for_day,
             day,
@@ -193,4 +208,6 @@ class EodWorkflow:
             )
             result.update(alerts)
         result["bars_refreshed"] = refreshed["written"]
+        if news:
+            result["news"] = {k: v for k, v in news.items() if k != "feeds"}
         return result

@@ -275,6 +275,7 @@ class AgentReportModel(BaseModel):
     stance: str  # positive, neutral or negative
     summary: str
     as_of: date
+    scored: bool = True  # false: shown as context, its evidence does not move beliefs yet
     evidence: list[AgentEvidenceModel] = []
     metrics: dict[str, float] = {}
     data_through: date | None = None

@@ -53,7 +53,8 @@ async def get_stock_agents(symbol: str, request: Request) -> list[AgentReportMod
     """Each agent's latest report on the stock, in the roster's order."""
     rows = await request.app.state.app_state.agent_reports.latest_for_symbol(symbol.upper())
     order = {a.name: i for i, a in enumerate(ANALYSTS)}
+    scored = {a.name: a.scored for a in ANALYSTS}
     return [
-        AgentReportModel.model_validate(row)
+        AgentReportModel.model_validate({**row, "scored": scored.get(row["agent"], False)})
         for row in sorted(rows, key=lambda r: order.get(r["agent"], len(order)))
     ]

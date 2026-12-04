@@ -25,6 +25,7 @@ from stocksense_data_access import BarsRepository, ForecastsRepository, Postgres
 from stocksense_data_access.agent_reports_repo import AgentReportsRepository
 from stocksense_data_access.belief_hot_copy import BeliefHotCopy
 from stocksense_data_access.belief_repo import EvidenceRow
+from stocksense_data_access.news_repo import NewsRepository
 from stocksense_data_access.pipeline_runs_repo import StepRecorder
 from stocksense_domain import Symbol, latest_price_jump
 from stocksense_events import EventProducer
@@ -53,7 +54,7 @@ from stocksense_schemas import (
     ReliabilityUpdatedPayload,
 )
 
-from stocksense_auditor.agents_job import analyse_universe, report_row
+from stocksense_auditor.agents_job import analyse_universe, news_feed, report_row
 from stocksense_auditor.beliefs import BELIEF_MODEL, SymbolHistory, run_beliefs_for_day
 from stocksense_auditor.forecast_io import from_stored, issued_payload, to_new
 
@@ -275,7 +276,8 @@ async def run_eod(
         if histories is None:
             step.skip("no price histories given")
         else:
-            reports = analyse_universe(as_of, histories)
+            news = await news_feed(NewsRepository(pool), as_of)
+            reports = analyse_universe(as_of, histories, news)
             await AgentReportsRepository(pool).save_many(
                 [report_row(r, known_time) for r in reports]
             )

@@ -10,6 +10,7 @@ from typing import Any
 from stocksense_workflows import activities
 from stocksense_workflows.activities import (
     AnalysisRequest,
+    collect_news_for_day,
     pin_snapshot,
     read_belief_facts,
     refresh_daily_bars,
@@ -51,6 +52,7 @@ async def main() -> None:
         task_queue=TASK_QUEUE,
         workflows=[DeepAnalysisWorkflow, EodWorkflow],
         activities=[
+            collect_news_for_day,
             pin_snapshot,
             read_belief_facts,
             run_agent,

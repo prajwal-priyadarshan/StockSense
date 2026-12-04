@@ -85,6 +85,7 @@ Title: StockSense API Gateway
 | `stance` | string | yes |
 | `summary` | string | yes |
 | `as_of` | string | yes |
+| `scored` | boolean | no |
 | `evidence` | AgentEvidenceModel[] | no |
 | `metrics` | object | no |
 | `data_through` | string/null | no |

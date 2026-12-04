@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 import random
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from stocksense_agents.analysts import ANALYSTS
@@ -16,6 +16,8 @@ from stocksense_agents.base import (
     Analyst,
     DailySeries,
     MarketView,
+    NewsEvent,
+    NewsFeed,
     run_analyst,
 )
 
@@ -45,11 +47,40 @@ def _context(at: int, wild_from: int | None = None) -> AnalysisContext:
     universe = {f"S{i}": _series(i, wild_from=wild_from) for i in range(12)}
     series = universe["S0"]
     market = MarketView({s: dict(zip(v.dates, v.closes, strict=True)) for s, v in universe.items()})
-    return AnalysisContext("S0", series.dates[at], series, market)
+    as_of = series.dates[at]
+    news = None if at < 60 else _news(series, wild_from=wild_from)
+    return AnalysisContext("S0", as_of, series, market, news)
 
 
-def test_there_are_three_price_agents_with_distinct_names() -> None:
-    assert [a.name for a in ANALYSTS] == ["technical", "quant", "regime"]
+def _news(series: DailySeries, wild_from: int | None) -> NewsFeed:
+    """One announcement every fourth session; `wild_from` adds contrary ones after that point."""
+    events = [_event(i, series.dates[i], "positive") for i in range(60, len(series.dates), 4)]
+    if wild_from is not None:
+        events += [
+            _event(1000 + i, series.dates[i], "negative") for i in range(wild_from, SESSIONS)
+        ]
+    return NewsFeed(tuple(events), collected_through=series.dates[-1])
+
+
+def _event(n: int, day: date, direction: str) -> NewsEvent:
+    return NewsEvent(
+        event_id=f"e{n}",
+        document_id=f"d{n}",
+        symbol="S0",
+        event_type="order_win",
+        direction=direction,
+        severity="weak",
+        claim="The company won an order",
+        quotes=("has won an order",),
+        published_at=datetime(day.year, day.month, day.day, 6, 0, tzinfo=UTC),
+        story_id=f"d{n}",
+        source_name="exchange",
+        url="https://example.com/a.pdf",
+    )
+
+
+def test_the_agents_have_distinct_names() -> None:
+    assert [a.name for a in ANALYSTS] == ["technical", "quant", "regime", "news"]
 
 
 @pytest.mark.parametrize("analyst", ANALYSTS, ids=lambda a: a.name)

@@ -2943,6 +2943,7 @@ version = "0.1.0"
 source = { editable = "packages/agents" }
 dependencies = [
     { name = "stocksense-belief" },
+    { name = "stocksense-clock" },
     { name = "stocksense-domain" },
     { name = "stocksense-llm-client" },
     { name = "stocksense-observability" },
@@ -2952,6 +2953,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "stocksense-belief", editable = "packages/belief" },
+    { name = "stocksense-clock", editable = "packages/clock" },
     { name = "stocksense-domain", editable = "packages/domain" },
     { name = "stocksense-llm-client", editable = "packages/llm_client" },
     { name = "stocksense-observability", editable = "packages/observability" },
@@ -3225,6 +3227,7 @@ dependencies = [
     { name = "httpx" },
     { name = "stocksense-agents" },
     { name = "stocksense-clock" },
+    { name = "stocksense-config" },
     { name = "stocksense-data-access" },
     { name = "stocksense-documents" },
     { name = "stocksense-llm-client" },
@@ -3235,6 +3238,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "stocksense-agents", editable = "packages/agents" },
     { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-config", editable = "packages/config" },
     { name = "stocksense-data-access", editable = "packages/data_access" },
     { name = "stocksense-documents", editable = "packages/documents" },
     { name = "stocksense-llm-client", editable = "packages/llm_client" },
@@ -3613,6 +3617,7 @@ dependencies = [
     { name = "stocksense-config" },
     { name = "stocksense-data-access" },
     { name = "stocksense-events" },
+    { name = "stocksense-news-scout" },
     { name = "stocksense-price-scout" },
     { name = "stocksense-tenancy" },
     { name = "temporalio" },
@@ -3626,6 +3631,7 @@ requires-dist = [
     { name = "stocksense-config", editable = "packages/config" },
     { name = "stocksense-data-access", editable = "packages/data_access" },
     { name = "stocksense-events", editable = "packages/events" },
+    { name = "stocksense-news-scout", editable = "services/scouts/news" },
     { name = "stocksense-price-scout", editable = "services/scouts/price" },
     { name = "stocksense-tenancy", editable = "packages/tenancy" },
     { name = "temporalio", specifier = ">=1.7" },

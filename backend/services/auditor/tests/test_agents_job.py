@@ -35,9 +35,11 @@ def test_every_symbol_gets_a_report_from_every_agent_for_the_day() -> None:
     histories = _histories()
     day = histories["S00"].dates[-1]
     reports = analyse_universe(day, histories)
-    assert len(reports) == 12 * 3
-    assert {r.agent for r in reports} == {"technical", "quant", "regime"}
-    assert all(r.as_of == day and r.status == "ok" for r in reports)
+    assert len(reports) == 12 * 4
+    assert {r.agent for r in reports} == {"technical", "quant", "regime", "news"}
+    assert all(r.as_of == day for r in reports)
+    # With nothing collected the news agent says so rather than reporting a quiet day.
+    assert all(r.status == ("no_data" if r.agent == "news" else "ok") for r in reports)
 
 
 def test_a_stored_row_is_plain_data_with_a_stable_identity() -> None:
