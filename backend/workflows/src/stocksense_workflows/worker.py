@@ -13,6 +13,7 @@ from temporalio.worker import Worker
 
 from stocksense_workflows.activities import (
     collect_news_for_day,
+    critique_report,
     narrate_analysis,
     pin_snapshot,
     read_belief_facts,
@@ -34,6 +35,7 @@ async def run_worker(address: str, namespace: str) -> None:
         workflows=[DeepAnalysisWorkflow, EodWorkflow],
         activities=[
             collect_news_for_day,
+            critique_report,
             pin_snapshot,
             read_belief_facts,
             run_agent,
