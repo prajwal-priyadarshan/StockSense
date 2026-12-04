@@ -51,7 +51,12 @@ from stocksense_data_access import (
 from stocksense_data_access.agent_reports_repo import AgentReportsRepository
 from stocksense_data_access.pipeline_runs_repo import PipelineRunsRepository, StepRecorder
 from stocksense_events import EventProducer
-from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
+from stocksense_llm_client import (
+    NO_ENDPOINT,
+    LLMGateway,
+    OpenAICompatibleProvider,
+    recorder_for,
+)
 from stocksense_news_scout.collect import collect_news
 from stocksense_price_scout.main import build_client, load_universe
 from stocksense_price_scout.refresh import RefreshResult, refresh_daily
@@ -79,15 +84,19 @@ def _settings() -> Settings:
 
 
 def _gateway(settings: Settings, clock: LiveClock) -> LLMGateway | None:
-    if not settings.llm_base_url or not settings.llm_model:
+    if not settings.llm_model or not (settings.llm_base_url or settings.llm_replay):
         return None
     key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
     price = (settings.llm_price_input_per_million_usd, settings.llm_price_output_per_million_usd)
     return LLMGateway(
-        OpenAICompatibleProvider(settings.llm_base_url, key, price_per_million_tokens=price),
+        OpenAICompatibleProvider(
+            settings.llm_base_url or NO_ENDPOINT, key, price_per_million_tokens=price
+        ),
         clock=clock,
         daily_budget_usd=settings.llm_daily_budget_usd or 0.0,
         price_per_million_tokens=price,
+        recorder=recorder_for(settings.llm_record_path),
+        replay=settings.llm_replay,
     )
 
 

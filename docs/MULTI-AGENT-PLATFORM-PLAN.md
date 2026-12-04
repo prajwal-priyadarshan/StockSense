@@ -1087,11 +1087,16 @@ Flow:
 
 ### Phase 6: evaluation, documentation, demo (weeks 13 to 14)
 
-- [ ] Run the evaluation in section 10; write `docs/RESULTS.md`.
-- [ ] Rewrite `README.md`, `docs/ARCHITECTURE.md`; write `docs/AGENTS.md` (one page per agent: inputs, evidence keys,
-  failure modes, measured accuracy).
-- [ ] Demo dataset: a recorded week so the demo runs offline, with recorded LLM responses.
-- [ ] Demo script (section 9.3), rehearsed.
+- [x] Run the evaluation in section 10; write `docs/RESULTS.md`. Result: negative. No version beats the volatility
+  baseline, and at 20 sessions the platform is significantly worse. Only the technical and quant agents could be
+  tested, and the test period is not untouched (see the limits in `RESULTS.md`).
+- [x] Rewrite `README.md`, `docs/ARCHITECTURE.md`; write `docs/AGENTS.md` (one section per agent: inputs, evidence keys,
+  failure modes, measured accuracy where there is any). The old architecture is in `docs/archive/`.
+- [x] Demo dataset: `backend/scripts/demo_snapshot` copies the database and `LLM_RECORD_PATH` / `LLM_REPLAY` record and
+  replay model replies. It is a snapshot taken on the day, not a committed "recorded week": it holds broker data.
+- [ ] Demo script (section 9.3), rehearsed. Written in `docs/DEMO.md`. Walked through once by the assistant on
+  4 December (dashboard, stock page, live analysis, chat, track record, offline replay of a chat answer); a timed
+  rehearsal by the presenter is still to do. The news-agent steps cannot be shown without collected news.
 
 ---
 

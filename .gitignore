@@ -35,3 +35,6 @@ backend/replay/mlruns/
 # OS/Editor
 .DS_Store
 .vscode/
+
+# The offline demo: a copy of the local database and recorded model replies.
+backend/replay/demo/

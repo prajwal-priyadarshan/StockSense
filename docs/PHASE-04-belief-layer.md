@@ -73,7 +73,7 @@ tenant may see, and that filtering happens in the gateway, not in the Ranking se
 
 ## 5. Architecture slice
 
-[`ARCHITECTURE.md`](ARCHITECTURE.md) §4.7 (deterministic core), §6 (belief engine design in full),
+[`ARCHITECTURE-v1.md`](archive/ARCHITECTURE-v1.md) §4.7 (deterministic core), §6 (belief engine design in full),
 §4.5 (ranking), §4.6 (code analysts); [`TRD.md`](TRD.md) §10 (algorithm), §5.8, §5.15;
 [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §3 for the class S rule.
 

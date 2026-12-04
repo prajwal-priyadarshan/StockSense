@@ -35,7 +35,12 @@ from stocksense_data_access import (
 )
 from stocksense_data_access.agent_reports_repo import AgentReportsRepository
 from stocksense_data_access.pipeline_runs_repo import PipelineRunsRepository
-from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
+from stocksense_llm_client import (
+    NO_ENDPOINT,
+    LLMGateway,
+    OpenAICompatibleProvider,
+    recorder_for,
+)
 from stocksense_observability import (
     HealthCheck,
     configure_logging,
@@ -236,16 +241,20 @@ class AppStateProtocol(Protocol):
 def _build_llm(settings: Settings, clock: Clock) -> LLMGateway | None:
     """The model gateway, or None when no endpoint is configured. Without a model the chat
     answers from the deterministic template, which is still accurate."""
-    if not settings.llm_base_url or not settings.llm_model:
+    if not settings.llm_model or not (settings.llm_base_url or settings.llm_replay):
         return None
     key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
     price = (settings.llm_price_input_per_million_usd, settings.llm_price_output_per_million_usd)
-    provider = OpenAICompatibleProvider(settings.llm_base_url, key, price_per_million_tokens=price)
+    provider = OpenAICompatibleProvider(
+        settings.llm_base_url or NO_ENDPOINT, key, price_per_million_tokens=price
+    )
     return LLMGateway(
         provider,
         clock=clock,
         daily_budget_usd=settings.llm_daily_budget_usd or 0.0,
         price_per_million_tokens=price,
+        recorder=recorder_for(settings.llm_record_path),
+        replay=settings.llm_replay,
     )
 
 

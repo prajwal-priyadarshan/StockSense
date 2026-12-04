@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Run the evaluation of MULTI-AGENT-PLATFORM-PLAN section 10 over the stored history and write
+the report. Reads the database; writes only the report file.
+
+The test period is fixed here, before looking at its scores.
+
+Usage (from the repository root, so `.env` is found):
+    backend/scripts/run_evaluation [--out FILE]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from datetime import date, datetime
+from pathlib import Path
+
+from stocksense_auditor.ablation import Case, render_report, run_ablation
+from stocksense_auditor.beliefs import load_histories
+from stocksense_clock import IST
+from stocksense_config import Settings
+from stocksense_data_access import BarsRepository, PostgresPool
+from stocksense_domain import Scenario
+
+TEST_FROM = date(2026, 6, 1)
+REPORTS = Path(__file__).resolve().parent.parent / "replay" / "reports"
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=None)
+    args = parser.parse_args()
+
+    pool = PostgresPool(Settings().postgres_dsn)
+    await pool.open()
+    try:
+        async with pool.connection() as conn:
+            rows = await conn.fetch(
+                "SELECT symbol, horizon, issue_date, maturity_date, scenario_probs, "
+                "realised_scenario FROM ledger.forecasts "
+                "WHERE model = 'ewma_normal' AND status = 'resolved' "
+                "ORDER BY issue_date, symbol, horizon"
+            )
+        cases = []
+        for row in rows:
+            probs = row["scenario_probs"]
+            probs = json.loads(probs) if isinstance(probs, str) else probs
+            cases.append(
+                Case(
+                    row["symbol"],
+                    row["horizon"],
+                    row["issue_date"],
+                    row["maturity_date"],
+                    Scenario(row["realised_scenario"]),
+                    {Scenario(k): float(v) for k, v in probs.items()},
+                )
+            )
+        if not cases:
+            print("no resolved baseline forecasts to evaluate", file=sys.stderr)
+            return 1
+        symbols = sorted({c.symbol for c in cases})
+        histories = await load_histories(BarsRepository(pool), symbols, datetime.now(IST))
+    finally:
+        await pool.close()
+
+    results = run_ablation(
+        histories, cases, test_from=TEST_FROM, progress=lambda d: print(d, flush=True)
+    )
+    last = max(c.day for c in cases)
+    out = args.out or REPORTS / f"evaluation-{last.isoformat()}.md"
+    out.write_text(render_report(results, test_from=TEST_FROM, symbols=len(symbols)))
+    print(f"wrote {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

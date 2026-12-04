@@ -18,10 +18,12 @@ from stocksense_data_access.news_repo import NewsRepository
 from stocksense_documents import embed
 from stocksense_documents.companies import load_company_names
 from stocksense_llm_client import (
+    NO_ENDPOINT,
     LLMGateway,
     LLMRequest,
     LLMResponse,
     OpenAICompatibleProvider,
+    recorder_for,
 )
 from stocksense_llm_client.gateway import CallRecorder, LLMProvider
 
@@ -63,17 +65,20 @@ class PatientProvider:
 
 
 def _gateway(settings: Settings, clock: Clock) -> LLMGateway | None:
-    if not settings.llm_base_url or not settings.llm_model:
+    if not settings.llm_model or not (settings.llm_base_url or settings.llm_replay):
         return None
     key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
     price = (settings.llm_price_input_per_million_usd, settings.llm_price_output_per_million_usd)
-    provider = OpenAICompatibleProvider(settings.llm_base_url, key, price_per_million_tokens=price)
+    provider = OpenAICompatibleProvider(
+        settings.llm_base_url or NO_ENDPOINT, key, price_per_million_tokens=price
+    )
     return LLMGateway(
         PatientProvider(provider),
         clock=clock,
         daily_budget_usd=settings.llm_daily_budget_usd or 0.0,
         price_per_million_tokens=price,
-        recorder=CallRecorder(RECORDED_CALLS),
+        recorder=recorder_for(settings.llm_record_path) or CallRecorder(RECORDED_CALLS),
+        replay=settings.llm_replay,
     )
 
 
