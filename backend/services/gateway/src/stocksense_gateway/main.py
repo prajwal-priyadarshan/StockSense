@@ -33,6 +33,7 @@ from stocksense_data_access import (
     RedisClient,
     WatchlistRepository,
 )
+from stocksense_data_access.pipeline_runs_repo import PipelineRunsRepository
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
 from stocksense_observability import (
     HealthCheck,
@@ -81,6 +82,7 @@ class AppState:
         self.redis = RedisClient(self.settings.redis_url)
         self.postgres = PostgresPool(self.settings.postgres_dsn)
         self.bars_repo = BarsRepository(self.postgres)
+        self.pipeline_runs = PipelineRunsRepository(self.postgres)
         self.forecasts_repo = ForecastsRepository(self.postgres)
         self.beliefs_repo = BeliefRepository(self.postgres)
         self.conversations_repo = ConversationsRepository(self.postgres)
@@ -202,6 +204,7 @@ class AppStateProtocol(Protocol):
     settings: Settings
     watchlist_repo: WatchlistRepository
     bars_repo: BarsRepository
+    pipeline_runs: PipelineRunsRepository
     forecasts_repo: ForecastsRepository
     beliefs_repo: BeliefRepository
     conversations_repo: ConversationsRepository

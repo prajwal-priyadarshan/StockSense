@@ -241,6 +241,18 @@ class MarketRegimeModel(BaseModel):
     annualised_vol: float
 
 
+class DataStatusModel(BaseModel):
+    """How old the daily data is, and when the daily pipeline last completed."""
+
+    model_config = ConfigDict(frozen=True)
+
+    latest_session: date | None  # newest session with daily bars for the universe
+    sessions_behind: int  # whole trading days missing before today
+    stale: bool
+    last_run_date: date | None = None  # the trading day the last completed run was for
+    last_run_finished_at: datetime | None = None
+
+
 class SystemStatusResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -248,3 +260,4 @@ class SystemStatusResponse(BaseModel):
     market_session: str
     source_health: dict[str, str]
     regime: MarketRegimeModel | None = None
+    data: DataStatusModel | None = None

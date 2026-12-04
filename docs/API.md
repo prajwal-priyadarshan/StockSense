@@ -155,6 +155,16 @@ Title: StockSense API Gateway
 | `quotes` | QuoteModel[] | yes |
 | `seq` | integer | yes |
 
+### DataStatusModel
+
+| Field | Type | Required |
+|---|---|---|
+| `latest_session` | string/null | yes |
+| `sessions_behind` | integer | yes |
+| `stale` | boolean | yes |
+| `last_run_date` | string/null | no |
+| `last_run_finished_at` | string/null | no |
+
 ### DeleteIn
 
 | Field | Type | Required |
@@ -391,6 +401,7 @@ Title: StockSense API Gateway
 | `market_session` | string | yes |
 | `source_health` | object | yes |
 | `regime` | MarketRegimeModel/null | no |
+| `data` | DataStatusModel/null | no |
 
 ### TemperingItem
 

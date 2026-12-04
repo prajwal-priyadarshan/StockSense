@@ -22,7 +22,7 @@ function renderShell(client = new QueryClient({ defaultOptions: { queries: { ret
   return client;
 }
 
-function mockStatus(status: { feed_status: string; market_session: string; regime?: object }) {
+function mockStatus(status: { feed_status: string; market_session: string; regime?: object; data?: object }) {
   globalThis.fetch = vi.fn().mockResolvedValue({
     ok: true,
     status: 200,
@@ -77,6 +77,36 @@ describe("AppShell", () => {
     });
     renderShell();
     expect(await screen.findByText(/Market calm/)).toBeInTheDocument();
+  });
+
+  it("shows how old the data is, and says so in words when it is stale", async () => {
+    mockStatus({
+      feed_status: "connected",
+      market_session: "closed",
+      data: { latest_session: "2026-12-01", sessions_behind: 2, stale: true },
+    });
+    renderShell();
+    const note = await screen.findByText(/Data 01 Dec/);
+    expect(note).toHaveTextContent("2 days behind");
+    expect(note.className).toContain("down");
+  });
+
+  it("shows the data date plainly when it is up to date", async () => {
+    mockStatus({
+      feed_status: "connected",
+      market_session: "closed",
+      data: {
+        latest_session: "2026-12-03",
+        sessions_behind: 0,
+        stale: false,
+        last_run_date: "2026-12-03",
+        last_run_finished_at: "2026-12-03T10:45:00Z",
+      },
+    });
+    renderShell();
+    const note = await screen.findByText(/Data 03 Dec/);
+    expect(note).not.toHaveTextContent("behind");
+    expect(note.getAttribute("title")).toContain("Last daily run");
   });
 
   it("reports a degraded feed in words, not only in colour", async () => {
