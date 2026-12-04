@@ -183,6 +183,14 @@ class CallRecorder:
         return out
 
 
+# A replaying gateway never calls a model, so it needs no real address.
+NO_ENDPOINT = "http://replay.invalid"
+
+
+def recorder_for(path: str | None) -> CallRecorder | None:
+    return CallRecorder(Path(path)) if path else None
+
+
 class LLMGateway:
     def __init__(
         self,

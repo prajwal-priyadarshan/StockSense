@@ -106,6 +106,10 @@ class Settings(BaseSettings):
     llm_base_url: str | None = None
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None
+    # Record every model reply to this file, and answer from it when the same question comes
+    # again. With `llm_replay` the model is never called: the offline demo.
+    llm_record_path: str | None = None
+    llm_replay: bool = False
     # Price per million tokens. The budget hard stop can only work with a price, so set these to
     # the provider's rate; a free provider leaves them at zero.
     llm_price_input_per_million_usd: float = 0.0
