@@ -16,7 +16,7 @@ lint:
 typecheck:
 	$(BACKEND) uv run mypy packages/*/src services/*/src services/scouts/price/src replay/src
 	$(BACKEND) uv run mypy workflows/src
-	$(BACKEND) uv run mypy --scripts-are-modules scripts/run_migrations scripts/create_topics scripts/wait_for_infra scripts/reset_dev scripts/record_session scripts/run_services scripts/export_api_docs
+	$(BACKEND) uv run mypy --scripts-are-modules scripts/run_migrations scripts/create_topics scripts/wait_for_infra scripts/reset_dev scripts/record_session scripts/run_services scripts/export_api_docs scripts/run_evaluation
 
 test:
 	$(BACKEND) uv run pytest
