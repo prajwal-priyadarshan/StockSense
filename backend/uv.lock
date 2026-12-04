@@ -3223,17 +3223,21 @@ version = "0.1.0"
 source = { editable = "services/scouts/news" }
 dependencies = [
     { name = "httpx" },
+    { name = "stocksense-agents" },
     { name = "stocksense-clock" },
     { name = "stocksense-data-access" },
     { name = "stocksense-documents" },
+    { name = "stocksense-llm-client" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
+    { name = "stocksense-agents", editable = "packages/agents" },
     { name = "stocksense-clock", editable = "packages/clock" },
     { name = "stocksense-data-access", editable = "packages/data_access" },
     { name = "stocksense-documents", editable = "packages/documents" },
+    { name = "stocksense-llm-client", editable = "packages/llm_client" },
 ]
 
 [[package]]
