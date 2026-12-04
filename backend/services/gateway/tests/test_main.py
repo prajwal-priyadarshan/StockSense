@@ -780,6 +780,7 @@ def test_a_follow_up_about_one_agent_means_the_stock_just_discussed() -> None:
         _chat(client, sid, "TCS belief")
         events = _chat(client, sid, "Why is the news agent negative on this?")
     assert events[0][1]["intent"] == "agent" and events[0][1]["symbol"] == "TCS"
+    assert events[-1][1]["source"] == "agent"  # never rephrased by a model
     facts = events[-1][1]["facts"]
     assert "Analyst's view of TCS" in facts[0]  # type: ignore[index]
     assert "the filing's own words" in facts[-1]  # type: ignore[index]

@@ -28,7 +28,7 @@ from stocksense_agents.facts import (
     screener_facts,
     sessions,
 )
-from stocksense_agents.narrator import Fact, narrate
+from stocksense_agents.narrator import Fact, narrate, template_narrative
 from stocksense_belief.labels import describe_key
 from stocksense_clock import IST
 from stocksense_data_access import MessageRow
@@ -158,6 +158,10 @@ async def _answer(state: Any, routed: Route) -> tuple[str, list[Fact], str, tupl
                 f"at {sessions(routed.horizon)} yet."
             )
         return (message, [], "unavailable", staleness)
+    if routed.intent == "agent":
+        # An agent's own words and quotes are shown as they are. The Narrator is written to
+        # explain a belief, and asked to phrase these it added a story about one.
+        return (template_narrative(facts), facts, "agent", staleness)
     narrative = await narrate(facts, gateway=state.llm, model=state.settings.llm_model or "")
     text = narrative.text
     if routed.advice:
