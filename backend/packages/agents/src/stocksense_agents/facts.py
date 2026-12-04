@@ -26,6 +26,9 @@ def _range_bound(probs: Mapping[str, float]) -> str:
     return f"range-bound {probs['range']:.0%}, " if "range" in probs else ""
 
 
+MAX_AGENT_EVIDENCE = 4
+
+
 def sessions(count: int) -> str:
     """ "1 session" or "5 sessions": a horizon of one session is not "1 sessions"."""
     return f"{count} session" if count == 1 else f"{count} sessions"
@@ -113,3 +116,18 @@ def forecast_facts(
             f"the forecast matures on {maturity}.",
         ),
     ]
+
+
+def agent_facts(report: Mapping[str, Any], *, title: str, symbol: str) -> list[Fact]:
+    """What one agent said about a stock, with the words or numbers each point rests on."""
+    texts = [
+        f"The {title}'s view of {symbol} as of {report['as_of']}: {report['stance']}."
+        if report["status"] == "ok"
+        else f"The {title} gave no view of {symbol} as of {report['as_of']}.",
+        str(report["summary"]),
+    ]
+    for item in list(report.get("evidence") or [])[:MAX_AGENT_EVIDENCE]:
+        sources = item.get("sources") or []
+        cited = f' Source: "{sources[0]["value"]}"' if sources else ""
+        texts.append(f"{item['description']} ({item['day']}).{cited}")
+    return [Fact(fact_id=f"F{i + 1}", text=t) for i, t in enumerate(texts)]

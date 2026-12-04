@@ -276,7 +276,13 @@ export interface ChatSessionCreated {
 export type ChatSseEvent =
   | { event: "route"; data: { intent: string; symbol: string | null; horizon: number | null } }
   | { event: "token"; data: { text: string } }
-  | { event: "done"; data: { source: string; reasons: string[]; facts: string[] } };
+  | { event: "done"; data: { source: string; reasons: string[]; facts: string[]; analysis?: StartedAnalysis | null } };
+
+export interface StartedAnalysis {
+  workflow_id: string;
+  symbol: string;
+  horizon: number;
+}
 
 export interface ApiErrorBody {
   detail: string;

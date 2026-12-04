@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { AgentPanel } from "../components/agents/AgentPanel";
 import { SkepticPanel } from "../components/agents/SkepticPanel";
 import { agentTitle } from "../components/agents/labels";
@@ -28,7 +28,13 @@ function stageWords(stage: string): string {
 export function AnalysisPage() {
   const { symbol = "" } = useParams<{ symbol: string }>();
   const [horizon, setHorizon] = useState(5);
-  const { start, stages, report, error, running } = useAnalysisRun(symbol);
+  const { start, follow, stages, report, error, running } = useAnalysisRun(symbol);
+  // A run started from the chat arrives as ?run=<id> and is followed without starting another.
+  const [params] = useSearchParams();
+  const run = params.get("run");
+  useEffect(() => {
+    if (run) void follow(run);
+  }, [run, follow]);
 
   return (
     <div>

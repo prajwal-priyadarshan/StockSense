@@ -140,3 +140,25 @@ def test_screener_facts_include_the_range_bound_share_when_it_is_stored() -> Non
     # A row without it (older stored data) still renders as before.
     bare = [{"symbol": "INFY", "score": 0.4, "probabilities": {"rerate": 0.6, "derate": 0.2}}]
     assert "range-bound" not in screener_facts(bare, horizon=5, side="re-rating")[0].text
+
+
+def test_analyse_and_agent_questions_are_routed() -> None:
+    run = route("analyse TCS", SYMBOLS)
+    assert run.answerable and run.intent == "analyse" and run.symbol == "TCS"
+    asked = route("what does the news agent say about TCS", SYMBOLS)
+    assert asked.intent == "agent" and asked.agent == "news" and asked.symbol == "TCS"
+    assert route("what does the fundamentals analyst think of INFY", SYMBOLS).agent == "fundamental"
+
+
+def test_this_stock_means_the_one_last_talked_about() -> None:
+    r = route("why is the news agent negative on this?", SYMBOLS, context_symbol="INFY")
+    assert r.answerable and r.symbol == "INFY"
+    assert route("what is the belief?", SYMBOLS, context_symbol="INFY").symbol is None
+
+
+def test_a_models_hint_is_used_only_when_no_word_gives_the_intent() -> None:
+    vague = route("how is TCS looking", SYMBOLS)
+    assert vague.unmatched
+    assert route("how is TCS looking", SYMBOLS, intent_hint="belief").intent == "belief"
+    assert route("how is TCS looking", SYMBOLS, intent_hint="trade").unmatched
+    assert route("TCS forecast", SYMBOLS, intent_hint="belief").intent == "forecast"
