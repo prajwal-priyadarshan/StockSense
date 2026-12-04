@@ -33,6 +33,8 @@ members = [
     "stocksense-documents",
     "stocksense-domain",
     "stocksense-events",
+    "stocksense-flows-scout",
+    "stocksense-fundamentals-scout",
     "stocksense-gateway",
     "stocksense-llm-client",
     "stocksense-market-data",
@@ -3132,6 +3134,44 @@ requires-dist = [
     { name = "stocksense-data-access", editable = "packages/data_access" },
     { name = "stocksense-observability", editable = "packages/observability" },
     { name = "stocksense-schemas", editable = "packages/schemas" },
+]
+
+[[package]]
+name = "stocksense-flows-scout"
+version = "0.1.0"
+source = { editable = "services/scouts/flows" }
+dependencies = [
+    { name = "stocksense-clock" },
+    { name = "stocksense-config" },
+    { name = "stocksense-data-access" },
+    { name = "stocksense-documents" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-config", editable = "packages/config" },
+    { name = "stocksense-data-access", editable = "packages/data_access" },
+    { name = "stocksense-documents", editable = "packages/documents" },
+]
+
+[[package]]
+name = "stocksense-fundamentals-scout"
+version = "0.1.0"
+source = { editable = "services/scouts/fundamentals" }
+dependencies = [
+    { name = "stocksense-clock" },
+    { name = "stocksense-config" },
+    { name = "stocksense-data-access" },
+    { name = "stocksense-documents" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "stocksense-clock", editable = "packages/clock" },
+    { name = "stocksense-config", editable = "packages/config" },
+    { name = "stocksense-data-access", editable = "packages/data_access" },
+    { name = "stocksense-documents", editable = "packages/documents" },
 ]
 
 [[package]]

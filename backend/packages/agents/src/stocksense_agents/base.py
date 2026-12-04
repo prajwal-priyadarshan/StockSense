@@ -126,12 +126,13 @@ class InstitutionalFlow:
 
 @dataclass(frozen=True)
 class FlowData:
-    """Deals and institutional figures, and the last day the imported files cover: without that,
-    finding no deals would say nothing."""
+    """Deals and institutional figures, and the stretch of days the imported deal files cover:
+    without that, finding no deals would say nothing."""
 
     deals: tuple[Deal, ...]
     institutional: tuple[InstitutionalFlow, ...]
     covered_through: date | None
+    covered_from: date | None = None
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Import files you downloaded or typed yourself. Nothing is fetched from anywhere.
+
+Usage, from backend/:
+  uv run scripts/import_market_data results FILE.csv
+  uv run scripts/import_market_data deals --kind bulk|block FILE.csv [--from D --to D]
+  uv run scripts/import_market_data institutional FILE.csv
+
+Add --check to read a file and report what it holds without storing it. The columns each file
+needs are described in docs/DATA-SOURCES.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from datetime import date
+from pathlib import Path
+
+from stocksense_clock import IST, LiveClock
+from stocksense_config import Settings
+from stocksense_data_access.financials_repo import FinancialsRepository
+from stocksense_data_access.flows_repo import FlowsRepository
+from stocksense_data_access.postgres import PostgresPool
+from stocksense_documents.tables import BadFile
+from stocksense_flows_scout.files import parse_deals, parse_institutional
+from stocksense_fundamentals_scout.results_file import parse_results
+
+SYMBOLS_FILE = Path(__file__).resolve().parent.parent / "universes" / "nifty50.txt"
+
+
+async def run(args: argparse.Namespace) -> str:
+    clock = LiveClock()
+    now = clock.now()
+    today = now.astimezone(IST).date()
+    symbols = frozenset(SYMBOLS_FILE.read_text().split())
+    text = args.file.read_text(encoding="utf-8-sig")
+    pool = PostgresPool(Settings().postgres_dsn)
+    if args.what == "results":
+        results = parse_results(text, symbols, today)
+        said = f"{len(results)} quarters for {len({r.symbol for r in results})} stocks"
+
+        async def save() -> None:
+            await FinancialsRepository(pool).save(results, now)
+
+    elif args.what == "deals":
+        parsed = parse_deals(
+            text, args.kind, symbols, today, from_date=args.from_date, through_date=args.to_date
+        )
+        said = (
+            f"{len(parsed.deals)} {args.kind} deals in followed stocks, covering "
+            f"{parsed.from_date.isoformat()} to {parsed.through_date.isoformat()}"
+        )
+
+        async def save() -> None:
+            await FlowsRepository(pool).save_deals(
+                args.kind, parsed.deals, parsed.from_date, parsed.through_date, now
+            )
+
+    else:
+        figures = parse_institutional(text, today)
+        said = f"{len(figures)} institutional figures"
+
+        async def save() -> None:
+            await FlowsRepository(pool).save_institutional(figures, now)
+
+    if args.check:
+        return f"read {said}; nothing stored (--check)"
+    await pool.open()
+    try:
+        await save()
+    finally:
+        await pool.close()
+    return f"imported {said}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("what", choices=("results", "deals", "institutional"))
+    parser.add_argument("file", type=Path)
+    parser.add_argument("--kind", choices=("bulk", "block"))
+    parser.add_argument("--from", dest="from_date", type=date.fromisoformat)
+    parser.add_argument("--to", dest="to_date", type=date.fromisoformat)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    if args.what == "deals" and not args.kind:
+        parser.error("deals need --kind bulk or --kind block")
+    try:
+        print(asyncio.run(run(args)))
+    except (BadFile, OSError, UnicodeDecodeError) as error:
+        print(f"not imported: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

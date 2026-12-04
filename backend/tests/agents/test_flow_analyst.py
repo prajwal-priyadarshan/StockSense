@@ -55,6 +55,11 @@ def test_institutional_money_is_reported_as_market_context_only() -> None:
     assert "Foreign institutions sold" in report.summary
 
 
+def test_quiet_is_claimed_only_as_far_back_as_the_files_go() -> None:
+    report = _analyse(FlowData((), (), TODAY, DAYS[-3]))
+    assert f"since {DAYS[-3].isoformat()}" in report.summary
+
+
 def test_a_quiet_stock_is_only_reported_when_the_files_cover_the_day() -> None:
     assert _analyse(None).status == "no_data"
     assert _analyse(_flows(through=None)).status == "no_data"

@@ -56,7 +56,11 @@ class FlowAnalyst:
         if evidence:
             said = f"Latest, on {evidence[0].day.isoformat()}: {evidence[0].description}."
         else:
-            said = f"No notable net bulk or block deals in the last {WINDOW_SESSIONS} sessions."
+            if flows.covered_from and window and flows.covered_from > window[0]:
+                since = f"since {flows.covered_from.isoformat()}, as far back as the files go"
+            else:
+                since = f"in the last {WINDOW_SESSIONS} sessions"
+            said = f"No notable net bulk or block deals {since}."
         return AgentReport(
             self.name,
             context.symbol,
