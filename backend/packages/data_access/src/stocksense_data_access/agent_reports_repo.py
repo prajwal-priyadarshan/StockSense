@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Any
 
 from stocksense_data_access.postgres import PostgresPool
@@ -69,5 +70,25 @@ class AgentReportsRepository:
             rows = await conn.fetch(
                 "SELECT DISTINCT ON (symbol, agent) symbol, agent, as_of, status, stance "
                 "FROM ledger.agent_reports ORDER BY symbol, agent, as_of DESC, known_time DESC"
+            )
+        return [dict(r) for r in rows]
+
+    async def stance_changes(self, since: date) -> list[dict[str, Any]]:
+        """Where an agent's newest view, dated `since` or later, differs from the one it held on
+        the day before it looked."""
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(
+                "WITH per_day AS ("
+                "SELECT DISTINCT ON (symbol, agent, as_of) symbol, agent, as_of, stance "
+                "FROM ledger.agent_reports WHERE status = 'ok' "
+                "ORDER BY symbol, agent, as_of, known_time DESC), "
+                "ranked AS (SELECT *, "
+                "lag(stance) OVER (PARTITION BY symbol, agent ORDER BY as_of) AS previous, "
+                "row_number() OVER (PARTITION BY symbol, agent ORDER BY as_of DESC) AS newest "
+                "FROM per_day) "
+                "SELECT symbol, agent, as_of, stance, previous FROM ranked "
+                "WHERE newest = 1 AND previous <> stance AND as_of >= $1 "
+                "ORDER BY symbol, agent",
+                since,
             )
         return [dict(r) for r in rows]

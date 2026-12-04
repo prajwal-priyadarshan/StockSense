@@ -5,11 +5,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 from stocksense_agents.analysts import ANALYSTS
+from stocksense_agents.review import disagreements
 from stocksense_schemas import (
     AgentReportModel,
     AgentRosterModel,
     AgentStanceModel,
     AgentTrustModel,
+    DisagreementModel,
 )
 
 router = APIRouter()
@@ -46,6 +48,13 @@ async def get_agents(request: Request) -> list[AgentRosterModel]:
 async def get_stances(request: Request) -> list[AgentStanceModel]:
     rows = await request.app.state.app_state.agent_reports.latest_stances()
     return [AgentStanceModel.model_validate(row) for row in rows]
+
+
+@router.get("/agents/disagreements", response_model=list[DisagreementModel])
+async def get_disagreements(request: Request) -> list[DisagreementModel]:
+    """Stocks on which agents lean opposite ways today, the most evenly split first."""
+    rows = await request.app.state.app_state.agent_reports.latest_stances()
+    return [DisagreementModel.model_validate(d, from_attributes=True) for d in disagreements(rows)]
 
 
 @router.get("/stocks/{symbol}/agents", response_model=list[AgentReportModel])

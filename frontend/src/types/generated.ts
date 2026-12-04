@@ -144,6 +144,13 @@ export interface DeleteIn {
   confirm_name: string;
 }
 
+export interface DisagreementModel {
+  symbol: string;
+  as_of: string;
+  positive: string[];
+  negative: string[];
+}
+
 export interface EmailLoginRequest {
   email: string;
   password: string;

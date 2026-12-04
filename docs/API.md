@@ -12,6 +12,7 @@ Title: StockSense API Gateway
 | GET | `/metrics` | Metrics |  | 200  |
 | GET | `/readyz` | Readyz |  | 200  |
 | GET | `/v1/agents` | Get Agents |  | 200 AgentRosterModel[] |
+| GET | `/v1/agents/disagreements` | Get Disagreements |  | 200 DisagreementModel[] |
 | GET | `/v1/agents/stances` | Get Stances |  | 200 AgentStanceModel[] |
 | POST | `/v1/alert-rules` | Create Rule | RuleIn | 201 object |
 | GET | `/v1/alerts` | List Alerts |  | 200 object[] |
@@ -238,6 +239,15 @@ Title: StockSense API Gateway
 | Field | Type | Required |
 |---|---|---|
 | `confirm_name` | string | yes |
+
+### DisagreementModel
+
+| Field | Type | Required |
+|---|---|---|
+| `symbol` | string | yes |
+| `as_of` | string | yes |
+| `positive` | string[] | yes |
+| `negative` | string[] | yes |
 
 ### EmailLoginRequest
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Final, Literal
 
 from stocksense_agents.base import AgentReport
@@ -93,3 +94,35 @@ def _widened(reports: Sequence[AgentReport], horizon: int | None) -> str:
                 f"{wider[0]:+.1%} to {wider[1]:+.1%}"
             )
     return ""
+
+
+@dataclass(frozen=True)
+class Disagreement:
+    symbol: str
+    as_of: date
+    positive: tuple[str, ...]  # agent names
+    negative: tuple[str, ...]
+
+
+def disagreements(stances: Sequence[Mapping[str, Any]]) -> list[Disagreement]:
+    """Stocks where agents with a view lean opposite ways, from each agent's newest stance. The
+    most evenly split come first: two against two says more than three against one."""
+    by_symbol: dict[str, list[Mapping[str, Any]]] = {}
+    for row in stances:
+        if row["status"] == "ok":
+            by_symbol.setdefault(row["symbol"], []).append(row)
+    found = []
+    for symbol, rows in by_symbol.items():
+        positive = tuple(sorted(r["agent"] for r in rows if r["stance"] == "positive"))
+        negative = tuple(sorted(r["agent"] for r in rows if r["stance"] == "negative"))
+        if positive and negative:
+            as_of = min(r["as_of"] for r in rows if r["stance"] != "neutral")
+            found.append(Disagreement(symbol, as_of, positive, negative))
+    return sorted(
+        found,
+        key=lambda d: (
+            -min(len(d.positive), len(d.negative)),
+            -len(d.positive) - len(d.negative),
+            d.symbol,
+        ),
+    )

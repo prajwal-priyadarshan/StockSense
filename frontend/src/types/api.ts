@@ -248,6 +248,13 @@ export interface AgentStance {
   stance: string;
 }
 
+export interface Disagreement {
+  symbol: string;
+  as_of: string;
+  positive: string[];
+  negative: string[];
+}
+
 export interface SkepticChallenge {
   check: string;
   severity: string;

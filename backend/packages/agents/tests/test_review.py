@@ -4,7 +4,7 @@ from datetime import date
 from typing import Any
 
 from stocksense_agents.base import AgentReport, EvidenceItem, SourceRef
-from stocksense_agents.review import review_reports
+from stocksense_agents.review import disagreements, review_reports
 
 DAY = date(2026, 12, 3)
 
@@ -70,3 +70,27 @@ def test_disagreement_widens_the_quoted_range() -> None:
     reports = [quant, _report("news", stance="negative")]
     (challenge,) = review_reports(reports, None, sessions_behind=0, horizon=5)
     assert "-5.0% to +6.0%" in challenge.rationale and "-6.2% to +7.6%" in challenge.rationale
+
+
+def test_disagreements_list_stocks_where_agents_lean_opposite_ways() -> None:
+    def row(symbol: str, agent: str, stance: str, status: str = "ok") -> dict[str, object]:
+        return {
+            "symbol": symbol,
+            "agent": agent,
+            "stance": stance,
+            "status": status,
+            "as_of": date(2026, 12, 4),
+        }
+
+    found = disagreements(
+        [
+            row("TCS", "technical", "positive"),
+            row("TCS", "quant", "negative"),
+            row("INFY", "technical", "positive"),
+            row("INFY", "quant", "neutral"),
+            row("SBIN", "technical", "positive"),
+            row("SBIN", "quant", "negative", "no_data"),
+        ]
+    )
+    assert [d.symbol for d in found] == ["TCS"]
+    assert found[0].positive == ("technical",) and found[0].negative == ("quant",)

@@ -8,6 +8,7 @@ import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
 import { ScenarioBar } from "../components/data/ScenarioBar";
 import { AgentDots } from "../components/agents/AgentDots";
+import { DisagreementList } from "../components/agents/DisagreementList";
 import { useAgentStances } from "../queries/useAgents";
 import { formatChange, formatPrice, MISSING } from "../lib/format";
 import { ApiError } from "../lib/apiClient";
@@ -236,6 +237,7 @@ export function DashboardPage() {
         </table>
       </div>
       {visibleRows.length === 0 && <EmptyState message={`No symbol matches "${search}".`} />}
+      <DisagreementList />
     </div>
   );
 }

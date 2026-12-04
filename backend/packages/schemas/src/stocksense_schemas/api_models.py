@@ -352,6 +352,15 @@ class AgentStanceModel(BaseModel):
     stance: str
 
 
+class DisagreementModel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str
+    as_of: date
+    positive: list[str]
+    negative: list[str]
+
+
 class DataStatusModel(BaseModel):
     """How old the daily data is, and when the daily pipeline last completed."""
 

@@ -1,6 +1,7 @@
 """Run the Sentinel over the latest beliefs (PHASE-06 §6.3). Metrics are `belief.<scenario>.<h>`
 for each symbol. Each rule keeps its state per symbol, so an alert fires on a crossing, and the
-alert records the belief that caused it.
+alert records the belief that caused it. A rule on an agent's stance fires once for each change,
+and its alert id is derived from the day of the change, so running again writes nothing new.
 
 PHASE-06 §16 (2026-10-13): a written alert is also published on the `alerts` Redis channel, for
 the push gateway's `AlertRelay` to fan out over WebSocket. Publishing is best-effort — a Redis
@@ -14,11 +15,23 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
-from stocksense_alerts.sentinel import Alert, Rule, SubjectState, evaluate_all
+from stocksense_alerts.sentinel import (
+    CHANGED,
+    Alert,
+    Rule,
+    SubjectState,
+    alert_id_for,
+    evaluate_all,
+)
+from stocksense_clock import IST
 from stocksense_data_access import AlertsRepository, BeliefRepository, PostgresPool, RedisClient
+from stocksense_data_access.agent_reports_repo import AgentReportsRepository
 from stocksense_tenancy import TenantContext
 
 logger = logging.getLogger(__name__)
+# A change older than a long weekend is not news to a rule written today.
+CHANGE_FRESH = timedelta(days=4)
+_STANCE_VALUE = {"positive": 1.0, "neutral": 0.0, "negative": -1.0}
 
 
 def belief_observations(
@@ -33,6 +46,32 @@ def belief_observations(
             observations[key] = float(probability)
             causes[key] = [f"belief:{belief['symbol']}:{belief['horizon']}:{belief['issue_date']}"]
     return observations, causes
+
+
+def stance_alerts(rules: list[Rule], changes: list[dict[str, Any]], now: datetime) -> list[Alert]:
+    """One alert for each rule and each change of the agent it watches."""
+    alerts = []
+    for rule in rules:
+        for change in changes:
+            if rule.metric != f"agent.{change['agent']}.stance":
+                continue
+            day = datetime.combine(change["as_of"], datetime.min.time(), IST)
+            alerts.append(
+                Alert(
+                    alert_id=alert_id_for(rule.rule_id, change["symbol"], day),
+                    rule_id=rule.rule_id,
+                    subject=change["symbol"],
+                    severity=rule.severity,
+                    value=_STANCE_VALUE.get(change["stance"], 0.0),
+                    fired_at=now,
+                    causes=(
+                        f"agent:{change['agent']}:{change['symbol']}:{change['as_of']}",
+                        f"{change['agent']} view went from {change['previous']} "
+                        f"to {change['stance']}",
+                    ),
+                )
+            )
+    return alerts
 
 
 async def _publish_alert(redis: RedisClient, alert: Alert, severity: str) -> None:
@@ -73,6 +112,11 @@ async def run_sentinel(
     states = {k: SubjectState(active=v.active, last_fired=v.last_fired) for k, v in stored.items()}
 
     new_states, alerts = evaluate_all(rules, observations, now, states, causes)
+    watching = [r for r in rules if r.op == CHANGED]
+    if watching:
+        since = (now.astimezone(IST) - CHANGE_FRESH).date()
+        changes = await AgentReportsRepository(pool).stance_changes(since)
+        alerts += stance_alerts(watching, changes, now)
     for key, state in new_states.items():
         if states.get(key) != state:
             await alerts_repo.save_state(ctx, key[0], key[1], state.active, state.last_fired)
