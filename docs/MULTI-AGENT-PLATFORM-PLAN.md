@@ -953,9 +953,10 @@ Total: about 15 weeks. Phases 3 and 4 can overlap.
 
 ### Phase 0: cleanup and bugs (weeks 1 to 2)
 
-- [ ] Section 6, all steps, each committed with tests green.
-- [ ] Bugs B1 to B8 from section 7.
-- [ ] ADR-0023 written.
+- [x] Section 6, all steps, each committed with tests green. The two deliberate differences are noted at the top of
+  section 6; the `crontab` path is still to be fixed by hand.
+- [x] Bugs B1 to B8 from section 7. B3's own test, 5 consecutive unattended runs, has not been observed yet.
+- [x] ADR-0023 written.
 - **Done when:** `make check` passes, the dashboard lists all 50 stocks with real day change, nothing trading-related is
   visible, `make run` uses local-only ports.
 
