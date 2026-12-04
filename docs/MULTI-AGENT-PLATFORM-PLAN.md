@@ -970,7 +970,7 @@ Total: about 15 weeks. Phases 3 and 4 can overlap.
 - [x] `GET /v1/system/status` returns the last completed run and the data age; the top bar shows it, red when a
   whole trading day is missing.
 - [x] Corporate actions (B11).
-- [ ] **Not yet checked against the real stack** (3 December: Docker stopped answering): apply migration 0033,
+- [ ] **Not yet checked against the real stack** (4 December: Docker stopped answering): apply migration 0033,
   run the integration tests, run one daily cycle and look at the top bar.
 - **Done when:** the daily run has completed unattended for 5 trading days and the UI shows its time.
 
