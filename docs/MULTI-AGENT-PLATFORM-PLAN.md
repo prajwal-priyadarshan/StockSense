@@ -503,8 +503,9 @@ Test folders (`tests/`) belong to the component above them and stay with it.
 | `backend/packages/agents/prompts/` (`extract_event@v1.md`, `explain_fundamentals@v1.md`, `critique@v1.md`, `narrate_report@v1.md`) | Versioned prompts, loaded by id and version | 3 |
 | `backend/packages/belief/src/stocksense_belief/sources.py` | Evidence types and half-lives for `regime.*`, `event.*`, `fundamental.*`, `flow.*` | 2 to 4 |
 | `backend/migrations/0034_agent_reports.sql` | `ledger.agent_reports` (one row per agent per run) and the agents and challenges columns of `ledger.analysis_reports` | 2 |
-| `backend/migrations/0035_financials.sql` | `market.financial_results` (quarterly numbers, `known_time`) | 4 |
-| `backend/migrations/0036_flows.sql` | `market.deals`, `market.institutional_flows` | 4 |
+| `backend/migrations/0035_news.sql` | Feed payloads and health, extraction ledger, document events | 3 |
+| `backend/migrations/0036_financials.sql` | `market.financial_results` (quarterly numbers, `known_time`) | 4 |
+| `backend/migrations/0037_flows.sql` | `market.deals`, `market.institutional_flows` | 4 |
 | `backend/migrations/0033_pipeline_runs.sql` | `ledger.pipeline_runs` (step, status, counts, duration) | 1 |
 | `backend/packages/data_access/src/stocksense_data_access/agent_reports_repo.py` | Store and read agent reports | 2 |
 | `.../financials_repo.py`, `.../flows_repo.py`, `.../pipeline_runs_repo.py` | Repositories for the new tables | 1 to 4 |
@@ -626,7 +627,7 @@ StockSense-AI/
 │   │   ├── models/production.json
 │   │   └── reports/              calibration, backfill and LLM evaluation reports
 │   │
-│   ├── migrations/               all existing files stay; 0033 to 0036 added         [changed]
+│   ├── migrations/               all existing files stay; 0033 to 0037 added         [changed]
 │   ├── scripts/                  operator commands; trading scripts removed          [changed]
 │   └── tests/
 │       ├── unit/  integration/  replay/
@@ -1014,24 +1015,28 @@ Frontend:
 
 ### Phase 3: the News & Filings agent (weeks 7 to 9)
 
-- [ ] **Day 1 spike:** confirm working feed URLs and their terms for BSE corporate announcements RSS and at least one
-  news RSS (your research note `docs/research/news-sources.md` found BSE RSS usable for personal use and NSE blocking
-  automated access). Record in `docs/DATA-SOURCES.md`.
-- [ ] `news_scout/sources.py`: feed list, per-feed health, back-off, raw payload stored before parsing; PDF text for
-  announcement attachments.
-- [ ] Symbol tagging (exists), de-duplication by hash (exists), story clustering (`documents/clustering.py`, wire in).
-- [ ] `analysts/news.py`: run `event_analyst.extract_events` per new document; map each validated event to an evidence
-  key `event.<type>.<direction>:<strength>` with a half-life per type; cluster id = story id.
-- [ ] Prompts moved to `packages/agents/prompts/` with versions; prompt id and version saved on every event.
-- [ ] Every LLM response recorded so analyses can be replayed without calling the model.
-- [ ] Gold set: label 150 to 200 **real** announcements in `replay/evals/datasets/news_real_v1.jsonl`; run
-  `scripts/run_llm_eval`; commit the report. Target: precision at least 0.85, zero unverified quotes.
-- [ ] Until an event type has at least 30 past cases, its likelihood ratio stays neutral and the UI shows it as
-  "context, not yet scored". Backfill as much announcement history as the source allows so ratios can be fitted.
-- [ ] Rate limits: the free tier needed 34 retries for 38 calls in the November eval. Queue extraction, cache by
-  document hash, and process only documents tagged to universe stocks.
+- [ ] **Day 1 spike:** four feeds answered and are recorded in `docs/DATA-SOURCES.md`, but no publisher's terms
+  could be read, so none is enabled. Reading them and choosing is the open step.
+- [x] `news_scout/sources.py`: feed list (`NEWS_FEEDS`), per-feed health, back-off, raw payload stored before parsing.
+- [ ] PDF text for announcement attachments.
+- [x] Symbol tagging (now also by company name, `universes/company_names.csv`), de-duplication by hash, story
+  clustering for news.
+- [x] `analysts/news.py`: events become `event.<type>.<direction>:<strength>` with a half-life per type; repeats of
+  one story count once.
+- [x] Prompts are versioned files (`stocksense_agents/prompts/`); prompt id, version and model saved on every event.
+- [x] Model replies are recorded and reused.
+- [ ] Gold set: 150 to 200 **real** announcements labelled by hand, then `scripts/run_llm_eval`. Target: precision at
+  least 0.85, zero unverified quotes. Needs collected documents first.
+- [x] Every event type is shown as "context, not yet scored"; the agent does not move beliefs.
+- [ ] Backfill announcement history and fit likelihood ratios once a type has at least 30 past cases.
+- [x] Rate limits: a short queue per pass, waits when the provider asks, documents read once, one-company
+  documents only.
+- [x] The daily workflow collects before the analysts run; a failing collection does not stop the day.
+- [x] Checked (4 December): a full pass in a throwaway database with a made-up feed and the real model stored one
+  quoted event once and the agent reported it; on the real stack the daily run recorded the news step as skipped
+  (no feeds) and a deep analysis showed the news agent as "no data".
 - **Done when:** a new announcement for a Nifty 50 stock shows up on its page the same day, as a quoted event, with
-  the agent card updated.
+  the agent card updated. Not yet: no feed is enabled.
 
 ### Phase 4: Fundamental and Flow agents (weeks 7 to 10, overlapping phase 3)
 
@@ -1040,7 +1045,7 @@ Fundamental:
 - [ ] Spike: choose a free source of quarterly results with dates (candidates: XBRL results filings published on the
   exchanges; an unofficial Yahoo Finance `.NS` endpoint as fallback). Verify terms and history length; record in
   `docs/DATA-SOURCES.md`.
-- [ ] `scouts/fundamentals`, migration `0035_financials.sql`, `financials_repo.py`. Store each quarter with the date it
+- [ ] `scouts/fundamentals`, migration `0036_financials.sql`, `financials_repo.py`. Store each quarter with the date it
   became public (`known_time`), never the quarter end.
 - [ ] `analysts/fundamental.py`: code computes year-on-year revenue growth, profit growth, margin change, EPS growth;
   maps them to `fundamental.*` keys with strength buckets; the LLM writes a two-sentence explanation from the computed
@@ -1052,7 +1057,7 @@ Flow:
 - [ ] Spike: bulk and block deal files and FII/DII daily figures (`nselib` or `jugaad-data`; your research flagged
   terms as unverified and a broken `cash_market` call). If a source is unusable, ship the agent with the sources that
   work and say so on its card.
-- [ ] `scouts/flows`, migration `0036_flows.sql`, `flows_repo.py`, `analysts/flow.py` with `flow.*` keys.
+- [ ] `scouts/flows`, migration `0037_flows.sql`, `flows_repo.py`, `analysts/flow.py` with `flow.*` keys.
 
 - **Done when:** all six agents appear on every stock page with a status, and the daily run includes them.
 
