@@ -217,8 +217,14 @@
     display: none;
   }
 
+  .topbar {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
   .topbar-status {
-    gap: var(--s-3);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--s-2);
   }
 
   .topbar-status .numeric {

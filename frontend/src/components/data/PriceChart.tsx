@@ -2,8 +2,11 @@ import { useState } from "react";
 import { formatDateIst, formatPrice } from "../../lib/format";
 import type { DailyClose, Forecast } from "../../types/api";
 
-const W = 720;
 const H = 240;
+/** The drawing's width in its own units. A phone gets a narrower drawing, so that it is scaled
+ * down less and the labels stay readable. */
+const WIDE = 720;
+const NARROW = 360;
 const PAD = { top: 12, right: 60, bottom: 24, left: 8 };
 /** Sessions of room kept to the right of today for the forecast range. */
 const AHEAD = 20;
@@ -38,6 +41,7 @@ export function forecastRanges(forecasts: Forecast[]): Range[] {
  * same numbers are given as text under the chart. */
 export function PriceChart({ closes, forecasts }: { closes: DailyClose[]; forecasts: Forecast[] }) {
   const [at, setAt] = useState<number | null>(null);
+  const [W] = useState(() => (window.matchMedia?.("(max-width: 560px)").matches ? NARROW : WIDE));
   if (closes.length < 2) return <p className="muted card">Not enough daily prices to draw a chart.</p>;
 
   const ranges = forecastRanges(forecasts);
