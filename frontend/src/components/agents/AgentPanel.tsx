@@ -28,11 +28,18 @@ export function AgentPanel({ reports }: { reports: AgentReport[] }) {
             <ul className="plain-list">
               {open.sources.map((s) => (
                 <li key={s.ref_id}>
-                  <p>{s.value}</p>
-                  <p className="faint">
-                    {s.kind}: {s.ref_id}
-                  </p>
-                  {s.url && (
+                  {s.kind === "document" ? (
+                    <blockquote className="quote">{s.value}</blockquote>
+                  ) : (
+                    <>
+                      <p>{s.value}</p>
+                      <p className="faint">
+                        {s.kind}: {s.ref_id}
+                      </p>
+                    </>
+                  )}
+                  {/* Feeds are outside our control, so only web addresses become links. */}
+                  {s.url && /^https?:\/\//i.test(s.url) && (
                     <a href={s.url} target="_blank" rel="noreferrer">
                       Open the source
                     </a>

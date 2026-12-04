@@ -224,6 +224,8 @@ export interface AgentReport {
   stance: "positive" | "neutral" | "negative" | string;
   summary: string;
   as_of: string;
+  /** False while its evidence is shown as context and does not move beliefs. */
+  scored?: boolean;
   evidence: AgentEvidence[];
   metrics: Record<string, number>;
   data_through?: string | null;
