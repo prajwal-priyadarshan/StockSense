@@ -10,11 +10,14 @@ from typing import Any
 from stocksense_workflows import activities
 from stocksense_workflows.activities import (
     AnalysisRequest,
-    gather_belief_facts,
+    pin_snapshot,
+    read_belief_facts,
     refresh_daily_bars,
+    run_agent,
     run_alerts_for_day,
     run_eod_for_day,
     save_analysis_report,
+    skeptic_review,
 )
 from stocksense_workflows.activities import narrate_analysis as real_narrate
 from stocksense_workflows.workflows import TASK_QUEUE, DeepAnalysisWorkflow, EodWorkflow
@@ -48,7 +51,10 @@ async def main() -> None:
         task_queue=TASK_QUEUE,
         workflows=[DeepAnalysisWorkflow, EodWorkflow],
         activities=[
-            gather_belief_facts,
+            pin_snapshot,
+            read_belief_facts,
+            run_agent,
+            skeptic_review,
             slow_narrate,
             refresh_daily_bars,
             run_alerts_for_day,

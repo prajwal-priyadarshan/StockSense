@@ -58,14 +58,14 @@ def test_killing_the_worker_mid_analysis_resumes_it_without_duplicate_work() -> 
             client, tenant_id=TENANT, symbol="RESUMETEST", horizon=1, snapshot=snapshot
         )
 
-        first = _worker(seconds=8)  # the slow narrator keeps the run in the "narrating" stage
+        first = _worker(seconds=8)  # the slow narrator keeps the run in the "narrate" stage
         try:
             for _ in range(60):
-                if "narrating" in await _progress(client, handle.id):
+                if "narrate" in await _progress(client, handle.id):
                     break
                 await asyncio.sleep(0.5)
             else:
-                pytest.fail("the run never reached the narrating stage")
+                pytest.fail("the run never reached the narrate stage")
         finally:
             first.send_signal(signal.SIGKILL)  # a hard crash, not a graceful shutdown
             first.wait()
@@ -78,7 +78,12 @@ def test_killing_the_worker_mid_analysis_resumes_it_without_duplicate_work() -> 
             second.terminate()
             second.wait()
 
-        assert result["stages"] == ["gathering", "narrating", "saving", "done"]
+        assert [s for s in result["stages"] if not s.startswith("agent:")] == [
+            "pin_snapshot", "run_analysts", "skeptic_review", "read_belief", "narrate", "save",
+            "done",
+        ]  # fmt: skip
+        # A made-up symbol has no history: every analyst is reported failed and the run completes.
+        assert result["partial"] is True
         assert result["workflow_id"] == handle.id
 
         history = [e async for e in handle.fetch_history_events()]
@@ -89,15 +94,15 @@ def test_killing_the_worker_mid_analysis_resumes_it_without_duplicate_work() -> 
             and e.activity_task_scheduled_event_attributes.activity_type.name
             == "save_analysis_report"
         ]
-        gathered = [
+        pinned = [
             e
             for e in history
             if e.HasField("activity_task_scheduled_event_attributes")
             and e.activity_task_scheduled_event_attributes.activity_type.name
-            == "gather_belief_facts"
+            == "pin_snapshot"
         ]
         assert len(saved) == 1, "the report must be saved exactly once"
-        assert len(gathered) == 1, "the completed gather step must not run again on resume"
+        assert len(pinned) == 1, "a completed step must not run again on resume"
 
     asyncio.run(scenario())
 

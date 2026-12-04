@@ -19,3 +19,8 @@ CREATE INDEX ix_agent_reports_latest ON ledger.agent_reports (symbol, agent, as_
 COMMENT ON TABLE ledger.agent_reports IS 'class: S';
 
 SELECT platform.apply_class_grants();
+
+-- A deep-analysis report keeps what each analyst said and what the Skeptic held against it.
+ALTER TABLE ledger.analysis_reports
+    ADD COLUMN agents JSONB NOT NULL DEFAULT '[]'::jsonb,
+    ADD COLUMN challenges JSONB NOT NULL DEFAULT '[]'::jsonb;
