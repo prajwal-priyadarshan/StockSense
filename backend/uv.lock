@@ -2943,15 +2943,19 @@ version = "0.1.0"
 source = { editable = "packages/agents" }
 dependencies = [
     { name = "stocksense-belief" },
+    { name = "stocksense-domain" },
     { name = "stocksense-llm-client" },
     { name = "stocksense-observability" },
+    { name = "stocksense-quant" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "stocksense-belief", editable = "packages/belief" },
+    { name = "stocksense-domain", editable = "packages/domain" },
     { name = "stocksense-llm-client", editable = "packages/llm_client" },
     { name = "stocksense-observability", editable = "packages/observability" },
+    { name = "stocksense-quant", editable = "packages/quant" },
 ]
 
 [[package]]

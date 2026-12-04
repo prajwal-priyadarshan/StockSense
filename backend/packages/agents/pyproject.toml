@@ -5,12 +5,16 @@ description = "StockSense agent guardrails: quote validation, numeric post-valid
 requires-python = ">=3.11"
 dependencies = [
     "stocksense_belief",
+    "stocksense_domain",
+    "stocksense_quant",
     "stocksense_llm_client",
     "stocksense_observability",
 ]
 
 [tool.uv.sources]
 stocksense_belief = { workspace = true }
+stocksense_domain = { workspace = true }
+stocksense_quant = { workspace = true }
 stocksense_observability = { workspace = true }
 stocksense_llm_client = { workspace = true }
 
