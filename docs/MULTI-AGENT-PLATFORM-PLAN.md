@@ -502,10 +502,10 @@ Test folders (`tests/`) belong to the component above them and stay with it.
 | `.../analysts/flow.py` | Flow agent | 4 |
 | `backend/packages/agents/prompts/` (`extract_event@v1.md`, `explain_fundamentals@v1.md`, `critique@v1.md`, `narrate_report@v1.md`) | Versioned prompts, loaded by id and version | 3 |
 | `backend/packages/belief/src/stocksense_belief/sources.py` | Evidence types and half-lives for `regime.*`, `event.*`, `fundamental.*`, `flow.*` | 2 to 4 |
-| `backend/migrations/0033_agent_reports.sql` | `ledger.agent_reports` (one row per agent per run) and `ledger.analysis_runs` stage columns | 2 |
-| `backend/migrations/0034_financials.sql` | `market.financial_results` (quarterly numbers, `known_time`) | 4 |
-| `backend/migrations/0035_flows.sql` | `market.deals`, `market.institutional_flows` | 4 |
-| `backend/migrations/0036_pipeline_runs.sql` | `ledger.pipeline_runs` (step, status, counts, duration) | 1 |
+| `backend/migrations/0034_agent_reports.sql` | `ledger.agent_reports` (one row per agent per run) and `ledger.analysis_runs` stage columns | 2 |
+| `backend/migrations/0035_financials.sql` | `market.financial_results` (quarterly numbers, `known_time`) | 4 |
+| `backend/migrations/0036_flows.sql` | `market.deals`, `market.institutional_flows` | 4 |
+| `backend/migrations/0033_pipeline_runs.sql` | `ledger.pipeline_runs` (step, status, counts, duration) | 1 |
 | `backend/packages/data_access/src/stocksense_data_access/agent_reports_repo.py` | Store and read agent reports | 2 |
 | `.../financials_repo.py`, `.../flows_repo.py`, `.../pipeline_runs_repo.py` | Repositories for the new tables | 1 to 4 |
 | `backend/services/scouts/fundamentals/` | Results ingest (add it to `members` in `backend/pyproject.toml`; scouts are listed one by one there) | 4 |
@@ -960,13 +960,18 @@ Total: about 15 weeks. Phases 3 and 4 can overlap.
 
 ### Phase 1: a daily pipeline you can trust (week 3)
 
-- [ ] Migration `0036_pipeline_runs.sql` and `pipeline_runs_repo.py`; every daily step records status, counts and time.
-- [ ] `EodWorkflow` split into separate activities: refresh bars, ingest documents, run agents, beliefs, resolve,
-  trust update, sentinel, ranking, report. Each idempotent.
-- [ ] Catch-up for every missed session (B3); start with the scheduled date.
-- [ ] `GET /v1/system/status` returns last successful run and data age; the top bar shows it, red when older than one
-  trading day.
-- [ ] Corporate actions (B11).
+- [x] Migration `0033_pipeline_runs.sql` and `pipeline_runs_repo.py`; every daily step records status, counts and time.
+- [x] `EodWorkflow` steps: refresh bars, the daily cycle and alerts are separate activities; inside the cycle,
+  catch-up, forecasts, beliefs, resolve (including the trust and move-size fits), calibration and report are
+  recorded one by one, then `cycle` once all finished. "Ingest documents" and "run agents" arrive with phases 2
+  and 3. Ranking stays an event-driven service.
+- [x] Catch-up for every missed session (B3); the run is for the scheduled date, however late, and is labelled a
+  backfill if a later session has already closed.
+- [x] `GET /v1/system/status` returns the last completed run and the data age; the top bar shows it, red when a
+  whole trading day is missing.
+- [x] Corporate actions (B11).
+- [ ] **Not yet checked against the real stack** (3 December: Docker stopped answering): apply migration 0033,
+  run the integration tests, run one daily cycle and look at the top bar.
 - **Done when:** the daily run has completed unattended for 5 trading days and the UI shows its time.
 
 ### Phase 2: the agent framework and the first three agents (weeks 4 to 6)
@@ -978,7 +983,7 @@ Backend:
   Nifty 50 index daily returns, label states (calm, trending, stressed), emit `regime.*` evidence on state changes.
 - [ ] `analysts/__init__.py` registry; `tests/agents/test_contract.py` checks: point-in-time (perturbing a future bar
   changes nothing), every evidence item has a source, failures return `no_data`, deterministic output.
-- [ ] Migration `0033_agent_reports.sql`, `agent_reports_repo.py`.
+- [ ] Migration `0034_agent_reports.sql`, `agent_reports_repo.py`.
 - [ ] `DeepAnalysisWorkflow` with 7 stages (3.3); analysts run in parallel with `asyncio.gather` over activities; a
   `progress` query returns per-agent status; a budget-exhausted run returns a labelled partial report.
 - [ ] Daily run calls the same analysts, so the stock page always has fresh agent reports.
@@ -1023,7 +1028,7 @@ Fundamental:
 - [ ] Spike: choose a free source of quarterly results with dates (candidates: XBRL results filings published on the
   exchanges; an unofficial Yahoo Finance `.NS` endpoint as fallback). Verify terms and history length; record in
   `docs/DATA-SOURCES.md`.
-- [ ] `scouts/fundamentals`, migration `0034_financials.sql`, `financials_repo.py`. Store each quarter with the date it
+- [ ] `scouts/fundamentals`, migration `0035_financials.sql`, `financials_repo.py`. Store each quarter with the date it
   became public (`known_time`), never the quarter end.
 - [ ] `analysts/fundamental.py`: code computes year-on-year revenue growth, profit growth, margin change, EPS growth;
   maps them to `fundamental.*` keys with strength buckets; the LLM writes a two-sentence explanation from the computed
@@ -1035,7 +1040,7 @@ Flow:
 - [ ] Spike: bulk and block deal files and FII/DII daily figures (`nselib` or `jugaad-data`; your research flagged
   terms as unverified and a broken `cash_market` call). If a source is unusable, ship the agent with the sources that
   work and say so on its card.
-- [ ] `scouts/flows`, migration `0035_flows.sql`, `flows_repo.py`, `analysts/flow.py` with `flow.*` keys.
+- [ ] `scouts/flows`, migration `0036_flows.sql`, `flows_repo.py`, `analysts/flow.py` with `flow.*` keys.
 
 - **Done when:** all six agents appear on every stock page with a status, and the daily run includes them.
 
