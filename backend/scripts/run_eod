@@ -31,6 +31,7 @@ from stocksense_auditor.eod import (
 from stocksense_clock import IST, LiveClock, load_holidays, trading_session_window
 from stocksense_config import Settings
 from stocksense_data_access import BarsRepository, BeliefHotCopy, PostgresPool, RedisClient
+from stocksense_data_access.pipeline_runs_repo import PipelineRunsRepository, StepRecorder
 from stocksense_events import EventProducer
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -62,6 +63,7 @@ async def run_live(pool: PostgresPool, settings: Settings, args: argparse.Namesp
             origin="live",
             histories=histories,
             belief_hot_copy=BeliefHotCopy(redis),
+            recorder=StepRecorder(PipelineRunsRepository(pool), as_of, clock.now),
         )
     finally:
         if producer is not None:

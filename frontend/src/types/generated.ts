@@ -80,6 +80,14 @@ export interface DashboardResponse {
   seq: number;
 }
 
+export interface DataStatusModel {
+  latest_session: string | null;
+  sessions_behind: number;
+  stale: boolean;
+  last_run_date?: string | null;
+  last_run_finished_at?: string | null;
+}
+
 export interface DeleteIn {
   confirm_name: string;
 }
@@ -259,6 +267,7 @@ export interface SystemStatusResponse {
   market_session: string;
   source_health: Record<string, string>;
   regime?: MarketRegimeModel | null;
+  data?: DataStatusModel | null;
 }
 
 export interface TemperingItem {

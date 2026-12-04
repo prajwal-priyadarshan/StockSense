@@ -174,6 +174,14 @@ export interface SystemStatusResponse {
   source_health: Record<string, string>;
   /** The market's regime from the latest live daily run, or null before the first one. */
   regime?: { label: string; probability: number; as_of: string; annualised_vol: number } | null;
+  /** How old the daily data is and when the daily run last completed; null if unreadable. */
+  data?: {
+    latest_session: string | null;
+    sessions_behind: number;
+    stale: boolean;
+    last_run_date?: string | null;
+    last_run_finished_at?: string | null;
+  } | null;
 }
 
 // ---- alerts.py ----------------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Logo } from "../brand/Logo";
 import { RegimeChip } from "../data/RegimeChip";
+import { DataAge } from "../state/DataAge";
 import { useSystemStatus } from "../../queries/useSystemStatus";
 import { useChatQuota } from "../../queries/useChatQuota";
 import { useAuth } from "../../lib/AuthContext";
@@ -65,6 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </span>
           <FeedDot status={status?.feed_status} />
           <RegimeChip value={status?.regime} />
+          <DataAge data={status?.data} />
           <button type="button" onClick={logout} className="signout">
             Sign out
           </button>

@@ -9,7 +9,7 @@ carry their true historical `known_time`, or replays would have look-ahead bias 
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from stocksense_domain import Bar, Symbol
 
@@ -40,6 +40,20 @@ class BarsRepository:
             "high = EXCLUDED.high, low = EXCLUDED.low, close = EXCLUDED.close, "
             "volume = EXCLUDED.volume, vwap = EXCLUDED.vwap",
         )
+
+    async def latest_session(self, as_of: datetime) -> date | None:
+        """The newest session (IST date) with daily bars for most of the universe: at least 90
+        percent as many symbols as the fullest session of the previous 60 days, so one stock
+        fetched early does not make the data look fresh."""
+        query = (
+            "WITH days AS (SELECT (bar_start AT TIME ZONE 'Asia/Kolkata')::date AS d, "
+            "count(*) AS n FROM market.bars_1d WHERE bar_start <= $1 "
+            "AND bar_start > $1 - interval '60 days' GROUP BY 1) "
+            "SELECT d FROM days WHERE n >= 0.9 * (SELECT max(n) FROM days) ORDER BY d DESC LIMIT 1"
+        )
+        async with self._pool.connection() as conn:
+            value = await conn.fetchval(query, as_of)
+        return value if isinstance(value, date) else None
 
     async def first_bar_start(self, interval: str, symbol: Symbol) -> datetime | None:
         table = _TABLE_BY_INTERVAL[interval]

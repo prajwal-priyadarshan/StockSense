@@ -24,6 +24,7 @@ from stocksense_clock import IST, trading_session_window
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
 from stocksense_data_access.belief_hot_copy import BeliefHotCopy
 from stocksense_data_access.belief_repo import EvidenceRow
+from stocksense_data_access.pipeline_runs_repo import StepRecorder
 from stocksense_domain import Symbol, latest_price_jump
 from stocksense_events import EventProducer
 from stocksense_quant.auditor import (
@@ -177,6 +178,12 @@ async def catch_up(
     return days
 
 
+def run_origin(as_of: date, session_dates: Iterable[date]) -> Origin:
+    """A run for `as_of` is live until a later session has closed. After that its forecasts were
+    not made before the next outcome was known, so they are a backfill."""
+    return "backfill" if any(d > as_of for d in session_dates) else "live"
+
+
 async def run_eod(
     as_of: date,
     *,
@@ -190,15 +197,18 @@ async def run_eod(
     closes: Mapping[str, Mapping[date, float]] | None = None,
     histories: Mapping[str, SymbolHistory] | None = None,
     belief_hot_copy: BeliefHotCopy | None = None,
+    recorder: StepRecorder | None = None,
 ) -> EodSummary:
     """Run one day's cycle. `known_time` is when this day's information became available: the
     live clock for a live run, or the issue session's close for a walk-forward backfill.
     Backfilled forecasts are scored but never feed live drift. Pass `histories` to also run the
     belief engine for the day, and `belief_hot_copy` to also refresh each belief's Redis hot copy
     (PHASE-04 §16 2026-10-13) - omitted for a backfill, since a backfill's beliefs are historical
-    and must never overwrite what a live run computed for today."""
+    and must never overwrite what a live run computed for today. With a `recorder`, each step
+    (forecasts, beliefs, resolve, calibration, report) leaves a row in the pipeline record."""
     store = ForecastsRepository(pool)
     summary = EodSummary(as_of=as_of)
+    steps = recorder or StepRecorder.silent(as_of)
 
     if closes is None:
         closes = await load_daily_closes(
@@ -207,9 +217,11 @@ async def run_eod(
             until=known_time + timedelta(days=1),
         )
 
-    issued = await _issue(
-        as_of, closes, store, holidays, production, producer, known_time, origin, summary
-    )
+    async with steps.step("forecasts") as step:
+        issued = await _issue(
+            as_of, closes, store, holidays, production, producer, known_time, origin, summary
+        )
+        step.counts.update(issued=summary.issued, failed=len(summary.failed))
     summary.regime = current_regime(closes, as_of)
     if summary.regime is not None and belief_hot_copy is not None:
         # Live runs only (a backfill passes no hot copy), so a past day never overwrites today's.
@@ -222,42 +234,54 @@ async def run_eod(
             }
         )
 
-    if histories is not None:
-        beliefs = await run_beliefs_for_day(
-            as_of,
-            histories=histories,
-            production=issued,
-            calibration_failing=await _calibration_failing(store, production),
-            pool=pool,
-            known_time=known_time,
-            origin=origin,
-            hot_copy=belief_hot_copy,
-            on_evidence=(lambda rows: _publish_evidence(producer, rows)) if producer else None,
-        )
-        if producer is not None:
-            await producer.publish(
-                "reliability.updated",
-                ReliabilityUpdatedPayload(
-                    as_of=as_of,
-                    weights={f"{src}:{h}": w for (src, h), w in beliefs.reliability.items()},
-                    tau={str(h): t for h, t in beliefs.tempering.items()},
-                    lr_table_version=beliefs.lr_table.version,
-                ),
+    async with steps.step("beliefs") as step:
+        if histories is None:
+            step.skip("no price histories given")
+        else:
+            beliefs = await run_beliefs_for_day(
+                as_of,
+                histories=histories,
+                production=issued,
+                calibration_failing=await _calibration_failing(store, production),
+                pool=pool,
+                known_time=known_time,
+                origin=origin,
+                hot_copy=belief_hot_copy,
+                on_evidence=(lambda rows: _publish_evidence(producer, rows)) if producer else None,
             )
-        summary.beliefs = beliefs.beliefs
-        summary.no_edge = beliefs.no_edge
-        for forecast in beliefs.forecasts:
-            summary.issued += 1
             if producer is not None:
                 await producer.publish(
-                    "forecast.issued", issued_payload(forecast), symbol=forecast.symbol
+                    "reliability.updated",
+                    ReliabilityUpdatedPayload(
+                        as_of=as_of,
+                        weights={f"{src}:{h}": w for (src, h), w in beliefs.reliability.items()},
+                        tau={str(h): t for h, t in beliefs.tempering.items()},
+                        lr_table_version=beliefs.lr_table.version,
+                    ),
                 )
+            summary.beliefs = beliefs.beliefs
+            summary.no_edge = beliefs.no_edge
+            for forecast in beliefs.forecasts:
+                summary.issued += 1
+                if producer is not None:
+                    await producer.publish(
+                        "forecast.issued", issued_payload(forecast), symbol=forecast.symbol
+                    )
+            step.counts.update(beliefs=summary.beliefs, no_edge=summary.no_edge)
 
-    await _resolve(as_of, closes, store, producer, known_time, summary)
-    await _aggregate(store, producer, summary)
+    async with steps.step("resolve") as step:
+        await _resolve(as_of, closes, store, producer, known_time, summary)
+        step.counts.update(resolved=summary.resolved, awaiting_close=summary.pending_maturity)
+    async with steps.step("calibration") as step:
+        await _aggregate(store, producer, summary)
+        step.counts.update(drift_signals=len(summary.drift))
 
     if report_dir is not None:
-        summary.report_path = write_report(summary, report_dir, prefix="live")
+        async with steps.step("report"):
+            summary.report_path = write_report(summary, report_dir, prefix="live")
+    # Written only when every step above finished: the app shows this as the last completed run.
+    async with steps.step("cycle") as step:
+        step.counts.update(issued=summary.issued, resolved=summary.resolved)
     return summary
 
 

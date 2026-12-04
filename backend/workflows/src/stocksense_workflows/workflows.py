@@ -4,18 +4,21 @@ progress, so it can be replayed after a worker restart and resume at the first u
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from temporalio import workflow
-from temporalio.common import RetryPolicy
+from temporalio.common import RetryPolicy, SearchAttributeKey
 
 with workflow.unsafe.imports_passed_through():
+    from stocksense_clock import IST
+
     from stocksense_workflows.activities import (
         AnalysisRequest,
         gather_belief_facts,
         narrate_analysis,
         refresh_daily_bars,
+        run_alerts_for_day,
         run_eod_for_day,
         save_analysis_report,
     )
@@ -71,13 +74,35 @@ class DeepAnalysisWorkflow:
         return list(self._stages)
 
 
+_SCHEDULED_START = SearchAttributeKey.for_datetime("TemporalScheduledStartTime")
+# Marks histories written by the workflow before it took the scheduled date and ran alerts as their
+# own step, so a run already in flight when the worker is upgraded replays unchanged.
+_PHASE_1 = "eod-scheduled-date-and-alerts-step"
+
+
+def _scheduled_start() -> datetime | None:
+    """When the schedule meant this run to start, or None for a run started by hand."""
+    return workflow.info().typed_search_attributes.get(_SCHEDULED_START)
+
+
+def run_date(scheduled: datetime | None, now: datetime) -> date:
+    """The trading day a run is for: the day it was scheduled, however late it was picked up."""
+    return (scheduled or now).astimezone(IST).date()
+
+
 @workflow.defn(name="EodWorkflow")
 class EodWorkflow:
     @workflow.run
     async def run(self, as_of_iso: str | None) -> dict[str, Any]:
+        current = workflow.patched(_PHASE_1)
+        day = as_of_iso
+        if current and day is None:
+            day = run_date(_scheduled_start(), workflow.now()).isoformat()
+        # A date taken from the schedule still heals missed bars when that day was closed.
+        refresh_args: list[Any] = [day, as_of_iso is None] if current else [as_of_iso]
         refreshed: dict[str, Any] = await workflow.execute_activity(
             refresh_daily_bars,
-            as_of_iso,
+            args=refresh_args,
             start_to_close_timeout=timedelta(minutes=15),
             retry_policy=REFRESH_RETRY,
         )
@@ -85,11 +110,20 @@ class EodWorkflow:
             return refreshed
         result: dict[str, Any] = await workflow.execute_activity(
             run_eod_for_day,
-            as_of_iso,
+            day,
             start_to_close_timeout=timedelta(minutes=30),
             retry_policy=RETRY,
         )
         if result.get("skipped"):
             return result
+        if current and day is not None:
+            # Its own step: a failing alert pass retries without recomputing the day.
+            alerts: dict[str, Any] = await workflow.execute_activity(
+                run_alerts_for_day,
+                day,
+                start_to_close_timeout=timedelta(minutes=5),
+                retry_policy=RETRY,
+            )
+            result.update(alerts)
         result["bars_refreshed"] = refreshed["written"]
         return result

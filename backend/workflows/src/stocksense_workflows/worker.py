@@ -15,6 +15,7 @@ from stocksense_workflows.activities import (
     gather_belief_facts,
     narrate_analysis,
     refresh_daily_bars,
+    run_alerts_for_day,
     run_eod_for_day,
     save_analysis_report,
 )
@@ -31,6 +32,7 @@ async def run_worker(address: str, namespace: str) -> None:
             gather_belief_facts,
             narrate_analysis,
             refresh_daily_bars,
+            run_alerts_for_day,
             run_eod_for_day,
             save_analysis_report,
         ],

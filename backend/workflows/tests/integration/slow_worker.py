@@ -7,10 +7,12 @@ import asyncio
 import sys
 from typing import Any
 
+from stocksense_workflows import activities
 from stocksense_workflows.activities import (
     AnalysisRequest,
     gather_belief_facts,
     refresh_daily_bars,
+    run_alerts_for_day,
     run_eod_for_day,
     save_analysis_report,
 )
@@ -27,6 +29,18 @@ async def slow_narrate(request: AnalysisRequest, fact_texts: list[str]) -> dict[
     return await real_narrate(request, fact_texts)
 
 
+class _NoRecord:
+    """The tests drive the real activities against the developer's database; their runs must not
+    appear in its pipeline record."""
+
+    def __init__(self, pool: object) -> None: ...
+
+    async def record(self, run: object) -> None: ...
+
+
+activities.PipelineRunsRepository = _NoRecord  # type: ignore[assignment,misc]
+
+
 async def main() -> None:
     client = await Client.connect(sys.argv[1], namespace=sys.argv[2])
     worker = Worker(
@@ -37,6 +51,7 @@ async def main() -> None:
             gather_belief_facts,
             slow_narrate,
             refresh_daily_bars,
+            run_alerts_for_day,
             run_eod_for_day,
             save_analysis_report,
         ],
