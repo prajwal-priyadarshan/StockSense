@@ -89,9 +89,15 @@ async def _refresh_recent_bars(now: datetime, as_of: date) -> RefreshResult:
 
 @asynccontextmanager
 async def _recording(as_of: date, clock: LiveClock) -> AsyncIterator[StepRecorder]:
-    """A recorder for the day's steps, on its own small pool."""
+    """A recorder for the day's steps, on its own small pool. If the database cannot be opened the
+    steps still run, unrecorded: a record describes a step and must never be why it fails."""
     pool = PostgresPool(_settings().postgres_dsn)
-    await pool.open()
+    try:
+        await pool.open()
+    except Exception:  # noqa: BLE001 - the step itself will report a database it needs
+        activity.logger.exception("pipeline_record_store_unavailable")
+        yield StepRecorder.silent(as_of)
+        return
     try:
         yield StepRecorder(PipelineRunsRepository(pool), as_of, clock.now)
     finally:

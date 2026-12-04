@@ -7,6 +7,7 @@ import asyncio
 import sys
 from typing import Any
 
+from stocksense_workflows import activities
 from stocksense_workflows.activities import (
     AnalysisRequest,
     gather_belief_facts,
@@ -26,6 +27,18 @@ from temporalio.worker import Worker
 async def slow_narrate(request: AnalysisRequest, fact_texts: list[str]) -> dict[str, Any]:
     await asyncio.sleep(float(sys.argv[3]))
     return await real_narrate(request, fact_texts)
+
+
+class _NoRecord:
+    """The tests drive the real activities against the developer's database; their runs must not
+    appear in its pipeline record."""
+
+    def __init__(self, pool: object) -> None: ...
+
+    async def record(self, run: object) -> None: ...
+
+
+activities.PipelineRunsRepository = _NoRecord  # type: ignore[assignment,misc]
 
 
 async def main() -> None:

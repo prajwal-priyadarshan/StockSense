@@ -113,3 +113,19 @@ def test_a_scheduled_run_on_a_closed_day_still_heals_missed_bars(monkeypatch) ->
     monkeypatch.setattr(activities, "LiveClock", _Clock)
     result = asyncio.run(activities.refresh_daily_bars(HOLIDAY, True))
     assert result["skipped"] == "not a trading day" and result["healed"] == 300
+
+
+def test_a_closed_day_stays_a_no_op_when_the_record_store_cannot_be_opened(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    calls = _Calls()
+    calls.install(monkeypatch)
+
+    class _Unreachable:
+        async def open(self) -> None:
+            raise OSError("database unreachable")
+
+        async def close(self) -> None: ...
+
+    monkeypatch.setattr(activities, "PostgresPool", lambda dsn: _Unreachable())
+    result = asyncio.run(activities.refresh_daily_bars(HOLIDAY))
+    assert result == {"as_of": HOLIDAY, "skipped": "not a trading day"}
+    assert calls.refreshed == []
