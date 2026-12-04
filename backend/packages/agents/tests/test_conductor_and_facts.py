@@ -1,6 +1,6 @@
 from stocksense_agents.conductor import route
 from stocksense_agents.facts import belief_facts, calibration_facts, screener_facts
-from stocksense_agents.narrator import check_narrative, template_narrative
+from stocksense_agents.narrator import check_narrative, plain_text, template_narrative
 
 SYMBOLS = {"INFY", "TCS", "RELIANCE", "HDFCBANK"}
 
@@ -162,3 +162,8 @@ def test_a_models_hint_is_used_only_when_no_word_gives_the_intent() -> None:
     assert route("how is TCS looking", SYMBOLS, intent_hint="belief").intent == "belief"
     assert route("how is TCS looking", SYMBOLS, intent_hint="trade").unmatched
     assert route("TCS forecast", SYMBOLS, intent_hint="belief").intent == "forecast"
+
+
+def test_markdown_marks_are_removed_from_a_model_answer() -> None:
+    raw = "Outcomes:\n\n* A **re-rating** scenario [F1].\n- Range [F2], down -2% [F3]."
+    assert plain_text(raw) == "Outcomes:\n\nA re-rating scenario [F1].\nRange [F2], down -2% [F3]."

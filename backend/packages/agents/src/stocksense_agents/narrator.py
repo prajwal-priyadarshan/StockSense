@@ -52,6 +52,15 @@ class Narrative:
     reasons: tuple[str, ...] = ()  # why the template was used, or empty for a model answer
 
 
+_BOLD = re.compile(r"\*\*(.+?)\*\*", re.S)
+_BULLET = re.compile(r"^[ \t]*[*-][ \t]+", re.M)
+
+
+def plain_text(text: str) -> str:
+    """A model's answer without its markdown marks: the screens show the text as it is."""
+    return _BULLET.sub("", _BOLD.sub(r"\1", text)).strip()
+
+
 def template_narrative(facts: list[Fact]) -> str:
     """The deterministic fallback: each fact as a sentence, in order, with its citation."""
     return " ".join(f"{fact.text} [{fact.fact_id}]" for fact in facts)
@@ -111,4 +120,4 @@ async def narrate(facts: list[Fact], *, gateway: LLMGateway | None, model: str) 
             "narrative_rejected", extra={"problems": problems, "text": response.text[:2000]}
         )
         return Narrative(fallback, "template", tuple(problems))
-    return Narrative(response.text.strip(), "llm")
+    return Narrative(plain_text(response.text), "llm")
