@@ -119,7 +119,14 @@ def test_starting_the_same_snapshot_twice_joins_one_run_instead_of_doing_the_wor
                 client, tenant_id=TENANT, symbol="CACHETEST", horizon=5, snapshot=snapshot
             )
             assert first.id == second.id
-            await asyncio.wait_for(first.result(), timeout=120)
+            result = await asyncio.wait_for(first.result(), timeout=120)
+
+            # Asking again after it has finished answers with that run, not an error.
+            third = await start_deep_analysis(
+                client, tenant_id=TENANT, symbol="CACHETEST", horizon=5, snapshot=snapshot
+            )
+            assert third.id == first.id
+            assert await third.result() == result
         finally:
             worker.terminate()
             worker.wait()
