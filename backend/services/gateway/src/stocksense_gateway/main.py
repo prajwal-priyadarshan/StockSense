@@ -33,6 +33,7 @@ from stocksense_data_access import (
     RedisClient,
     WatchlistRepository,
 )
+from stocksense_data_access.agent_reports_repo import AgentReportsRepository
 from stocksense_data_access.pipeline_runs_repo import PipelineRunsRepository
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
 from stocksense_observability import (
@@ -55,6 +56,7 @@ from stocksense_gateway.auth import enforce_rate_limit, require_auth
 from stocksense_gateway.hardening import install_hardening
 from stocksense_gateway.routers import (
     accounts,
+    agents,
     alerts,
     analysis,
     calibration,
@@ -88,6 +90,7 @@ class AppState:
         self.conversations_repo = ConversationsRepository(self.postgres)
         self.alerts_repo = AlertsRepository(self.postgres)
         self.analysis_repo = AnalysisReportsRepository(self.postgres)
+        self.agent_reports = AgentReportsRepository(self.postgres)
         self._temporal: Client | None = None
         self.llm = _build_llm(self.settings, self.clock)
         self.watchlist_repo = WatchlistRepository(self.postgres)
@@ -210,6 +213,7 @@ class AppStateProtocol(Protocol):
     conversations_repo: ConversationsRepository
     alerts_repo: AlertsRepository
     analysis_repo: AnalysisReportsRepository
+    agent_reports: AgentReportsRepository
     llm: LLMGateway | None
     live_state: LiveStateStore
     belief_hot_copy: BeliefHotCopy
@@ -297,6 +301,9 @@ def create_app(
     app.include_router(chat.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency])
     app.include_router(
         alerts.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
+    )
+    app.include_router(
+        agents.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
     )
     app.include_router(
         analysis.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]

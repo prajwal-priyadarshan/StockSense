@@ -787,8 +787,8 @@ def test_starting_an_analysis_returns_a_workflow_id_and_rejects_other_horizons()
     state = _FakeAppState()
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
-        ok = client.post("/v1/analysis?symbol=infy&horizon=5", headers=_auth_headers())
-        bad = client.post("/v1/analysis?symbol=infy&horizon=7", headers=_auth_headers())
+        ok = client.post("/v1/analysis/infy?horizon=5", headers=_auth_headers())
+        bad = client.post("/v1/analysis/infy?horizon=7", headers=_auth_headers())
     assert ok.status_code == 202 and ok.json()["workflow_id"].startswith(f"deep-{TENANT}-INFY-h5-")
     assert bad.status_code == 422
     assert state.started == [("INFY", 5)]
@@ -812,9 +812,10 @@ def test_a_completed_analysis_returns_its_stored_report() -> None:
     app.state.app_state.analysis_repo = _FakeAnalysisRepo([report])
     with TestClient(app) as client:
         body = client.get(
-            f"/v1/analysis/deep-{TENANT}-INFY-h5-2026-10-06", headers=_auth_headers()
+            f"/v1/analysis/runs/deep-{TENANT}-INFY-h5-2026-10-06", headers=_auth_headers()
         ).json()
     assert body["status"] == "completed" and body["stages"][-1] == "done"
+    assert body["agents"] == [] and body["challenges"] == [] and body["partial"] is False
 
 
 def _parse_sse(raw: str) -> list[tuple[str, dict[str, object]]]:
@@ -851,7 +852,7 @@ def test_analysis_stream_emits_a_stage_event_per_new_stage_then_done(monkeypatch
     state.analysis_repo.get = fake_get  # type: ignore[method-assign]
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
-        response = client.get(f"/v1/analysis/{workflow_id}/stream", headers=_auth_headers())
+        response = client.get(f"/v1/analysis/runs/{workflow_id}/stream", headers=_auth_headers())
     events = _parse_sse(response.text)
     stage_events = [e for e in events if e[0] == "stage"]
     assert [e[1]["stage"] for e in stage_events] == ["gathering", "narrating", "saving", "done"]
@@ -863,7 +864,9 @@ def test_analysis_stream_emits_an_error_event_for_an_unknown_workflow() -> None:
     state = _FakeAppState()
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
-        response = client.get(f"/v1/analysis/deep-{TENANT}-nope/stream", headers=_auth_headers())
+        response = client.get(
+            f"/v1/analysis/runs/deep-{TENANT}-nope/stream", headers=_auth_headers()
+        )
     events = _parse_sse(response.text)
     assert events == [("error", {"detail": "unknown analysis"})]
 
@@ -873,8 +876,8 @@ def test_an_unknown_analysis_is_not_found_and_a_running_one_reports_its_status()
     state.analysis_statuses[f"deep-{TENANT}-TCS-h1-x"] = "running"
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
-        running = client.get(f"/v1/analysis/deep-{TENANT}-TCS-h1-x", headers=_auth_headers())
-        missing = client.get("/v1/analysis/nope", headers=_auth_headers())
+        running = client.get(f"/v1/analysis/runs/deep-{TENANT}-TCS-h1-x", headers=_auth_headers())
+        missing = client.get("/v1/analysis/runs/nope", headers=_auth_headers())
     assert running.json() == {"workflow_id": f"deep-{TENANT}-TCS-h1-x", "status": "running"}
     assert missing.status_code == 404
 
@@ -886,8 +889,8 @@ def test_another_tenants_analysis_is_indistinguishable_from_an_unknown_one() -> 
     state.analysis_statuses[foreign_id] = "running"  # exists in Temporal, but not ours
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
-        status = client.get(f"/v1/analysis/{foreign_id}", headers=_auth_headers())
-        stream = client.get(f"/v1/analysis/{foreign_id}/stream", headers=_auth_headers())
+        status = client.get(f"/v1/analysis/runs/{foreign_id}", headers=_auth_headers())
+        stream = client.get(f"/v1/analysis/runs/{foreign_id}/stream", headers=_auth_headers())
     assert status.status_code == 404
     assert _parse_sse(stream.text) == [("error", {"detail": "unknown analysis"})]
 
@@ -945,7 +948,7 @@ def test_a_viewer_can_read_but_cannot_change_anything() -> None:
             == 403
         )
         assert client.post("/v1/chat/sessions", headers=viewer).status_code == 403
-        assert client.post("/v1/analysis?symbol=INFY", headers=viewer).status_code == 403
+        assert client.post("/v1/analysis/INFY", headers=viewer).status_code == 403
 
 
 def test_a_member_can_change_the_watchlist() -> None:
@@ -1084,7 +1087,7 @@ def test_deep_analyses_watchlist_size_and_rule_count_have_limits() -> None:
     state.quota = _CountingQuota(allowed=0)  # type: ignore[attr-defined]
     app = create_app(state, jwt_secret=JWT_SECRET)
     with TestClient(app) as client:
-        blocked = client.post("/v1/analysis?symbol=INFY&horizon=5", headers=_auth_headers())
+        blocked = client.post("/v1/analysis/INFY?horizon=5", headers=_auth_headers())
         assert blocked.status_code == 429
         too_many = [f"SYM{i}" for i in range(51)]  # the free plan allows 50
         big = client.put("/v1/watchlist", json={"symbols": too_many}, headers=_auth_headers())
@@ -1152,3 +1155,82 @@ def test_reliability_endpoint_reports_weights_and_tempering_with_their_sample_si
         "n_resolved": 300,
     }
     assert body["tempering"][0]["tau"] == 0.04 and body["as_of"] == "2026-11-17"
+
+
+# --- the analyst agents ----------------------------------------------------------------------
+
+AGENT_DAY = date(2026, 12, 3)
+
+
+class _FakeAgentReports:
+    async def latest_for_symbol(self, symbol: str) -> list[dict[str, Any]]:
+        if symbol != "INFY":
+            return []
+        return [
+            {
+                "report_id": "r1", "symbol": "INFY", "agent": "technical", "as_of": AGENT_DAY,
+                "status": "ok", "stance": "positive", "summary": "1 price signal",
+                "evidence": [
+                    {
+                        "evidence_key": "technical.gap_up:weak", "description": "Opened well above",
+                        "direction": 1, "strength": "weak", "half_life_sessions": 1.0,
+                        "day": "2026-12-03", "age_sessions": 0,
+                        "sources": [{"kind": "bar", "ref_id": "INFY|2026-12-03", "value": "open 1",
+                                     "url": None}],
+                    }
+                ],
+                "metrics": {"signals": 1.0}, "data_through": AGENT_DAY, "known_time": None,
+            }
+        ]  # fmt: skip
+
+    async def latest_stances(self) -> list[dict[str, Any]]:
+        return [
+            {"symbol": "INFY", "agent": "technical", "as_of": AGENT_DAY, "status": "ok",
+             "stance": "positive"},
+            {"symbol": "TCS", "agent": "technical", "as_of": AGENT_DAY, "status": "no_data",
+             "stance": "neutral"},
+        ]  # fmt: skip
+
+
+class _FakeTrustBeliefs:
+    async def reliability_snapshot(self) -> dict[str, Any]:
+        return {
+            "as_of": AGENT_DAY,
+            "sources": [{"source": "technical", "horizon": 1, "weight": 1.01, "n_resolved": 7000}],
+            "tempering": [],
+        }
+
+
+def _agents_client() -> TestClient:
+    state = _FakeAppState()
+    state.agent_reports = _FakeAgentReports()
+    state.beliefs_repo = _FakeTrustBeliefs()  # type: ignore[assignment]
+    return TestClient(create_app(state, jwt_secret=JWT_SECRET))
+
+
+def test_the_roster_lists_each_agent_with_its_trust_and_how_it_did_today() -> None:
+    with _agents_client() as client:
+        agents = client.get("/v1/agents", headers=_auth_headers()).json()
+    by_name = {a["name"]: a for a in agents}
+    assert list(by_name) == ["technical", "quant", "regime"]
+    technical = by_name["technical"]
+    assert technical["trust"] == [{"horizon": 1, "weight": 1.01, "n_resolved": 7000}]
+    assert (technical["reporting"], technical["without_view"]) == (1, 1)
+    assert by_name["regime"]["scored"] is False and by_name["regime"]["trust"] == []
+
+
+def test_a_stock_shows_what_each_agent_said_about_it() -> None:
+    with _agents_client() as client:
+        body = client.get("/v1/stocks/infy/agents", headers=_auth_headers()).json()
+        none = client.get("/v1/stocks/ZZZ/agents", headers=_auth_headers()).json()
+    assert body[0]["agent"] == "technical" and body[0]["evidence"][0]["sources"][0]["kind"] == "bar"
+    assert none == []
+
+
+def test_the_dashboard_gets_every_stance() -> None:
+    with _agents_client() as client:
+        stances = client.get("/v1/agents/stances", headers=_auth_headers()).json()
+    assert [(s["symbol"], s["stance"]) for s in stances] == [
+        ("INFY", "positive"),
+        ("TCS", "neutral"),
+    ]

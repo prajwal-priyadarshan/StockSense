@@ -3,6 +3,52 @@
  * hand: CI runs `export_ts_types --check`. Change the Pydantic model and regenerate.
  */
 
+export interface AgentEvidenceModel {
+  evidence_key: string;
+  description: string;
+  direction: number;
+  strength: string;
+  half_life_sessions: number;
+  day: string;
+  age_sessions: number;
+  sources: SourceRefModel[];
+}
+
+export interface AgentReportModel {
+  agent: string;
+  status: string;
+  stance: string;
+  summary: string;
+  as_of: string;
+  evidence?: AgentEvidenceModel[];
+  metrics?: Record<string, number>;
+  data_through?: string | null;
+}
+
+export interface AgentRosterModel {
+  name: string;
+  title: string;
+  looks_at: string;
+  scored: boolean;
+  trust: AgentTrustModel[];
+  reporting: number;
+  without_view: number;
+}
+
+export interface AgentStanceModel {
+  symbol: string;
+  agent: string;
+  as_of: string;
+  status: string;
+  stance: string;
+}
+
+export interface AgentTrustModel {
+  horizon: number;
+  weight: number;
+  n_resolved: number;
+}
+
 export interface AnalysisStarted {
   workflow_id: string;
   status: string;
@@ -248,6 +294,13 @@ export interface ScreenerResponse {
 
 export interface SessionCreated {
   session_id: string;
+}
+
+export interface SourceRefModel {
+  kind: string;
+  ref_id: string;
+  value: string;
+  url?: string | null;
 }
 
 export interface StockPageResponse {

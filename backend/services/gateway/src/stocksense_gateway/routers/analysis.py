@@ -8,7 +8,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from stocksense_clock import IST
@@ -32,10 +32,10 @@ class AnalysisStarted(BaseModel):
     status: str
 
 
-@router.post("/analysis", response_model=AnalysisStarted, status_code=202)
+@router.post("/analysis/{symbol}", response_model=AnalysisStarted, status_code=202)
 async def start_analysis(
     request: Request,
-    symbol: str = Query(min_length=1, max_length=20),
+    symbol: str = Path(min_length=1, max_length=20),
     horizon: int = Query(default=5),
 ) -> AnalysisStarted:
     if horizon not in (1, 5, 20):
@@ -48,13 +48,24 @@ async def start_analysis(
     return AnalysisStarted(workflow_id=workflow_id, status="started")
 
 
+def _agent_views(report: dict[str, Any]) -> dict[str, Any]:
+    """What each analyst said, what the Skeptic held against it, and whether any agent is missing.
+    Reports saved before agents existed have neither."""
+    agents = report.get("agents") or []
+    return {
+        "agents": agents,
+        "challenges": report.get("challenges") or [],
+        "partial": any(a.get("status") != "ok" for a in agents),
+    }
+
+
 def _owns(ctx: Any, workflow_id: str) -> bool:
     """Workflow ids embed the tenant (`deep-{tenant}-...`). Temporal is not covered by row-level
     security, so ownership is checked on the id before any status or progress query."""
     return workflow_id.startswith(f"deep-{ctx.tenant_id}-")
 
 
-@router.get("/analysis/{workflow_id}")
+@router.get("/analysis/runs/{workflow_id}")
 async def get_analysis(workflow_id: str, request: Request) -> dict[str, Any]:
     state = request.app.state.app_state
     ctx = ctx_of(request)
@@ -73,6 +84,7 @@ async def get_analysis(workflow_id: str, request: Request) -> dict[str, Any]:
             "answer_source": report["answer_source"],
             "reasons": report["reasons"],
             "facts": report["facts"],
+            **_agent_views(report),
         }
     status = await state.analysis_status(workflow_id)
     if status is None:
@@ -80,12 +92,11 @@ async def get_analysis(workflow_id: str, request: Request) -> dict[str, Any]:
     return {"workflow_id": workflow_id, "status": status}
 
 
-@router.get("/analysis/{workflow_id}/stream")
+@router.get("/analysis/runs/{workflow_id}/stream")
 async def stream_analysis(workflow_id: str, request: Request) -> StreamingResponse:
-    """SSE progress for a run already started with `POST /analysis` (PHASE-06 §16 2026-10-13,
-    replacing a client having to poll `GET /analysis/{id}` itself). Emits a `stage` event for
-    each stage `DeepAnalysisWorkflow.progress()` reports reaching, then one `done` event with the
-    completed report, or `error` if the id is unknown."""
+    """SSE progress for a run started with `POST /analysis/{symbol}`: one `stage` event for each
+    stage `DeepAnalysisWorkflow.progress()` reports (each analyst reports its own as it finishes),
+    then one `done` event with the completed report, or `error` if the id is unknown."""
     state = request.app.state.app_state
     ctx = ctx_of(request)
     return StreamingResponse(
@@ -108,6 +119,7 @@ async def _progress_events(state: Any, ctx: Any, workflow_id: str) -> AsyncItera
                     "narrative": report["narrative"],
                     "answer_source": report["answer_source"],
                     "stages": report["stages"],
+                    **_agent_views(report),
                 },
             )
             return

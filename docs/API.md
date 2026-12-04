@@ -11,6 +11,8 @@ Title: StockSense API Gateway
 | GET | `/healthz` | Healthz |  | 200 object |
 | GET | `/metrics` | Metrics |  | 200  |
 | GET | `/readyz` | Readyz |  | 200  |
+| GET | `/v1/agents` | Get Agents |  | 200 AgentRosterModel[] |
+| GET | `/v1/agents/stances` | Get Stances |  | 200 AgentStanceModel[] |
 | POST | `/v1/alert-rules` | Create Rule | RuleIn | 201 object |
 | GET | `/v1/alerts` | List Alerts |  | 200 object[] |
 | GET | `/v1/alerts/rules` | List Rules |  | 200 object[] |
@@ -18,9 +20,9 @@ Title: StockSense API Gateway
 | PATCH | `/v1/alerts/rules/{rule_id}` | Toggle Rule | EnabledIn | 200 object |
 | DELETE | `/v1/alerts/rules/{rule_id}` | Remove Rule |  | 204  |
 | POST | `/v1/alerts/{alert_id}/read` | Mark Read |  | 204  |
-| POST | `/v1/analysis` | Start Analysis |  | 202 AnalysisStarted |
-| GET | `/v1/analysis/{workflow_id}` | Get Analysis |  | 200 object |
-| GET | `/v1/analysis/{workflow_id}/stream` | Stream Analysis |  | 200  |
+| GET | `/v1/analysis/runs/{workflow_id}` | Get Analysis |  | 200 object |
+| GET | `/v1/analysis/runs/{workflow_id}/stream` | Stream Analysis |  | 200  |
+| POST | `/v1/analysis/{symbol}` | Start Analysis |  | 202 AnalysisStarted |
 | POST | `/v1/auth/login` | Login | LoginRequest | 200 LoginResponse |
 | POST | `/v1/auth/logout` | Logout | RefreshRequest | 204  |
 | POST | `/v1/auth/refresh` | Refresh | RefreshRequest | 200 TokenResponse |
@@ -39,6 +41,7 @@ Title: StockSense API Gateway
 | GET | `/v1/screener` | Get Screener |  | 200 ScreenerResponse |
 | GET | `/v1/screener/lists/{name}` | Get Ranked List |  | 200 object |
 | GET | `/v1/stocks/{symbol}` | Get Stock Page |  | 200 StockPageResponse |
+| GET | `/v1/stocks/{symbol}/agents` | Get Stock Agents |  | 200 AgentReportModel[] |
 | GET | `/v1/stocks/{symbol}/evidence` | Get Stock Evidence |  | 200 EvidenceModel[] |
 | GET | `/v1/stocks/{symbol}/forecasts` | Get Stock Forecasts |  | 200 object[] |
 | GET | `/v1/system/status` | Get System Status |  | 200 SystemStatusResponse |
@@ -59,6 +62,62 @@ Title: StockSense API Gateway
 | PUT | `/v1/watchlist` | Put Watchlist | WatchlistUpdateRequest | 200 WatchlistResponse |
 
 ## Schemas
+
+### AgentEvidenceModel
+
+| Field | Type | Required |
+|---|---|---|
+| `evidence_key` | string | yes |
+| `description` | string | yes |
+| `direction` | integer | yes |
+| `strength` | string | yes |
+| `half_life_sessions` | number | yes |
+| `day` | string | yes |
+| `age_sessions` | integer | yes |
+| `sources` | SourceRefModel[] | yes |
+
+### AgentReportModel
+
+| Field | Type | Required |
+|---|---|---|
+| `agent` | string | yes |
+| `status` | string | yes |
+| `stance` | string | yes |
+| `summary` | string | yes |
+| `as_of` | string | yes |
+| `evidence` | AgentEvidenceModel[] | no |
+| `metrics` | object | no |
+| `data_through` | string/null | no |
+
+### AgentRosterModel
+
+| Field | Type | Required |
+|---|---|---|
+| `name` | string | yes |
+| `title` | string | yes |
+| `looks_at` | string | yes |
+| `scored` | boolean | yes |
+| `trust` | AgentTrustModel[] | yes |
+| `reporting` | integer | yes |
+| `without_view` | integer | yes |
+
+### AgentStanceModel
+
+| Field | Type | Required |
+|---|---|---|
+| `symbol` | string | yes |
+| `agent` | string | yes |
+| `as_of` | string | yes |
+| `status` | string | yes |
+| `stance` | string | yes |
+
+### AgentTrustModel
+
+| Field | Type | Required |
+|---|---|---|
+| `horizon` | integer | yes |
+| `weight` | number | yes |
+| `n_resolved` | integer | yes |
 
 ### AnalysisStarted
 
@@ -376,6 +435,15 @@ Title: StockSense API Gateway
 | Field | Type | Required |
 |---|---|---|
 | `session_id` | string | yes |
+
+### SourceRefModel
+
+| Field | Type | Required |
+|---|---|---|
+| `kind` | string | yes |
+| `ref_id` | string | yes |
+| `value` | string | yes |
+| `url` | string/null | no |
 
 ### StockPageResponse
 

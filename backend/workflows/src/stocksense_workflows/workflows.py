@@ -4,27 +4,36 @@ progress, so it can be replayed after a worker restart and resume at the first u
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy, SearchAttributeKey
+from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
+    from stocksense_agents.analysts import ANALYSTS
     from stocksense_clock import IST
 
     from stocksense_workflows.activities import (
         AnalysisRequest,
-        gather_belief_facts,
         narrate_analysis,
+        pin_snapshot,
+        read_belief_facts,
         refresh_daily_bars,
+        run_agent,
         run_alerts_for_day,
         run_eod_for_day,
         save_analysis_report,
+        skeptic_review,
     )
 
 TASK_QUEUE = "stocksense"
 RETRY = RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=5)
+# An analyst that keeps failing is reported as failed soon, so the others' report is not held up.
+AGENT_RETRY = RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=2)
+AGENT_NAMES = tuple(a.name for a in ANALYSTS)
 # The broker publishes a session's daily candle some time after the close. Waiting for it is the
 # normal case, so the refresh retries patiently (5, 7.5, 11, 17, then every 20 minutes) for roughly
 # four hours before the run is reported as failed.
@@ -38,19 +47,70 @@ REFRESH_RETRY = RetryPolicy(
 
 @workflow.defn(name="DeepAnalysisWorkflow")
 class DeepAnalysisWorkflow:
+    """Pin the day, run every analyst side by side, let the Skeptic review them, read the belief,
+    narrate, and save. One agent failing leaves a report labelled partial, never a failed run."""
+
     def __init__(self) -> None:
         self._stages: list[str] = []
 
+    async def _analyst(
+        self, request: AnalysisRequest, agent: str, data_through: str
+    ) -> dict[str, Any]:
+        try:
+            report: dict[str, Any] = await workflow.execute_activity(
+                run_agent,
+                args=[request, agent, data_through],
+                start_to_close_timeout=timedelta(seconds=90),
+                retry_policy=AGENT_RETRY,
+            )
+        except ActivityError as error:
+            report = {
+                "agent": agent,
+                "status": "failed",
+                "stance": "neutral",
+                "summary": f"the agent could not run: {error.cause or error}",
+                "as_of": data_through,
+                "evidence": [],
+                "metrics": {},
+            }
+        self._stages.append(f"agent:{agent}:{report['status']}")
+        return report
+
     @workflow.run
     async def run(self, request: AnalysisRequest) -> dict[str, Any]:
-        self._stages.append("gathering")
-        facts = await workflow.execute_activity(
-            gather_belief_facts,
+        self._stages.append("pin_snapshot")
+        snapshot: dict[str, Any] = await workflow.execute_activity(
+            pin_snapshot,
             request,
             start_to_close_timeout=timedelta(seconds=60),
             retry_policy=RETRY,
         )
-        self._stages.append("narrating")
+        self._stages.append("run_analysts")
+        reports = list(
+            await asyncio.gather(
+                *(self._analyst(request, name, snapshot["data_through"]) for name in AGENT_NAMES)
+            )
+        )
+        self._stages.append("skeptic_review")
+        challenges: list[dict[str, str]] = await workflow.execute_activity(
+            skeptic_review,
+            args=[request, reports, snapshot["sessions_behind"]],
+            start_to_close_timeout=timedelta(seconds=60),
+            retry_policy=RETRY,
+        )
+        self._stages.append("read_belief")
+        facts: list[str] = await workflow.execute_activity(
+            read_belief_facts,
+            request,
+            start_to_close_timeout=timedelta(seconds=60),
+            retry_policy=RETRY,
+        )
+        facts = [
+            *facts,
+            *(f"The {r['agent']} analyst: {r['summary']}" for r in reports if r["status"] == "ok"),
+            *(f"The skeptic notes that {c['rationale']}." for c in challenges),
+        ]
+        self._stages.append("narrate")
         result: dict[str, Any] = await workflow.execute_activity(
             narrate_analysis,
             args=[request, facts],
@@ -59,7 +119,14 @@ class DeepAnalysisWorkflow:
             start_to_close_timeout=timedelta(seconds=30),
             retry_policy=RETRY,
         )
-        self._stages.append("saving")
+        missing = [r["agent"] for r in reports if r["status"] != "ok"]
+        if missing:
+            result["reasons"] = [
+                *result["reasons"],
+                f"partial report: no view from {', '.join(missing)}",
+            ]
+        result.update(agents=reports, challenges=challenges, partial=bool(missing))
+        self._stages.append("save")
         await workflow.execute_activity(
             save_analysis_report,
             args=[request, [*self._stages], result],

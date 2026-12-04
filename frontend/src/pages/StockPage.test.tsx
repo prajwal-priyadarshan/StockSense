@@ -58,7 +58,7 @@ function renderStock() {
 
 function mockApi(evidence: Evidence[]) {
   globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-    const body = String(url).includes("/evidence") ? evidence : stock;
+    const body = String(url).includes("/evidence") ? evidence : String(url).includes("/agents") ? [] : stock;
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
   }) as unknown as typeof fetch;
 }

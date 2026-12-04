@@ -11,12 +11,16 @@ import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from stocksense_agents.analysts import ANALYSTS
+from stocksense_agents.base import AgentReport, run_analyst
 from stocksense_agents.facts import belief_facts
 from stocksense_agents.narrator import Fact, narrate
+from stocksense_agents.review import review_reports
+from stocksense_auditor.agents_job import context_for, market_view, report_row
 from stocksense_auditor.beliefs import load_histories
 from stocksense_auditor.eod import (
     catch_up,
@@ -26,7 +30,13 @@ from stocksense_auditor.eod import (
     symbols_with_daily_bars,
 )
 from stocksense_auditor.sentinel_job import run_sentinel
-from stocksense_clock import IST, LiveClock, load_holidays, trading_session_window
+from stocksense_clock import (
+    IST,
+    LiveClock,
+    load_holidays,
+    sessions_between,
+    trading_session_window,
+)
 from stocksense_config import Settings
 from stocksense_data_access import (
     AnalysisReportsRepository,
@@ -36,6 +46,7 @@ from stocksense_data_access import (
     PostgresPool,
     RedisClient,
 )
+from stocksense_data_access.agent_reports_repo import AgentReportsRepository
 from stocksense_data_access.pipeline_runs_repo import PipelineRunsRepository, StepRecorder
 from stocksense_events import EventProducer
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
@@ -254,20 +265,98 @@ async def run_alerts_for_day(as_of_iso: str) -> dict[str, Any]:
     return {"alerts": sentinel["alerts"]}
 
 
-@activity.defn(name="gather_belief_facts")
-async def gather_belief_facts(request: AnalysisRequest) -> list[str]:
+@activity.defn(name="pin_snapshot")
+async def pin_snapshot(request: AnalysisRequest) -> dict[str, Any]:
+    """Fix the day every analyst looks at: the newest session with data for the universe."""
+    clock = LiveClock()
+    now = clock.now()
     pool = PostgresPool(_settings().postgres_dsn)
     await pool.open()
     try:
-        rows = await BeliefRepository(pool).latest_beliefs(request.symbol)
+        latest = await BarsRepository(pool).latest_session(now)
     finally:
         await pool.close()
-    matching = [r for r in rows if r["horizon"] == request.horizon]
-    if not matching:
-        return []
-    return [
-        f.text for f in belief_facts(matching[0], horizon=request.horizon, symbol=request.symbol)
+    if latest is None:
+        raise ApplicationError("no daily data to analyse", non_retryable=True)
+    today = now.astimezone(IST).date()
+    behind = sessions_between(latest, today - timedelta(days=1), load_holidays())
+    return {"data_through": latest.isoformat(), "sessions_behind": behind}
+
+
+@activity.defn(name="run_agent")
+async def run_agent(request: AnalysisRequest, agent: str, data_through: str) -> dict[str, Any]:
+    """One analyst on the requested stock as of the pinned day; its report is stored."""
+    analyst = next((a for a in ANALYSTS if a.name == agent), None)
+    if analyst is None:
+        raise ApplicationError(f"no analyst called {agent}", non_retryable=True)
+    clock = LiveClock()
+    as_of = date.fromisoformat(data_through)
+    pool = PostgresPool(_settings().postgres_dsn)
+    await pool.open()
+    try:
+        histories = await load_histories(
+            BarsRepository(pool),
+            await symbols_with_daily_bars(pool),
+            until=clock.now() + timedelta(days=1),
+        )
+        history = histories.get(request.symbol)
+        if history is None:
+            raise ApplicationError(f"no price history for {request.symbol}", non_retryable=True)
+        context = context_for(request.symbol, as_of, history, market_view(histories))
+        report = await asyncio.to_thread(run_analyst, analyst, context)
+        row = report_row(report, clock.now())
+        await AgentReportsRepository(pool).save_many([row])
+    finally:
+        await pool.close()
+    return {
+        "agent": report.agent,
+        "status": report.status,
+        "stance": report.stance,
+        "summary": report.summary,
+        "as_of": data_through,
+        "evidence": row["evidence"],
+        "metrics": row["metrics"],
+    }
+
+
+async def _latest_belief(symbol: str, horizon: int) -> dict[str, Any] | None:
+    pool = PostgresPool(_settings().postgres_dsn)
+    await pool.open()
+    try:
+        rows = await BeliefRepository(pool).latest_beliefs(symbol)
+    finally:
+        await pool.close()
+    return next((r for r in rows if r["horizon"] == horizon), None)
+
+
+@activity.defn(name="skeptic_review")
+async def skeptic_review(
+    request: AnalysisRequest, reports: list[dict[str, Any]], sessions_behind: int
+) -> list[dict[str, str]]:
+    """The Skeptic's code checks on what the analysts and the belief say."""
+    belief = await _latest_belief(request.symbol, request.horizon)
+    parsed = [
+        AgentReport(
+            r["agent"],
+            request.symbol,
+            date.fromisoformat(request.snapshot_date),
+            r["status"],
+            r["stance"],
+            r["summary"],
+        )
+        for r in reports
     ]
+    return [asdict(c) for c in review_reports(parsed, belief, sessions_behind=sessions_behind)]
+
+
+@activity.defn(name="read_belief_facts")
+async def read_belief_facts(request: AnalysisRequest) -> list[str]:
+    """The belief engine's current view, as numbered facts. Analysis never recomputes a belief:
+    the engine owns it, so the report and the screens cannot disagree."""
+    belief = await _latest_belief(request.symbol, request.horizon)
+    if belief is None:
+        return []
+    return [f.text for f in belief_facts(belief, horizon=request.horizon, symbol=request.symbol)]
 
 
 @activity.defn(name="narrate_analysis")
@@ -305,6 +394,8 @@ async def save_analysis_report(
             answer_source=result["source"],
             reasons=result["reasons"],
             facts=result["facts"],
+            agents=result.get("agents", []),
+            challenges=result.get("challenges", []),
         )
     finally:
         await pool.close()
@@ -312,7 +403,10 @@ async def save_analysis_report(
 
 __all__ = [
     "AnalysisRequest",
-    "gather_belief_facts",
+    "pin_snapshot",
+    "read_belief_facts",
+    "run_agent",
+    "skeptic_review",
     "narrate_analysis",
     "run_alerts_for_day",
     "run_eod_for_day",

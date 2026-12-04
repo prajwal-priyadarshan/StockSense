@@ -39,34 +39,26 @@ async def start_deep_analysis(
         snapshot_date=snapshot.isoformat(),
         tenant_id=tenant_id,
     )
-    handle: WorkflowHandle[Any, Any] = await client.start_workflow(
-        DEEP_ANALYSIS_WORKFLOW,
-        request,
-        id=workflow_id,
-        task_queue=TASK_QUEUE,
-        id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,
-        id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
-    )
-    return handle
+    return await _start_or_join(client, DEEP_ANALYSIS_WORKFLOW, request, workflow_id)
 
 
 async def start_eod_refresh(client: Client, as_of: date) -> WorkflowHandle[Any, Any]:
-    """Start (or join - running, or already finished) today's `EodWorkflow` (PHASE-06 §16
-    2026-10-13: chat's fast-refresh hook for a stale belief). `run_eod_for_day` is idempotent, so
-    joining an existing run rather than starting a second one is always safe - this call returns
-    once Temporal has accepted the start, not once the run finishes, so a caller (chat) is never
-    blocked waiting for a full day's recompute.
+    """Start, or join, the day's `EodWorkflow` (PHASE-06 §16 2026-10-13: chat's fast-refresh hook
+    for a stale belief). `run_eod_for_day` is idempotent, and this returns once Temporal has
+    accepted the start, so a caller (chat) never waits for a full day's recompute."""
+    return await _start_or_join(client, EOD_WORKFLOW, as_of.isoformat(), eod_workflow_id(as_of))
 
-    `USE_EXISTING` only joins a *running* execution; a second start after the first already
-    *completed* raises `WorkflowAlreadyStartedError` (the same latent gap `start_deep_analysis`
-    has, surfaced here because this workflow id is reused far more often - every stale-belief
-    chat question on a day whose EOD already ran would hit it), so that case falls back to the
-    existing handle by id rather than propagating."""
-    workflow_id = eod_workflow_id(as_of)
+
+async def _start_or_join(
+    client: Client, workflow: str, argument: object, workflow_id: str
+) -> WorkflowHandle[Any, Any]:
+    """One run per workflow id. `USE_EXISTING` only joins a run that is still going; for one that
+    has already completed Temporal raises `WorkflowAlreadyStartedError`, and its handle is the
+    answer. Only a failed run is started again."""
     try:
         handle: WorkflowHandle[Any, Any] = await client.start_workflow(
-            EOD_WORKFLOW,
-            as_of.isoformat(),
+            workflow,
+            argument,
             id=workflow_id,
             task_queue=TASK_QUEUE,
             id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,

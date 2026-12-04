@@ -105,16 +105,20 @@ class AnalysisReportsRepository:
         answer_source: str,
         reasons: list[str],
         facts: list[str],
+        agents: list[dict[str, Any]] | None = None,
+        challenges: list[dict[str, str]] | None = None,
     ) -> None:
         async with with_tenant(self._pool, ctx) as conn:
             await conn.execute(
                 "INSERT INTO ledger.analysis_reports (workflow_id, symbol, horizon, snapshot_date, "
-                "stages, narrative, answer_source, reasons, facts) VALUES ($1, $2, $3, $4, "
-                "$5::jsonb, $6, $7, $8::jsonb, $9::jsonb) "
+                "stages, narrative, answer_source, reasons, facts, agents, challenges) "
+                "VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8::jsonb, $9::jsonb, "
+                "$10::jsonb, $11::jsonb) "
                 "ON CONFLICT (tenant_id, workflow_id) DO UPDATE SET "
                 "stages = EXCLUDED.stages, narrative = EXCLUDED.narrative, "
                 "answer_source = EXCLUDED.answer_source, reasons = EXCLUDED.reasons, "
-                "facts = EXCLUDED.facts, completed_known_time = now()",
+                "facts = EXCLUDED.facts, agents = EXCLUDED.agents, "
+                "challenges = EXCLUDED.challenges, completed_known_time = now()",
                 workflow_id,
                 symbol,
                 horizon,
@@ -124,13 +128,22 @@ class AnalysisReportsRepository:
                 answer_source,
                 json.dumps(reasons),
                 json.dumps(facts),
+                json.dumps(agents or []),
+                json.dumps(challenges or []),
             )
 
     async def get(self, ctx: TenantContext, workflow_id: str) -> dict[str, Any] | None:
         async with with_tenant(self._pool, ctx) as conn:
             row = await conn.fetchrow(
                 "SELECT workflow_id, symbol, horizon, snapshot_date, stages, narrative, "
-                "answer_source, reasons, facts FROM ledger.analysis_reports WHERE workflow_id = $1",
+                "answer_source, reasons, facts, agents, challenges FROM ledger.analysis_reports "
+                "WHERE workflow_id = $1",
                 workflow_id,
             )
-        return dict(row) if row else None
+        if row is None:
+            return None
+        report = dict(row)
+        for column in ("stages", "reasons", "facts", "agents", "challenges"):
+            if isinstance(report[column], str):  # asyncpg returns jsonb as text
+                report[column] = json.loads(report[column])
+        return report
