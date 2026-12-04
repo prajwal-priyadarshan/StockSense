@@ -7,7 +7,10 @@ export function SkepticPanel({ challenges }: { challenges: SkepticChallenge[] })
     <ul className="card plain-list">
       {challenges.map((c, i) => (
         <li key={`${c.check}-${i}`}>
-          <span className={`pill ${c.severity === "warning" ? "down" : "muted"}`}>{c.severity}</span> {c.rationale}
+          <span className={`pill ${c.severity === "warning" ? "down" : "muted"}`}>
+            {c.check === "model_review" ? "model advice" : c.severity}
+          </span>{" "}
+          {c.rationale}
         </li>
       ))}
     </ul>

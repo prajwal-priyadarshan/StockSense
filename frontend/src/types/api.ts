@@ -91,8 +91,15 @@ export interface Belief {
   challenges: string[];
 }
 
+export interface DailyClose {
+  day: string;
+  close: number;
+}
+
 export interface Evidence {
   evidence_key: string;
+  /** The key in words. */
+  label?: string;
   source: string;
   cluster_id: string;
   valid_date: string;
@@ -128,6 +135,8 @@ export interface StockPageResponse {
   symbol: string;
   quote: Quote;
   bars_1m: Bar[];
+  /** Oldest first, about six months. */
+  daily_closes?: DailyClose[];
   forecasts: Forecast[];
   beliefs: Belief[];
 }

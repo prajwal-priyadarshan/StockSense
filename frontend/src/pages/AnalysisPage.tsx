@@ -13,6 +13,7 @@ const STAGE_WORDS: Record<string, string> = {
   narrate: "Writing the report",
   save: "Saving",
   done: "Done",
+  critique: "A model read the report for problems",
 };
 
 const AGENT_OUTCOME: Record<string, string> = { ok: "done", no_data: "no data", failed: "failed" };
@@ -74,7 +75,7 @@ export function AnalysisPage() {
           <section className="block">
             <h2 className="section-title">Report</h2>
             <p className="card">{report.narrative}</p>
-            {report.answer_source !== "model" && report.reasons && report.reasons.length > 0 && (
+            {report.answer_source !== "llm" && report.reasons && report.reasons.length > 0 && (
               <p className="faint note">Plain summary shown: {report.reasons.join("; ")}</p>
             )}
             {report.facts && report.facts.length > 0 && (

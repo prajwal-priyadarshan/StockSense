@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useCalibration } from "../queries/useCalibration";
 import { useReliability } from "../queries/useReliability";
+import { useTrackRecord } from "../queries/useTrackRecord";
+import { ReliabilityDiagram, TrustChart } from "../components/data/TrackRecordCharts";
 import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
@@ -15,11 +17,8 @@ function windowLabel(window: number): string {
 }
 
 /**
- * UI-SPEC §6.7 Calibration. `GET /v1/calibration` is model-wide (no per-symbol, per-regime or
- * per-evidence-source breakdown, and no reliability-bucket data - just headline coverage/CRPS/
- * Brier per model+horizon+window), so the regime/source breakdown and the reliability diagram
- * both render the "not computed yet" placeholder rather than inventing a chart from numbers the
- * API doesn't return.
+ * The track record: the belief against other models on identical forecasts, each model's coverage,
+ * the stated chances against what happened, and the trust each evidence source has earned.
  */
 export function CalibrationPage() {
   const calibration = useCalibration();
@@ -166,16 +165,36 @@ export function CalibrationPage() {
         </table>
       </div>
 
-      <section className="block">
-        <h2 className="section-title">Reliability diagram</h2>
-        <p className="muted card" title={copy.notComputedYet}>
-          {"—"} the API does not return per-bucket reliability data yet, only the headline
-          coverage figures in the table above.
-        </p>
-      </section>
+      <TrackRecordSection horizon={horizon === "all" ? 1 : horizon} />
 
       <ReliabilitySection />
     </div>
+  );
+}
+
+/** The stated chances against what happened, and how each source's trust has moved. */
+function TrackRecordSection({ horizon }: { horizon: number }) {
+  const record = useTrackRecord();
+  if (record.isLoading) return <LoadingBlock height={200} label="Loading the track record" />;
+  if (record.isError || !record.data) {
+    const detail = record.error instanceof ApiError ? record.error.detail : copy.unexpectedError("n/a");
+    return <ErrorState detail={detail} onRetry={() => record.refetch()} />;
+  }
+  return (
+    <>
+      <section className="block">
+        <h2 className="section-title">Said against happened, {horizon === 1 ? "1 session" : `${horizon} sessions`} ahead</h2>
+        <p className="muted">
+          On the dashed line, a stated chance matches how often it happened. Points need at least {MIN_SAMPLE} cases.
+        </p>
+        <ReliabilityDiagram bins={record.data.bins ?? []} horizon={horizon} minimum={MIN_SAMPLE} />
+      </section>
+      <section className="block">
+        <h2 className="section-title">Trust earned over time</h2>
+        <p className="muted">1.0 takes a source at its word; lower counts its evidence for less.</p>
+        <TrustChart trust={record.data.trust ?? []} />
+      </section>
+    </>
   );
 }
 
@@ -225,7 +244,7 @@ function ReliabilitySection() {
           <p className="muted note">
             Tempering by horizon:{" "}
             {data.tempering.map((t) => `${t.horizon} sessions ${t.tau.toFixed(2)}`).join(", ")}. A value near
-            0 means the evidence adds little over the model alone. Regime-conditioned weights are not built yet.
+            0 means the evidence adds little over the model alone. Weights are not split by market regime; evidence that has failed in the current regime is cut by the Skeptic.
           </p>
         </div>
       )}
