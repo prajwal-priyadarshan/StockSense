@@ -105,3 +105,11 @@ def test_a_trading_day_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "skipped" not in result
     assert result["written"] == 300
     assert calls.refreshed == [date.fromisoformat(TRADING_DAY)]
+
+
+def test_a_scheduled_run_on_a_closed_day_still_heals_missed_bars(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    calls = _Calls()
+    calls.install(monkeypatch)
+    monkeypatch.setattr(activities, "LiveClock", _Clock)
+    result = asyncio.run(activities.refresh_daily_bars(HOLIDAY, True))
+    assert result["skipped"] == "not a trading day" and result["healed"] == 300

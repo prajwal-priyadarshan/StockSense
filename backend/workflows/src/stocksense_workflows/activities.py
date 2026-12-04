@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -16,9 +18,15 @@ from typing import Any
 from stocksense_agents.facts import belief_facts
 from stocksense_agents.narrator import Fact, narrate
 from stocksense_auditor.beliefs import load_histories
-from stocksense_auditor.eod import catch_up, load_production, run_eod, symbols_with_daily_bars
+from stocksense_auditor.eod import (
+    catch_up,
+    load_production,
+    run_eod,
+    run_origin,
+    symbols_with_daily_bars,
+)
 from stocksense_auditor.sentinel_job import run_sentinel
-from stocksense_clock import IST, LiveClock, load_holidays
+from stocksense_clock import IST, LiveClock, load_holidays, trading_session_window
 from stocksense_config import Settings
 from stocksense_data_access import (
     AnalysisReportsRepository,
@@ -28,6 +36,7 @@ from stocksense_data_access import (
     PostgresPool,
     RedisClient,
 )
+from stocksense_data_access.pipeline_runs_repo import PipelineRunsRepository, StepRecorder
 from stocksense_events import EventProducer
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
 from stocksense_price_scout.main import build_client, load_universe
@@ -78,70 +87,87 @@ async def _refresh_recent_bars(now: datetime, as_of: date) -> RefreshResult:
         await pool.close()
 
 
+@asynccontextmanager
+async def _recording(as_of: date, clock: LiveClock) -> AsyncIterator[StepRecorder]:
+    """A recorder for the day's steps, on its own small pool."""
+    pool = PostgresPool(_settings().postgres_dsn)
+    await pool.open()
+    try:
+        yield StepRecorder(PipelineRunsRepository(pool), as_of, clock.now)
+    finally:
+        await pool.close()
+
+
 @activity.defn(name="refresh_daily_bars")
-async def refresh_daily_bars(as_of_iso: str | None) -> dict[str, Any]:
+async def refresh_daily_bars(as_of_iso: str | None, scheduled: bool = False) -> dict[str, Any]:
     """Pull the day's daily bars from the broker before the end-of-day cycle forecasts from them.
 
     The broker publishes a session's daily candle some time after the close, so a thin result is
     not a failure of the run but of timing: it raises a retryable error and Temporal tries again
     after a back-off (see the workflow's retry policy), instead of forecasting from yesterday's data
-    and calling it today's. Weekends and holidays are a clean no-op.
+    and calling it today's. Weekends and holidays are a clean no-op. `scheduled` says the date
+    came from the schedule rather than from a person.
     """
     clock = LiveClock()
     now = clock.now()
     as_of = date.fromisoformat(as_of_iso) if as_of_iso else now.astimezone(IST).date()
-    if as_of.weekday() >= 5 or as_of in load_holidays():
-        # Nothing to forecast. But this is the only job that pulls daily bars, and the schedule
-        # starts it with no date, so a run delayed by the stack being off (the one case where the
-        # date it lands on is wrong) can fall on a closed day. For that undated run, heal the
-        # sessions missed in the meantime: the short look-back skips bars already stored. A run for
-        # an explicit date is a deliberate request and stays a clean no-op with no broker login.
-        # The heal is best-effort: it never fails the run, or Temporal would retry a no-op
-        # for hours.
-        skipped: dict[str, Any] = {"as_of": as_of.isoformat(), "skipped": "not a trading day"}
-        if as_of_iso is None:
-            try:
-                healed = await _refresh_recent_bars(now, as_of)
-                skipped["healed"] = healed.written
-            except Exception as error:  # noqa: BLE001 - reported in the result, never raised
-                skipped["healed"] = 0
-                skipped["heal_error"] = f"{type(error).__name__}: {error}"
-        return skipped
+    async with _recording(as_of, clock) as recorder, recorder.step("refresh_bars") as step:
+        if as_of.weekday() >= 5 or as_of in load_holidays():
+            # Nothing to forecast. But this is the only job that pulls daily bars, so a scheduled
+            # run (or an undated one) on a closed day heals the sessions missed in the meantime:
+            # the short look-back skips bars already stored. A run for a date a person asked for
+            # stays a clean no-op with no broker login. The heal is best-effort: it never fails
+            # the run, or Temporal would retry a no-op for hours.
+            step.skip("not a trading day")
+            skipped: dict[str, Any] = {"as_of": as_of.isoformat(), "skipped": "not a trading day"}
+            if as_of_iso is None or scheduled:
+                try:
+                    healed = await _refresh_recent_bars(now, now.astimezone(IST).date())
+                    skipped["healed"] = step.counts["healed"] = healed.written
+                except Exception as error:  # noqa: BLE001 - reported in the result, never raised
+                    skipped["healed"] = 0
+                    skipped["heal_error"] = f"{type(error).__name__}: {error}"
+            return skipped
 
-    result = await _refresh_recent_bars(now, as_of)
-    summary = {
-        "as_of": as_of.isoformat(),
-        "universe": result.universe,
-        "with_bar": result.with_bar_today,
-        "written": result.written,
-        "failed": list(result.failed),
-    }
-    if not result.ready:
-        raise ApplicationError(
-            f"only {result.with_bar_today} of {result.universe} symbols have a daily bar for "
-            f"{as_of}; the broker may not have published it yet",
-            summary,
-        )
-    return summary
+        result = await _refresh_recent_bars(now, as_of)
+        summary = {
+            "as_of": as_of.isoformat(),
+            "universe": result.universe,
+            "with_bar": result.with_bar_today,
+            "written": result.written,
+            "failed": list(result.failed),
+            "restated": list(result.restated),
+        }
+        step.counts.update(summary)
+        if not result.ready:
+            raise ApplicationError(
+                f"only {result.with_bar_today} of {result.universe} symbols have a daily bar for "
+                f"{as_of}; the broker may not have published it yet",
+                summary,
+            )
+        return summary
 
 
 @activity.defn(name="run_eod_for_day")
 async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
     """The end-of-day cycle for one trading day. Weekends and holidays are skipped, so a
-    scheduled run on a closed day is a clean no-op."""
+    scheduled run on a closed day is a clean no-op.
+
+    A run picked up after a later session has already closed is labelled a backfill, with that
+    day's close as its known time, and publishes nothing: it must not pass as a live forecast.
+    """
     clock = LiveClock()
     as_of = date.fromisoformat(as_of_iso) if as_of_iso else clock.now().astimezone(IST).date()
     holidays = load_holidays()
-    if as_of.weekday() >= 5 or as_of in holidays:
+    window = trading_session_window(as_of, holidays)
+    if window is None:
         return {"as_of": as_of.isoformat(), "skipped": "not a trading day"}
 
     settings = _settings()
-    # Single-user bridge: the tenant-scoped steps (Sentinel, reconciliation) run for the owner
-    # workspace. Fan-out over every active tenant is REMAINING-WORK G-05 / A-27.
-    ctx = settings.owner_context()
     pool = PostgresPool(settings.postgres_dsn)
     await pool.open()
     try:
+        recorder = StepRecorder(PipelineRunsRepository(pool), as_of, clock.now)
         symbols = await symbols_with_daily_bars(pool)
         histories = await load_histories(
             BarsRepository(pool), symbols, until=clock.now() + timedelta(days=1)
@@ -149,22 +175,25 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
         production = load_production(PRODUCTION_PATH)
         # Sessions missed while the machine or the worker was off are issued first, oldest first,
         # so the record has no holes and today's fit sees every matured outcome.
-        caught_up = await catch_up(
-            as_of, pool=pool, holidays=holidays, production=production, histories=histories
-        )
+        async with recorder.step("catch_up") as step:
+            caught_up = await catch_up(
+                as_of, pool=pool, holidays=holidays, production=production, histories=histories
+            )
+            step.counts["sessions"] = [d.isoformat() for d in caught_up]
+        origin = run_origin(as_of, {d for h in histories.values() for d in h.dates})
+        live = origin == "live"
         redis = RedisClient(settings.redis_url)
         # A real producer, so the day's evidence, fit and forecasts reach the live belief engine
         # and everything else listening. The bus being down must not stop the day's cycle, which
         # writes the ledger first: fall back to no events and say so.
-        producer: EventProducer | None = EventProducer(
-            settings.kafka_bootstrap_servers, "auditor", clock
-        )
-        try:
-            assert producer is not None
-            await producer.start()
-        except Exception:  # noqa: BLE001
-            activity.logger.exception("eod_event_bus_unavailable")
-            producer = None
+        producer: EventProducer | None = None
+        if live:
+            producer = EventProducer(settings.kafka_bootstrap_servers, "auditor", clock)
+            try:
+                await producer.start()
+            except Exception:  # noqa: BLE001
+                activity.logger.exception("eod_event_bus_unavailable")
+                producer = None
         try:
             summary = await run_eod(
                 as_of,
@@ -172,13 +201,13 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
                 holidays=holidays,
                 production=production,
                 producer=producer,
-                report_dir=REPORTS_DIR,
-                known_time=clock.now(),
-                origin="live",
+                report_dir=REPORTS_DIR if live else None,
+                known_time=clock.now() if live else window[1],
+                origin=origin,
                 histories=histories,
-                belief_hot_copy=BeliefHotCopy(redis),
+                belief_hot_copy=BeliefHotCopy(redis) if live else None,
+                recorder=recorder,
             )
-            sentinel = await run_sentinel(pool, ctx, clock.now(), redis)
         finally:
             if producer is not None:
                 await producer.stop()
@@ -187,14 +216,36 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
         await pool.close()
     return {
         "as_of": as_of.isoformat(),
+        "origin": origin,
         "issued": summary.issued,
         "resolved": summary.resolved,
         "beliefs": summary.beliefs,
         "drift_signals": len(summary.drift),
         "failed": len(summary.failed),
-        "alerts": sentinel["alerts"],
         "caught_up": [d.isoformat() for d in caught_up],
     }
+
+
+@activity.defn(name="run_alerts_for_day")
+async def run_alerts_for_day(as_of_iso: str) -> dict[str, Any]:
+    """The owner workspace's alert rules, run against the day's beliefs."""
+    clock = LiveClock()
+    settings = _settings()
+    ctx = settings.owner_context()
+    pool = PostgresPool(settings.postgres_dsn)
+    await pool.open()
+    redis = RedisClient(settings.redis_url)
+    try:
+        recorder = StepRecorder(
+            PipelineRunsRepository(pool), date.fromisoformat(as_of_iso), clock.now
+        )
+        async with recorder.step("alerts") as step:
+            sentinel = await run_sentinel(pool, ctx, clock.now(), redis)
+            step.counts["alerts"] = sentinel["alerts"]
+    finally:
+        await redis.close()
+        await pool.close()
+    return {"alerts": sentinel["alerts"]}
 
 
 @activity.defn(name="gather_belief_facts")
@@ -257,6 +308,7 @@ __all__ = [
     "AnalysisRequest",
     "gather_belief_facts",
     "narrate_analysis",
+    "run_alerts_for_day",
     "run_eod_for_day",
     "save_analysis_report",
 ]
