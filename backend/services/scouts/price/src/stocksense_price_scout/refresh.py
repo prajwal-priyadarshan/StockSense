@@ -99,14 +99,14 @@ async def refresh_daily(
         if jump is not None:
             logger.warning("daily_price_jump", extra={"symbol": symbol, "detail": jump.describe()})
             start = min(start, jump.day - timedelta(days=lookback_days))
-        fresh = await fetch_daily_bars(client, instrument_token, name, start, now.date())
+        fresh = await fetch_daily_bars(client, instrument_token, name, start, now.date(), now)
         window_start = datetime.combine(start, datetime.min.time(), tzinfo=IST)
         stored = [bar for bar in recent if bar.bar_start >= window_start]
         if restated(stored, fresh):
             first = await bars.first_bar_start("1d", name)
             assert first is not None  # a restated bar is a stored bar
             history = await fetch_daily_bars(
-                client, instrument_token, name, first.astimezone(IST).date(), now.date()
+                client, instrument_token, name, first.astimezone(IST).date(), now.date(), now
             )
             for bar in history:
                 await bars.replace_bar("1d", bar)

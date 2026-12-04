@@ -55,7 +55,7 @@ async def run_backfill(
 
     for instrument_token, symbol_str in universe:
         symbol = Symbol(symbol_str)
-        await backfill_daily(client, bars_repo, instrument_token, symbol, daily_from, to_date)
+        await backfill_daily(client, bars_repo, instrument_token, symbol, daily_from, to_date, now)
         await backfill_minute(
             client, bars_repo, instrument_token, symbol, minute_from, to_date, minute_window_days
         )

@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 
 from stocksense_domain import Symbol
@@ -51,7 +51,13 @@ def test_backfill_daily_writes_one_bar_per_candle() -> None:
         bars_repo = AsyncMock()
 
         count = await backfill_daily(
-            kite, bars_repo, 408065, Symbol("INFY"), date(2026, 1, 1), date(2026, 1, 3)
+            kite,
+            bars_repo,
+            408065,
+            Symbol("INFY"),
+            date(2026, 1, 1),
+            date(2026, 1, 3),
+            datetime(2026, 1, 5, 12, 0, tzinfo=UTC),
         )
 
         assert count == 3
