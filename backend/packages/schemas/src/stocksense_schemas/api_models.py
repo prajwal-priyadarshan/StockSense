@@ -112,6 +112,7 @@ class EvidenceModel(BaseModel):
     # Past cases behind this evidence's likelihood ratio at the 5 session horizon. None means too
     # few to use (the ratio is 1, so it carries no information): shown as "n too small".
     n_obs: int | None = None
+    label: str = ""  # the key in words
 
 
 class ScreenerItem(BaseModel):
@@ -142,12 +143,20 @@ class ScreenerResponse(BaseModel):
     items: list[ScreenerItem] = []
 
 
+class DailyCloseModel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    day: date
+    close: float
+
+
 class StockPageResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     symbol: str
     quote: QuoteModel
     bars_1m: list[BarModel]
+    daily_closes: list[DailyCloseModel] = []  # oldest first, for the price chart
     forecasts: list[ForecastModel] = []
     beliefs: list[BeliefModel] = []
 

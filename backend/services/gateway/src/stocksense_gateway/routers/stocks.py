@@ -8,11 +8,13 @@ import math
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from stocksense_belief.labels import describe_challenge, describe_key
 from stocksense_clock import IST
 from stocksense_domain import Symbol
 from stocksense_schemas import (
     BarModel,
     BeliefModel,
+    DailyCloseModel,
     EvidenceModel,
     ForecastModel,
     StockPageResponse,
@@ -21,6 +23,7 @@ from stocksense_schemas import (
 from stocksense_gateway.quotes import build_quote
 
 router = APIRouter()
+CHART_CALENDAR_DAYS = 180  # about six months of daily closes
 
 
 @router.get("/stocks/{symbol}", response_model=StockPageResponse)
@@ -34,6 +37,9 @@ async def get_stock_page(symbol: str, request: Request) -> StockPageResponse:
         raise HTTPException(status_code=404, detail=f"no price for {normalised}")
 
     bars = await state.bars_repo.read_bars("1m", Symbol(normalised), now - timedelta(hours=1), now)
+    daily = await state.bars_repo.read_bars(
+        "1d", Symbol(normalised), now - timedelta(days=CHART_CALENDAR_DAYS), now
+    )
     open_forecasts = await state.forecasts_repo.latest_for_symbol(normalised)
     beliefs = await state.beliefs_repo.latest_beliefs(normalised)
 
@@ -53,6 +59,10 @@ async def get_stock_page(symbol: str, request: Request) -> StockPageResponse:
                 is_final=bar.is_final,
             )
             for bar in bars
+        ],
+        daily_closes=[
+            DailyCloseModel(day=bar.bar_start.astimezone(IST).date(), close=bar.close)
+            for bar in daily
         ],
         forecasts=[
             ForecastModel(
@@ -79,7 +89,7 @@ async def get_stock_page(symbol: str, request: Request) -> StockPageResponse:
                 no_edge=b["no_edge"],
                 no_edge_reasons=b["no_edge_reasons"],
                 top_evidence=[(key, weight) for key, weight in b["top_keys"]],
-                challenges=[f"{c['check']} ({c['action']})" for c in b["challenges"]],
+                challenges=[describe_challenge(c["check"], c["action"]) for c in b["challenges"]],
             )
             for b in beliefs
         ],
@@ -96,6 +106,7 @@ async def get_stock_evidence(symbol: str, request: Request, days: int = 30) -> l
     return [
         EvidenceModel(
             evidence_key=row.evidence_key,
+            label=describe_key(row.evidence_key),
             source=row.source,
             cluster_id=row.cluster_id,
             valid_date=row.valid_date,

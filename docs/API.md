@@ -208,6 +208,13 @@ Title: StockSense API Gateway
 | `mean_crps` | number | yes |
 | `mean_brier` | number | yes |
 
+### DailyCloseModel
+
+| Field | Type | Required |
+|---|---|---|
+| `day` | string | yes |
+| `close` | number | yes |
+
 ### DashboardResponse
 
 | Field | Type | Required |
@@ -257,6 +264,7 @@ Title: StockSense API Gateway
 | `half_life_sessions` | number | yes |
 | `known_time` | string/null | no |
 | `n_obs` | integer/null | no |
+| `label` | string | no |
 
 ### ForecastModel
 
@@ -465,6 +473,7 @@ Title: StockSense API Gateway
 | `symbol` | string | yes |
 | `quote` | QuoteModel | yes |
 | `bars_1m` | BarModel[] | yes |
+| `daily_closes` | DailyCloseModel[] | no |
 | `forecasts` | ForecastModel[] | no |
 | `beliefs` | BeliefModel[] | no |
 

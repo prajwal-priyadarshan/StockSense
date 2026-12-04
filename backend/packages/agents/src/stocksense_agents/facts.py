@@ -10,6 +10,8 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from stocksense_belief.labels import describe_key
+
 from stocksense_agents.narrator import Fact
 
 SCENARIO_LABELS: Mapping[str, str] = {
@@ -45,7 +47,7 @@ def belief_facts(belief: Mapping[str, Any], *, horizon: int, symbol: str) -> lis
         facts.append(
             Fact(
                 fact_id=f"F{len(facts) + 1}",
-                text=f"Evidence {key} carries weight {float(weight):.2f} in this belief.",
+                text=f'"{describe_key(key)}" carries weight {float(weight):.2f} in this belief.',
             )
         )
     if belief.get("no_edge"):

@@ -121,6 +121,11 @@ export interface CalibrationWindowModel {
   mean_brier: number;
 }
 
+export interface DailyCloseModel {
+  day: string;
+  close: number;
+}
+
 export interface DashboardResponse {
   market_status: string;
   quotes: QuoteModel[];
@@ -157,6 +162,7 @@ export interface EvidenceModel {
   half_life_sessions: number;
   known_time?: string | null;
   n_obs?: number | null;
+  label?: string;
 }
 
 export interface ForecastModel {
@@ -317,6 +323,7 @@ export interface StockPageResponse {
   symbol: string;
   quote: QuoteModel;
   bars_1m: BarModel[];
+  daily_closes?: DailyCloseModel[];
   forecasts?: ForecastModel[];
   beliefs?: BeliefModel[];
 }

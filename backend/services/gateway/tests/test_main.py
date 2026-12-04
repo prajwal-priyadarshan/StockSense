@@ -590,7 +590,10 @@ def test_stock_page_includes_the_belief_with_its_top_evidence() -> None:
     assert body["beliefs"][0]["horizon"] == 5
     assert body["beliefs"][0]["probabilities"]["rerate"] == 0.6
     assert body["beliefs"][0]["top_evidence"] == [["technical.breakout_20d:strong", 0.9]]
-    assert body["beliefs"][0]["challenges"] == ["thin_sample (downweight)"]
+    # Challenges reach the screen in words, not as check names.
+    assert body["beliefs"][0]["challenges"] == [
+        "Few past cases behind a signal: its weight was reduced"
+    ]
 
 
 def test_screener_ranks_by_rerate_minus_derate_and_excludes_no_edge_from_lists() -> None:

@@ -25,6 +25,7 @@ from stocksense_agents.facts import (
     sessions,
 )
 from stocksense_agents.narrator import Fact, narrate
+from stocksense_belief.labels import describe_key
 from stocksense_clock import IST
 from stocksense_data_access import MessageRow
 from stocksense_quotas import Dimension
@@ -220,7 +221,7 @@ async def _facts(state: Any, routed: Route) -> list[Fact]:
         if not matching:
             return []
         return [
-            Fact(fact_id=f"F{i + 1}", text=f"Evidence {key} carries weight {weight:.2f}.")
+            Fact(fact_id=f"F{i + 1}", text=f'"{describe_key(key)}" carries weight {weight:.2f}.')
             for i, (key, weight) in enumerate(matching[0]["top_keys"][:5])
         ]
     if routed.intent == "screener":
