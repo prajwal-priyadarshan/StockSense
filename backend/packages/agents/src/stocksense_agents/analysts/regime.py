@@ -24,6 +24,9 @@ CHANGE_LOOKBACK: Final = 10  # sessions in which a change of regime is still new
 class RegimeAnalyst:
     name = "regime"
     source = "regime"
+    title = "Regime Analyst"
+    looks_at = "Whether the market is calm or volatile"
+    scored = False
 
     def analyse(self, context: AnalysisContext) -> AgentReport:
         today = context.market.regime(context.as_of)

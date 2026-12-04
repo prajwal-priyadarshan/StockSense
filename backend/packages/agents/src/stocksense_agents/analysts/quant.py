@@ -23,6 +23,9 @@ _Z80: Final = NormalDist().inv_cdf(0.9)  # the 80 percent range leaves a tenth i
 class QuantAnalyst:
     name = "quant"
     source = "quant"
+    title = "Quant Analyst"
+    looks_at = "Volatility and the likely price range"
+    scored = True
 
     def analyse(self, context: AnalysisContext) -> AgentReport:
         series = usable_series(context)

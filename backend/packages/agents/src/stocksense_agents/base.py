@@ -105,6 +105,9 @@ class AgentReport:
 class Analyst(Protocol):
     name: str
     source: str  # the evidence source whose track record this agent's weight follows
+    title: str  # for people
+    looks_at: str
+    scored: bool  # whether its evidence has fitted likelihood ratios and so moves beliefs
 
     def analyse(self, context: AnalysisContext) -> AgentReport: ...
 

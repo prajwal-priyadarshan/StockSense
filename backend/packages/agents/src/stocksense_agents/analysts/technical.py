@@ -9,6 +9,9 @@ from stocksense_agents.base import AgentReport, AnalysisContext, no_data, stance
 class TechnicalAnalyst:
     name = "technical"
     source = "technical"
+    title = "Technical Analyst"
+    looks_at = "Price trend, breakouts, gaps and volume"
+    scored = True
 
     def analyse(self, context: AnalysisContext) -> AgentReport:
         series = usable_series(context)

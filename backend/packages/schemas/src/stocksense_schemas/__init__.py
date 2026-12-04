@@ -1,6 +1,11 @@
 """StockSense schemas package: the event envelope and every event payload's Pydantic schema."""
 
 from stocksense_schemas.api_models import (
+    AgentEvidenceModel,
+    AgentReportModel,
+    AgentRosterModel,
+    AgentStanceModel,
+    AgentTrustModel,
     BarModel,
     BeliefModel,
     BeliefSummaryModel,
@@ -17,6 +22,7 @@ from stocksense_schemas.api_models import (
     ReliabilityResponse,
     ScreenerItem,
     ScreenerResponse,
+    SourceRefModel,
     StockPageResponse,
     SystemStatusResponse,
     TemperingItem,
@@ -84,6 +90,12 @@ __all__ = [
     "SampleProcessedPayload",
     "SignalPayload",
     "StockPageResponse",
+    "AgentEvidenceModel",
+    "AgentReportModel",
+    "AgentRosterModel",
+    "AgentStanceModel",
+    "AgentTrustModel",
+    "SourceRefModel",
     "DataStatusModel",
     "MarketRegimeModel",
     "SystemStatusResponse",

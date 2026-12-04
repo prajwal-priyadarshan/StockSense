@@ -241,6 +241,77 @@ class MarketRegimeModel(BaseModel):
     annualised_vol: float
 
 
+class SourceRefModel(BaseModel):
+    """What a piece of agent evidence rests on."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: str
+    ref_id: str
+    value: str
+    url: str | None = None
+
+
+class AgentEvidenceModel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    evidence_key: str
+    description: str
+    direction: int
+    strength: str
+    half_life_sessions: float
+    day: date
+    age_sessions: int
+    sources: list[SourceRefModel]
+
+
+class AgentReportModel(BaseModel):
+    """One analyst's latest view of one stock."""
+
+    model_config = ConfigDict(frozen=True)
+
+    agent: str
+    status: str  # ok, no_data or failed
+    stance: str  # positive, neutral or negative
+    summary: str
+    as_of: date
+    evidence: list[AgentEvidenceModel] = []
+    metrics: dict[str, float] = {}
+    data_through: date | None = None
+
+
+class AgentTrustModel(BaseModel):
+    """The weight an agent's evidence source has earned at one horizon."""
+
+    model_config = ConfigDict(frozen=True)
+
+    horizon: int
+    weight: float
+    n_resolved: int
+
+
+class AgentRosterModel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    title: str
+    looks_at: str
+    scored: bool  # false: its evidence is shown but moves no belief
+    trust: list[AgentTrustModel]
+    reporting: int  # stocks it gave a view on in its latest reports
+    without_view: int  # stocks it had no data for, or failed on
+
+
+class AgentStanceModel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str
+    agent: str
+    as_of: date
+    status: str
+    stance: str
+
+
 class DataStatusModel(BaseModel):
     """How old the daily data is, and when the daily pipeline last completed."""
 
