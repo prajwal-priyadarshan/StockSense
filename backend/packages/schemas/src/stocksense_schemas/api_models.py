@@ -218,6 +218,36 @@ class ReliabilityResponse(BaseModel):
     tempering: list[TemperingItem]
 
 
+class TrustPoint(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    as_of: date
+    source: str
+    horizon: int
+    weight: float
+    n_resolved: int
+
+
+class ReliabilityBinModel(BaseModel):
+    """What the beliefs said a scenario's chance was, against how often it happened."""
+
+    model_config = ConfigDict(frozen=True)
+
+    horizon: int
+    scenario: str
+    lower: float  # the bin runs from here to 0.1 above
+    n: int
+    predicted: float
+    observed: float
+
+
+class TrackRecordResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    trust: list[TrustPoint]
+    bins: list[ReliabilityBinModel]
+
+
 class WatchlistResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 

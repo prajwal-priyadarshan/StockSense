@@ -58,6 +58,7 @@ Title: StockSense API Gateway
 | GET | `/v1/tenant/support-sessions` | Support Sessions |  | 200 object[] |
 | DELETE | `/v1/tenant/support-sessions/{session_id}` | End Support |  | 204  |
 | POST | `/v1/tenant/support-sessions/{session_id}/approve` | Approve Support | SupportApproveIn | 200 object |
+| GET | `/v1/track-record` | Get Track Record |  | 200 TrackRecordResponse |
 | GET | `/v1/watchlist` | Get Watchlist |  | 200 WatchlistResponse |
 | PUT | `/v1/watchlist` | Put Watchlist | WatchlistUpdateRequest | 200 WatchlistResponse |
 
@@ -367,6 +368,17 @@ Title: StockSense API Gateway
 | `role` | string | yes |
 | `user_id` | string | yes |
 
+### ReliabilityBinModel
+
+| Field | Type | Required |
+|---|---|---|
+| `horizon` | integer | yes |
+| `scenario` | string | yes |
+| `lower` | number | yes |
+| `n` | integer | yes |
+| `predicted` | number | yes |
+| `observed` | number | yes |
+
 ### ReliabilityItem
 
 | Field | Type | Required |
@@ -489,6 +501,23 @@ Title: StockSense API Gateway
 | `expires_in` | integer | yes |
 | `tenant_id` | string | yes |
 | `role` | string | yes |
+
+### TrackRecordResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `trust` | TrustPoint[] | yes |
+| `bins` | ReliabilityBinModel[] | yes |
+
+### TrustPoint
+
+| Field | Type | Required |
+|---|---|---|
+| `as_of` | string | yes |
+| `source` | string | yes |
+| `horizon` | integer | yes |
+| `weight` | number | yes |
+| `n_resolved` | integer | yes |
 
 ### ValidationError
 

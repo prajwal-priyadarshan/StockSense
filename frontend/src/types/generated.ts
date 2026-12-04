@@ -243,6 +243,15 @@ export interface RegisterResponse {
   user_id: string;
 }
 
+export interface ReliabilityBinModel {
+  horizon: number;
+  scenario: string;
+  lower: number;
+  n: number;
+  predicted: number;
+  observed: number;
+}
+
 export interface ReliabilityItem {
   source: string;
   horizon: number;
@@ -336,6 +345,19 @@ export interface TokenResponse {
   expires_in: number;
   tenant_id: string;
   role: string;
+}
+
+export interface TrackRecordResponse {
+  trust: TrustPoint[];
+  bins: ReliabilityBinModel[];
+}
+
+export interface TrustPoint {
+  as_of: string;
+  source: string;
+  horizon: number;
+  weight: number;
+  n_resolved: number;
 }
 
 export interface ValidationError {

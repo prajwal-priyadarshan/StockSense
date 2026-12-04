@@ -481,6 +481,15 @@ class BeliefRepository:
             rows = await conn.fetch(query, horizon, keys)
         return {str(r["evidence_key"]): int(r["n_obs"]) for r in rows}
 
+    async def reliability_history(self) -> list[dict[str, Any]]:
+        """Every day's fitted trust weight per source and horizon, oldest first."""
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(
+                "SELECT as_of, source, horizon, weight, n_resolved FROM ledger.reliability "
+                "ORDER BY as_of, source, horizon"
+            )
+        return [dict(r) for r in rows]
+
     async def reliability_snapshot(self) -> dict[str, Any]:
         """The newest fitted source reliability and tempering, with how many resolved beliefs each
         was fitted on, for the calibration page (E-34)."""

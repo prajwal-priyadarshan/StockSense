@@ -1236,3 +1236,28 @@ def test_the_dashboard_gets_every_stance() -> None:
         ("INFY", "positive"),
         ("TCS", "neutral"),
     ]
+
+
+class _FakeHistory:
+    async def reliability_history(self) -> list[dict[str, Any]]:
+        return [
+            {"as_of": AGENT_DAY, "source": "technical", "horizon": 1, "weight": 1.02,
+             "n_resolved": 100}
+        ]  # fmt: skip
+
+
+class _FakeOutcomes:
+    async def scenario_outcomes(self, model: str) -> list[tuple[int, dict[str, float], str]]:
+        assert model == "belief_v1"
+        return [(1, {"rerate": 0.15, "range": 0.7, "derate": 0.15}, "range")]
+
+
+def test_the_track_record_gives_trust_over_time_and_said_against_happened() -> None:
+    state = _FakeAppState()
+    state.beliefs_repo = _FakeHistory()  # type: ignore[assignment]
+    state.forecasts_repo = _FakeOutcomes()  # type: ignore[assignment]
+    with TestClient(create_app(state, jwt_secret=JWT_SECRET)) as client:
+        body = client.get("/v1/track-record", headers=_auth_headers()).json()
+    assert body["trust"][0]["weight"] == 1.02
+    flat = next(b for b in body["bins"] if b["scenario"] == "range")
+    assert (flat["lower"], flat["observed"], flat["n"]) == (0.7, 1.0, 1)

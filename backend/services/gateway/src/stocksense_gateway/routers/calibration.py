@@ -10,6 +10,7 @@ overlapping series per (model, horizon) with no way to tell which window a line 
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -19,13 +20,17 @@ from stocksense_quant.auditor import (
     ALL_HISTORY,
     ResolvedRecord,
     paired_summaries,
+    reliability_bins,
     rolling_summaries,
 )
 from stocksense_schemas import (
     CalibrationComparisonModel,
     CalibrationResponse,
     CalibrationWindowModel,
+    ReliabilityBinModel,
     ReliabilityResponse,
+    TrackRecordResponse,
+    TrustPoint,
 )
 
 router = APIRouter()
@@ -120,6 +125,19 @@ async def get_calibration(request: Request) -> CalibrationResponse:
         resolved_forecasts=len(rows),
         windows=[CalibrationWindowModel(**window) for window in windows],
         comparisons=calibration_comparisons(rows),
+    )
+
+
+@router.get("/track-record", response_model=TrackRecordResponse)
+async def get_track_record(request: Request) -> TrackRecordResponse:
+    """How trust in each evidence source has moved, and how the beliefs' stated chances compare
+    with what happened."""
+    state = request.app.state.app_state
+    history = await state.beliefs_repo.reliability_history()
+    bins = reliability_bins(await state.forecasts_repo.scenario_outcomes(BELIEF_MODEL))
+    return TrackRecordResponse(
+        trust=[TrustPoint(**row) for row in history],
+        bins=[ReliabilityBinModel(**asdict(b)) for b in bins],
     )
 
 
