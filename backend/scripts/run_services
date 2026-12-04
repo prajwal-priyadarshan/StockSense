@@ -145,7 +145,26 @@ def status_all() -> int:
     return 0 if all_ready else 1
 
 
+LOG_MAX_BYTES = 20 * 1024 * 1024
+LOG_BACKUPS = 3
+
+
+def _rotate_log(path: Path) -> None:
+    """Keep each service log under LOG_MAX_BYTES at start: the current file becomes `.1`, older
+    ones shift up, and anything past LOG_BACKUPS is dropped. A service writes to one open file for
+    its whole run, so rotation happens when it is (re)started, not while it runs."""
+    if not path.exists() or path.stat().st_size < LOG_MAX_BYTES:
+        return
+    path.with_name(f"{path.name}.{LOG_BACKUPS}").unlink(missing_ok=True)
+    for i in range(LOG_BACKUPS - 1, 0, -1):
+        older = path.with_name(f"{path.name}.{i}")
+        if older.exists():
+            older.rename(path.with_name(f"{path.name}.{i + 1}"))
+    path.rename(path.with_name(f"{path.name}.1"))
+
+
 def _launch(svc: Service) -> subprocess.Popen[bytes]:
+    _rotate_log(svc.log_file)
     with svc.log_file.open("ab") as log:
         return subprocess.Popen(
             ["uv", "run", "--package", svc.package, "python", "-m", svc.module],

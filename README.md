@@ -24,6 +24,13 @@
 
 </div>
 
+> **Direction (December 2026).** StockSense is being finished as a **multi-agent stock analysis platform**:
+> specialist agents analyse each stock, a Skeptic challenges them, and the system combines their evidence into a
+> calibrated, cited view. It places no orders; the trading path has been removed
+> ([ADR 0023](docs/adr/0023-multi-agent-platform-scope.md)). The plan, the file map and the build phases are in
+> [`docs/MULTI-AGENT-PLATFORM-PLAN.md`](docs/MULTI-AGENT-PLATFORM-PLAN.md). Sections below that describe trading or
+> multi-tenancy are history and will be rewritten in phase 6 of the plan.
+
 ---
 
 ## Contents
@@ -349,7 +356,7 @@ the next one's prerequisite.
 ## Project status
 
 *Last reviewed: 2026-11-16. The full, itemised list of what the docs specify and the code does not
-yet deliver is in [`REMAINING-WORK.md`](REMAINING-WORK.md).*
+yet deliver is in [`REMAINING-WORK.md`](docs/archive/REMAINING-WORK.md).*
 
 The code today is a **single-user, end-of-day, batch** system on top of a **real-time ingestion path
 that has never received a live tick**. The docs describe a continuous, event-driven, multi-tenant
@@ -383,7 +390,7 @@ mid-analysis resumes on a real Temporal server.
 - **Any live order.** No live broker account has been used.
 
 Itemised checklists: [`PHASE-02`](docs/PHASE-02-realtime-data.md) §9 and §14,
-[`PHASE-03`](docs/PHASE-03-uncertainty-core.md) §14, and [`REMAINING-WORK.md`](REMAINING-WORK.md).
+[`PHASE-03`](docs/PHASE-03-uncertainty-core.md) §14, and [`REMAINING-WORK.md`](docs/archive/REMAINING-WORK.md).
 
 ### Runtime services
 

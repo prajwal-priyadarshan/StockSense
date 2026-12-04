@@ -21,7 +21,6 @@ dependencies = [
     "stocksense_schemas",
     "stocksense_tenancy",
     "stocksense_tenant",
-    "stocksense_trading",
 ]
 
 [tool.uv.sources]
@@ -40,7 +39,6 @@ stocksense_observability = { workspace = true }
 stocksense_workflows = { workspace = true }
 stocksense_quant = { workspace = true }
 stocksense_schemas = { workspace = true }
-stocksense_trading = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

@@ -11,7 +11,7 @@ Decision: **T2 (Nifty 50)** for v1 — large enough to be a real screener, small
 TimescaleDB write volume and LLM evidence-extraction cost bounded while the system is being proven
 out.
 
-`docs/research/broker.md` (V2) confirms the KiteTicker WebSocket allows **3,000 instruments per
+`docs/archive/broker.md` (V2) confirms the KiteTicker WebSocket allows **3,000 instruments per
 connection, 3 connections per API key**. Nifty 50 uses ~1.7% of a single connection's budget, and
 even Nifty 500 (T3) would use only ~17% — so **broker instrument limits do not constrain the tier
 choice at either T2 or T3**; a single WebSocket connection comfortably covers T3 too. The tier
@@ -29,5 +29,5 @@ Alternatives considered:
 Consequences: Data-access and stream-engine sizing (Phase 02) is built assuming T2 volume;
 switching tiers later is a config/scale change, not a redesign.
 
-Verification notes: Confirmed against `docs/research/broker.md` V2 (2026-09-23). No further
+Verification notes: Confirmed against `docs/archive/broker.md` V2 (2026-09-23). No further
 verification needed to accept.

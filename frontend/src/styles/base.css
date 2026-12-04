@@ -1,5 +1,5 @@
-/* Global rules that consume tokens.css. Kept separate from tokens.css so that file stays an exact
-   copy of docs/UI-SPEC.md §4. Nothing here hard-codes a colour, size or spacing value (§15). */
+/* Global rules that consume tokens.css. Kept separate from tokens.css so that file stays the
+   single list of design values. Nothing here hard-codes a colour, size or spacing value (§15). */
 
 *,
 *::before,
@@ -21,10 +21,48 @@ body {
   font-size: var(--fs-md);
   line-height: var(--lh-normal);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* A faint amber glow in the top-right corner: the app's only decoration. It sits behind everything
+   and never takes a click. The landing page paints its own, larger swirl over it. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60vw 50vh at 100% -10%, rgba(255, 140, 60, 0.1), transparent 70%),
+    radial-gradient(40vw 40vh at 0% 110%, rgba(232, 100, 31, 0.05), transparent 70%);
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+::selection {
+  background: rgba(255, 169, 77, 0.35);
+  color: var(--text);
 }
 
 a {
   color: var(--accent);
+  text-decoration-color: transparent;
+  transition: text-decoration-color var(--transition);
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 400;
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--lh-tight);
 }
 
 button,
@@ -36,29 +74,99 @@ textarea {
   color: inherit;
 }
 
-/* The browser's default form-control background is opaque white, which is illegible against the
-   dark scheme's light text (§11 contrast). Every input/select/textarea gets the surface tokens
-   here once, instead of every page re-declaring it inline. */
+/* Every form control takes the glass surface here, once, instead of each page re-declaring it. */
 input,
 select,
 textarea {
-  background: var(--bg);
-  border: var(--border-w) solid var(--border-strong);
-  border-radius: var(--radius);
-  padding: var(--s-2);
-}
-
-button {
   background: var(--bg-subtle);
   border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius);
-  padding: var(--s-1) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  transition: border-color var(--transition), background var(--transition);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-faint);
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--text-faint);
+}
+
+input[type="search"] {
+  border-radius: var(--radius-pill);
+  padding-inline: var(--s-4);
+}
+
+/* Buttons are glass pills. The one primary action on a page uses .btn-cta. */
+button {
+  background: var(--bg-subtle);
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  padding: var(--s-2) var(--s-4);
   cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), transform var(--transition);
+}
+
+button:hover:not(:disabled) {
+  background: var(--bg-inset);
+  border-color: var(--text-faint);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 button:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.5;
+}
+
+/* The cream call-to-action, on a button or a link. */
+.btn-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  background: var(--cta-bg);
+  color: var(--cta-text);
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-pill);
+  padding: var(--s-3) var(--s-5);
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: 0 8px 30px -10px rgba(255, 190, 110, 0.55);
+}
+
+button.btn-cta:hover:not(:disabled) {
+  background: var(--cta-bg);
+  border-color: transparent;
+  filter: brightness(1.05);
+}
+
+a.btn-cta:hover {
+  filter: brightness(1.05);
+}
+
+/* The quiet secondary: a glass pill link. */
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  background: var(--bg-subtle);
+  color: var(--text);
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  padding: var(--s-3) var(--s-5);
+  text-decoration: none;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+a.btn-ghost:hover {
+  background: var(--bg-inset);
+  border-color: var(--text-faint);
 }
 
 /* Rule from §4: every number uses the mono font with tabular numerals so columns align and
@@ -74,11 +182,66 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* A glass panel: the unit every page is built from. */
+.card {
+  background: var(--bg-subtle);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--s-5);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* A small rounded label: a status, a count, a mode. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  padding: 2px var(--s-3);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.eyebrow {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Two-tone headline: the second line takes the amber ramp. */
+.gradient-text {
+  background: var(--accent-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.page-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+  margin-bottom: var(--s-5);
+}
+
+.page-title {
+  font-size: var(--fs-2xl);
+  margin: 0;
+}
+
 /* §12: no horizontal page scroll at any width, but a wide table may scroll within its own
-   container (the design-guidance note folded into this build). */
+   container. The container is the glass panel, so every table in the app gets the same frame. */
 .table-scroll {
   width: 100%;
   overflow-x: auto;
+  background: var(--bg-subtle);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
 }
 
 table {
@@ -90,15 +253,21 @@ table {
 th,
 td {
   text-align: left;
-  padding: var(--s-2) var(--s-3);
+  padding: var(--s-3) var(--s-4);
   border-bottom: var(--border-w) solid var(--border);
   white-space: nowrap;
 }
 
+tbody tr:last-child td {
+  border-bottom: none;
+}
+
 th {
-  color: var(--text-muted);
+  color: var(--text-faint);
   font-weight: 500;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 td.numeric,
@@ -106,8 +275,12 @@ th.numeric {
   text-align: right;
 }
 
+tbody tr {
+  transition: background var(--transition);
+}
+
 tbody tr:hover {
-  background: var(--bg-subtle);
+  background: var(--bg-inset);
   cursor: pointer;
 }
 
@@ -117,7 +290,9 @@ tbody tr:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fade-on-change {
+  .fade-on-change,
+  button,
+  tbody tr {
     transition: none;
   }
 }
@@ -152,4 +327,10 @@ tbody tr:hover {
 
 .faint {
   color: var(--text-faint);
+}
+
+/* Slim dark scrollbars so a scrolling panel does not break the surface. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }

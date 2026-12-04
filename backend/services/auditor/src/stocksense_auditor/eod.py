@@ -14,25 +14,27 @@ in the database.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
-from stocksense_clock import IST
+from stocksense_clock import IST, trading_session_window
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
 from stocksense_data_access.belief_hot_copy import BeliefHotCopy
 from stocksense_data_access.belief_repo import EvidenceRow
-from stocksense_domain import Symbol
+from stocksense_domain import Symbol, latest_price_jump
 from stocksense_events import EventProducer
 from stocksense_quant.auditor import (
     ALL_HISTORY,
     NOMINAL,
     DriftSignal,
     GroupSummary,
+    PairedSummary,
     ResolvedRecord,
     detect_coverage_drift,
+    paired_summaries,
     rolling_summaries,
 )
 from stocksense_quant.forecaster import (
@@ -41,6 +43,7 @@ from stocksense_quant.forecaster import (
     production_models,
     resolve_forecast,
 )
+from stocksense_quant.market_regime import MarketRegime, current_regime
 from stocksense_schemas import (
     DriftDetectedPayload,
     EvidenceCreatedPayload,
@@ -72,6 +75,8 @@ class EodSummary:
     pending_maturity: int = 0
     drift: list[DriftSignal] = field(default_factory=list)
     summaries: Mapping[tuple[str, int, int], GroupSummary] = field(default_factory=dict)
+    comparisons: Sequence[PairedSummary] = ()
+    regime: MarketRegime | None = None
     report_path: Path | None = None
 
 
@@ -107,6 +112,71 @@ async def symbols_with_daily_bars(pool: PostgresPool) -> list[str]:
     return [str(row["symbol"]) for row in rows]
 
 
+MAX_CATCH_UP_SESSIONS = 30  # a longer outage is a manual backfill (`run_eod --backfill-from`)
+
+
+def missed_sessions(
+    session_dates: Iterable[date],
+    *,
+    last_issued: date | None,
+    as_of: date,
+    holidays: frozenset[date],
+    limit: int = MAX_CATCH_UP_SESSIONS,
+) -> list[date]:
+    """Trading sessions that have closes but no issued forecasts: after `last_issued`, before
+    `as_of`. With no forecast ever issued nothing is missed (history is built by a backfill)."""
+    if last_issued is None:
+        return []
+    missed = sorted(
+        {
+            d
+            for d in session_dates
+            if last_issued < d < as_of and trading_session_window(d, holidays) is not None
+        }
+    )
+    return missed[-limit:]
+
+
+async def last_issue_date(pool: PostgresPool) -> date | None:
+    async with pool.connection() as conn:
+        value = await conn.fetchval("SELECT max(issue_date) FROM ledger.forecasts")
+    return value if isinstance(value, date) else None
+
+
+async def catch_up(
+    as_of: date,
+    *,
+    pool: PostgresPool,
+    holidays: frozenset[date],
+    production: Mapping[int, str],
+    histories: Mapping[str, SymbolHistory],
+) -> list[date]:
+    """Issue, believe and resolve every session missed since the last run, oldest first, before
+    today's run. Each one is labelled a backfill with its own close as the known time, exactly as
+    `run_eod --backfill-from` would, so a laptop that slept through a week heals itself."""
+    session_dates = {d for history in histories.values() for d in history.dates}
+    days = missed_sessions(
+        session_dates, last_issued=await last_issue_date(pool), as_of=as_of, holidays=holidays
+    )
+    closes = {symbol: dict(zip(h.dates, h.closes, strict=True)) for symbol, h in histories.items()}
+    for day in days:
+        window = trading_session_window(day, holidays)
+        assert window is not None  # missed_sessions keeps trading days only
+        await run_eod(
+            day,
+            pool=pool,
+            holidays=holidays,
+            production=production,
+            producer=None,
+            report_dir=None,
+            known_time=window[1],
+            origin="backfill",
+            closes=closes,
+            histories=histories,
+        )
+    return days
+
+
 async def run_eod(
     as_of: date,
     *,
@@ -140,6 +210,17 @@ async def run_eod(
     issued = await _issue(
         as_of, closes, store, holidays, production, producer, known_time, origin, summary
     )
+    summary.regime = current_regime(closes, as_of)
+    if summary.regime is not None and belief_hot_copy is not None:
+        # Live runs only (a backfill passes no hot copy), so a past day never overwrites today's.
+        await belief_hot_copy.set_market_regime(
+            {
+                "label": summary.regime.label,
+                "probability": f"{summary.regime.probability:.4f}",
+                "as_of": summary.regime.as_of.isoformat(),
+                "annualised_vol": f"{summary.regime.annualised_vol:.4f}",
+            }
+        )
 
     if histories is not None:
         beliefs = await run_beliefs_for_day(
@@ -284,7 +365,20 @@ async def _resolve(
         if maturity_close is None:
             summary.pending_maturity += 1  # close not backfilled yet; try again tomorrow
             continue
-        resolved = resolve_forecast(from_stored(stored), maturity_close)
+        # Both ends of the return come from the same series: after a split the stored history is
+        # rewritten on the new scale, while the forecast still carries its old issue close.
+        issued = from_stored(stored)
+        issue_close = closes.get(stored.symbol, {}).get(stored.issue_date)
+        if issue_close is not None:
+            issued = replace(issued, issue_close=issue_close)
+        series = closes.get(stored.symbol, {})
+        window = sorted(d for d in series if stored.issue_date <= d <= stored.maturity_date)
+        if latest_price_jump(window, [series[d] for d in window], lookback=len(window)):
+            # The two ends are on different price scales until the provider restates history;
+            # scoring now would record a crash that never happened.
+            summary.pending_maturity += 1
+            continue
+        resolved = resolve_forecast(issued, maturity_close)
         s = resolved.score
         metrics: dict[str, Any] = {
             "covered_50": s.hits["50"],
@@ -338,13 +432,16 @@ async def _aggregate(
             crps=row.crps,
             brier=row.brier,
             width_80=row.width_80,
+            symbol=row.symbol,
         )
         for row in rows
     ]
     if not records:
         return
     live = [record for record, row in zip(records, rows, strict=True) if row.origin == "live"]
-    summary.summaries = rolling_summaries(records, (*ROLLING_WINDOWS, ALL_HISTORY))
+    windows = (*ROLLING_WINDOWS, ALL_HISTORY)
+    summary.summaries = rolling_summaries(records, windows)
+    summary.comparisons = paired_summaries(records, BELIEF_MODEL, windows)
     summary.drift = detect_coverage_drift(live) if live else []
     if producer is not None:
         for signal in summary.drift:
@@ -361,6 +458,15 @@ async def _aggregate(
             )
 
 
+def _regime_line(regime: MarketRegime | None) -> str:
+    if regime is None:
+        return "not computed (too little history)"
+    return (
+        f"{regime.label} ({regime.probability:.0%}), 20-session volatility "
+        f"{regime.annualised_vol:.0%} a year, over {regime.sessions} sessions to {regime.as_of}"
+    )
+
+
 def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
     """Markdown calibration snapshot. Every figure is read from the ledger, not typed in."""
     lines = [
@@ -372,11 +478,13 @@ def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
         f"- Matured but awaiting a close: {summary.pending_maturity}",
         f"- Skipped (history under {MIN_HISTORY} sessions): {summary.skipped_short_history}",
         f"- Failed to issue: {len(summary.failed)}",
+        f"- Market regime: {_regime_line(summary.regime)}",
         "",
         "## Rolling calibration",
         "",
-        "Windows count trading sessions, not forecasts. The production model and "
-        f"`{BELIEF_MODEL}` are both listed, so beliefs can be compared with model-only forecasts.",
+        "Windows count trading sessions, not forecasts. Each row covers that model's own "
+        "history, and the models started on different dates, so do not compare scores between "
+        "rows. The comparison table below does that on identical forecasts.",
         "",
         "| Model | Horizon | Window | n | Cov 50% | Cov 80% | Cov 90% | Mean CRPS | Mean Brier |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
@@ -387,6 +495,25 @@ def write_report(summary: EodSummary, report_dir: Path, prefix: str) -> Path:
             f"| {model} | {horizon} | {label} | {g.n} | {g.coverage['50']:.3f} | "
             f"{g.coverage['80']:.3f} | {g.coverage['90']:.3f} | {g.mean_crps:.6f} | "
             f"{g.mean_brier:.4f} |"
+        )
+    lines += [
+        "",
+        f"## `{BELIEF_MODEL}` against each model, identical forecasts",
+        "",
+        "Only forecasts both models made for the same symbol and maturity. Difference is belief "
+        "Brier minus model Brier: negative means the belief did better. Quantiles are shared with "
+        "the production model, so CRPS and coverage cannot differ.",
+        "",
+        "| Against | Horizon | Window | n | Sessions | Belief Brier | Model Brier | Difference "
+        "| Sessions belief better |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for c in summary.comparisons:
+        label = "all" if c.window == ALL_HISTORY else str(c.window)
+        lines.append(
+            f"| {c.baseline} | {c.horizon} | {label} | {c.n} | {c.sessions} | "
+            f"{c.model_brier:.4f} | {c.baseline_brier:.4f} | {c.difference:+.4f} | "
+            f"{c.sessions_better} |"
         )
     lines += ["", "## Drift", ""]
     if summary.drift:

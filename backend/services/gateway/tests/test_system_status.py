@@ -40,16 +40,12 @@ def test_unparseable_or_naive_timestamp_is_unknown() -> None:
     assert effective_feed_status(naive, NOW) == "unknown"
 
 
-def test_the_mode_is_paper_unless_the_deployment_is_live() -> None:
-    from types import SimpleNamespace
+def test_the_regime_is_read_when_stored_and_absent_otherwise() -> None:
+    from stocksense_gateway.routers.system import market_regime
 
-    from stocksense_gateway.routers.system import trading_mode
-
-    assert (
-        trading_mode(SimpleNamespace(settings=SimpleNamespace(stocksense_env="paper"))) == "paper"
-    )
-    assert (
-        trading_mode(SimpleNamespace(settings=SimpleNamespace(stocksense_env="local"))) == "paper"
-    )
-    assert trading_mode(SimpleNamespace(settings=SimpleNamespace(stocksense_env="live"))) == "live"
-    assert trading_mode(SimpleNamespace()) == "paper"  # no settings: never claim live
+    stored = {"label": "calm", "probability": "0.9100", "as_of": "2026-12-03",
+              "annualised_vol": "0.1200"}  # fmt: skip
+    regime = market_regime(stored)
+    assert regime is not None and regime.label == "calm" and regime.probability == 0.91
+    assert market_regime({}) is None
+    assert market_regime({"label": "calm"}) is None  # half-written entry: never guess

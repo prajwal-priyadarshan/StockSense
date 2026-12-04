@@ -12,8 +12,8 @@ detect-secrets scan > .secrets.baseline   # first-time only, then commit the fil
 
 - Read `docs/README.md` before touching anything — it is the canonical guide and links to the
   PRD, architecture, technical requirements, and the phase-by-phase build plan.
-- Build phase by phase (`docs/PHASE-00-*.md` … `docs/PHASE-08-*.md`). Do not skip ahead; each
-  phase's outputs are the next phase's prerequisites.
+- Build in the order of `docs/MULTI-AGENT-PLATFORM-PLAN.md` (phases 0 to 6). The older
+  `docs/PHASE-00` to `PHASE-06` guides are background; 07 and 08 are archived.
 - Record any significant technical decision as an ADR in `docs/adr/` (template in `docs/TRD.md` §17)
   before implementing it.
 - One logical change per commit/PR. Keep changes small and reviewed.

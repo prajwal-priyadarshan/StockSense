@@ -18,7 +18,6 @@ Location: `backend/services/stream_engine` (a service in the uv workspace).
 | `handlers.py` | Stream-engine tick handler: bar building -> features -> writers/live state (PHASE-02 §6.5). |
 | `main.py` | Stream engine entrypoint (PHASE-02 §6.5): consumes `market.ticks`, builds bars/features, and exposes `/healthz`, `/readyz`, `/metrics`. |
 | `signals.py` | Anomaly signal detection: threshold crossings on streaming features (PHASE-02 §6.5.4). Each detected crossing maps directly onto a `market.signals` payload's... |
-| `state_store.py` | Restore rolling feature state from TimescaleDB after a restart (PHASE-02 §6.5.6) — so a restarted stream engine doesn't have to wait for its windows to refil... |
 | `writers.py` | TimescaleDB writers for finalized bars and computed features (PHASE-02 §6.6.1). Thin wrappers over `packages/data_access` repositories, named for what the st... |
 
 ## Tests
@@ -33,4 +32,4 @@ uv run pytest services/stream_engine/tests
 
 A `Dockerfile` is provided. From `backend/` (the build context): `docker build -f services/stream_engine/Dockerfile .`
 
-Project-level gaps for this component are tracked in [`REMAINING-WORK.md`](../../../REMAINING-WORK.md).
+The project plan, including what is left for this component, is [`MULTI-AGENT-PLATFORM-PLAN.md`](../../../docs/MULTI-AGENT-PLATFORM-PLAN.md).

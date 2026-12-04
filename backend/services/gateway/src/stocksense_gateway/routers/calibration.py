@@ -15,11 +15,22 @@ from typing import Any
 from fastapi import APIRouter, Request
 from stocksense_data_access.forecasts_repo import ResolvedRow
 from stocksense_observability import gauge
-from stocksense_quant.auditor import ALL_HISTORY, ResolvedRecord, rolling_summaries
-from stocksense_schemas import CalibrationResponse, CalibrationWindowModel, ReliabilityResponse
+from stocksense_quant.auditor import (
+    ALL_HISTORY,
+    ResolvedRecord,
+    paired_summaries,
+    rolling_summaries,
+)
+from stocksense_schemas import (
+    CalibrationComparisonModel,
+    CalibrationResponse,
+    CalibrationWindowModel,
+    ReliabilityResponse,
+)
 
 router = APIRouter()
 WINDOWS: tuple[int, ...] = (20, 60, 250, ALL_HISTORY)
+BELIEF_MODEL = "belief_v1"
 
 _LABELS = ["model", "horizon"]
 coverage_50_ratio = gauge("calibration_coverage_50_ratio", "50% CI coverage, all-history", _LABELS)
@@ -32,9 +43,8 @@ resolved_forecasts_count = gauge(
 )
 
 
-def calibration_windows(rows: list[ResolvedRow]) -> list[dict[str, Any]]:
-    """Rolling and all-history calibration per (model, horizon), as plain dicts for reuse."""
-    records = [
+def _records(rows: list[ResolvedRow]) -> list[ResolvedRecord]:
+    return [
         ResolvedRecord(
             model=row.model,
             horizon=row.horizon,
@@ -43,9 +53,33 @@ def calibration_windows(rows: list[ResolvedRow]) -> list[dict[str, Any]]:
             crps=row.crps,
             brier=row.brier,
             width_80=row.width_80,
+            symbol=row.symbol,
         )
         for row in rows
     ]
+
+
+def calibration_comparisons(rows: list[ResolvedRow]) -> list[CalibrationComparisonModel]:
+    """The belief against every other model, on identical forecasts only."""
+    return [
+        CalibrationComparisonModel(
+            baseline=c.baseline,
+            horizon=c.horizon,
+            window=c.window,
+            n=c.n,
+            sessions=c.sessions,
+            belief_brier=c.model_brier,
+            baseline_brier=c.baseline_brier,
+            difference=c.difference,
+            sessions_better=c.sessions_better,
+        )
+        for c in paired_summaries(_records(rows), BELIEF_MODEL, WINDOWS)
+    ]
+
+
+def calibration_windows(rows: list[ResolvedRow]) -> list[dict[str, Any]]:
+    """Rolling and all-history calibration per (model, horizon), as plain dicts for reuse."""
+    records = _records(rows)
     summaries = rolling_summaries(records, WINDOWS) if records else {}
     return [
         {
@@ -85,6 +119,7 @@ async def get_calibration(request: Request) -> CalibrationResponse:
     return CalibrationResponse(
         resolved_forecasts=len(rows),
         windows=[CalibrationWindowModel(**window) for window in windows],
+        comparisons=calibration_comparisons(rows),
     )
 
 

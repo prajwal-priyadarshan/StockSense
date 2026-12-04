@@ -48,7 +48,7 @@ by users with no definitive resolution. **This is a genuine grey area, not a cle
   known enforcement action has been publicly reported against an individual retail user for it.
 - This is **not legal advice** and should not be read as clearance. The safe, defensible position
   for StockSense is: (a) prefer the officially licensed Kite Connect API (broker relationship,
-  see `docs/research/broker.md`) for anything price/order related, (b) treat NSE/BSE
+  see `docs/archive/broker.md`) for anything price/order related, (b) treat NSE/BSE
   website-scraping-derived data (bulk/block deals, FII/DII flows, F&O ban list, corporate
   announcements not otherwise available via Kite) as a "use at your own risk, personal-use only,
   rate-limited, gracefully-degrading" data source, never a hard dependency, and (c) do not
@@ -98,7 +98,7 @@ Padwa, Annual Bank Closing, Id-E-Milad) not observed by the equity segment.
 Instead: (a) at setup/deploy time, manually transcribe the current year's equity-segment holiday
 list from the NSE circular/page into a versioned config file (`packages/config`), one row per
 holiday with date + description + segment; (b) treat Kite Connect's own market-hours/holiday
-awareness (if exposed via its API — cross-check in `docs/research/broker.md`) as a secondary
+awareness (if exposed via its API — cross-check in `docs/archive/broker.md`) as a secondary
 cross-check at runtime; (c) add a yearly manual-review task (e.g. a December reminder) to refresh
 next year's holiday list, since NSE typically publishes the following year's calendar in
 December. Zerodha's own annually-published holiday page

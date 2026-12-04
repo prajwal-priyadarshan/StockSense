@@ -5,6 +5,7 @@ the `live:{symbol}` -> conflation -> WebSocket relay (`QuoteRelay`), `/healthz`,
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -64,7 +65,7 @@ class AppState:
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
-        configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
+        configure_tracing(SERVICE_NAME, self.settings.tracing_endpoint)
         await self.producer.start()
         await self.relay.start()
         await self.alert_relay.start()
@@ -140,7 +141,7 @@ def main() -> None:
     import uvicorn
 
     app = create_app(AppState())
-    uvicorn.run(app, host="0.0.0.0", port=8003)  # noqa: S104 - dev/container bind-all is intended
+    uvicorn.run(app, host=os.environ.get("BIND_HOST", "127.0.0.1"), port=8003)
 
 
 if __name__ == "__main__":

@@ -39,6 +39,7 @@ from stocksense_belief.lr import LabelledSession, LRTable, fit_lr_table
 from stocksense_belief.no_edge import no_edge_reasons
 from stocksense_belief.reliability import ResolvedBelief, reliability_weights
 from stocksense_belief.tempering import fit_tempering
+from stocksense_belief.track import EDGE_RULE_FROM, ResolvedMove, fit_shift_track
 from stocksense_clock import IST
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
 from stocksense_data_access.belief_hot_copy import BeliefHotCopy
@@ -49,7 +50,7 @@ from stocksense_data_access.belief_repo import (
     LRRow,
     ResolvedBeliefRow,
 )
-from stocksense_domain import Scenario, Symbol
+from stocksense_domain import Scenario, Symbol, latest_price_jump, price_jump_steps
 from stocksense_quant.features import log_returns
 from stocksense_quant.forecaster import IssuedForecast, forecast_id_for
 from stocksense_quant.scenarios import scenario_label
@@ -128,15 +129,23 @@ def labelled_sessions(
     histories: Mapping[str, SymbolHistory], cutoff: date
 ) -> list[LabelledSession]:
     """Every session whose horizon matured on or before `cutoff`, with the keys that fired on it
-    and the scenario it realised. Nothing after `cutoff` is read."""
+    and the scenario it realised. Nothing after `cutoff` is read.
+
+    Sessions touched by a price jump (an unadjusted split or bonus) are left out: those whose
+    outcome straddles it, and the `MIN_HISTORY` sessions from it on, whose averages, volatility
+    and events are computed partly on the other price scale. Once the provider restates the
+    history the jump disappears and they are all used again."""
     sessions: list[LabelledSession] = []
     for history in histories.values():
         n = len(history.closes)
+        steps = price_jump_steps(history.closes)
         for horizon in HORIZONS:
             for t in range(MIN_HISTORY, n):
                 j = t + horizon
                 if j >= n or history.dates[j] > cutoff:
                     break
+                if any(step - horizon <= t < step + MIN_HISTORY for step in steps):
+                    continue
                 sigma = history.sigma[horizon][t]
                 if sigma <= 0.0:
                     continue
@@ -164,6 +173,17 @@ def _resolved_records(rows: Sequence[ResolvedBeliefRow], horizon: int) -> list[R
         )
         for row in rows
         if row.horizon == horizon
+    ]
+
+
+def _resolved_moves(rows: Sequence[ResolvedBeliefRow]) -> list[ResolvedMove]:
+    """One move per resolved belief (a rerun of a day can leave several versions; the last wins)."""
+    latest: dict[tuple[str, int, date], ResolvedBeliefRow] = {}
+    for row in rows:
+        latest[(row.symbol, row.horizon, row.maturity_date)] = row
+    return [
+        ResolvedMove(row.horizon, row.prior, row.probabilities, row.realised_scenario)
+        for _, row in sorted(latest.items())
     ]
 
 
@@ -336,6 +356,8 @@ async def run_beliefs_for_day(
             reliability_counts[(source, horizon)] = len(records)
         tempering[horizon] = fit_tempering(records)
         tempering_counts[horizon] = len(records)
+    # B9: has a move of each size paid off before? Point in time like the fits above.
+    track = fit_shift_track(_resolved_moves(resolved)) if as_of >= EDGE_RULE_FROM else None
 
     summary = BeliefDaySummary(
         as_of=as_of, lr_table=lr, reliability=reliability, tempering=tempering
@@ -349,6 +371,7 @@ async def run_beliefs_for_day(
             continue
         evidence.extend(_evidence_rows(symbol, history, idx, known_time))
         data_stale = (as_of - history.dates[-1]).days > STALE_CALENDAR_DAYS
+        jump = latest_price_jump(history.dates[: idx + 1], history.closes[: idx + 1])
         for horizon in HORIZONS:
             issued = production.get((symbol, horizon))
             if issued is None or horizon not in lr.base_rates:
@@ -379,7 +402,11 @@ async def run_beliefs_for_day(
                 calibration_failing=calibration_failing.get(horizon, False),
                 data_stale=data_stale,
                 evidence_ignored=tempering[horizon] <= 0.0,
+                prior=result.prior,
+                track=track,
             )
+            if jump is not None and as_of >= EDGE_RULE_FROM:
+                reasons.insert(0, jump.describe())
             if is_blocked(challenges):
                 blocked_by = sorted({c.check for c in challenges if c.action == "block"})
                 reasons.append(f"skeptic blocked the belief: {', '.join(blocked_by)}")

@@ -35,7 +35,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stocksense}
       POSTGRES_DB: ${POSTGRES_DB:-stocksense}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/home/postgres/pgdata/data
     networks: [stocksense]
@@ -50,7 +50,7 @@ services:
     container_name: stocksense-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     networks: [stocksense]
@@ -79,10 +79,10 @@ services:
       - --advertise-pandaproxy-addr=redpanda:8082
       - --schema-registry-addr=0.0.0.0:8081
     ports:
-      - "9092:9092"
-      - "8081:8081"
-      - "8082:8082"
-      - "9644:9644"
+      - "127.0.0.1:9092:9092"
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:9644:9644"
     volumes:
       - redpanda_data:/var/lib/redpanda/data
     networks: [stocksense]
@@ -99,7 +99,7 @@ services:
     environment:
       KAFKA_BROKERS: redpanda:29092
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       redpanda:
         condition: service_healthy
@@ -114,7 +114,7 @@ services:
     restart: unless-stopped
     command: server -s3 -s3.port=8333 -dir=/data
     ports:
-      - "8333:8333"
+      - "127.0.0.1:8333:8333"
     volumes:
       - seaweedfs_data:/data
     networks: [stocksense]
@@ -131,7 +131,7 @@ services:
       POSTGRES_PWD: ${POSTGRES_PASSWORD:-stocksense}
       POSTGRES_SEEDS: postgres
     ports:
-      - "7233:7233"
+      - "127.0.0.1:7233:7233"
     depends_on:
       postgres:
         condition: service_healthy
@@ -146,7 +146,7 @@ services:
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_CORS_ORIGINS: http://localhost:3000
     ports:
-      - "8088:8080"
+      - "127.0.0.1:8088:8080"
     depends_on: [temporal]
     networks: [stocksense]
 
@@ -159,9 +159,9 @@ services:
     volumes:
       - ../otel/collector.yaml:/etc/otelcol/collector.yaml:ro
     ports:
-      - "4317:4317" # OTLP gRPC
-      - "4318:4318" # OTLP HTTP
-      - "8889:8889" # Prometheus exporter (scraped by prometheus below)
+      - "127.0.0.1:4317:4317" # OTLP gRPC
+      - "127.0.0.1:4318:4318" # OTLP HTTP
+      - "127.0.0.1:8889:8889" # Prometheus exporter (scraped by prometheus below)
     networks: [stocksense]
 
   prometheus:
@@ -173,7 +173,7 @@ services:
       - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     networks: [stocksense]
 
   grafana:
@@ -189,6 +189,6 @@ services:
       - ../grafana/provisioning:/etc/grafana/provisioning:ro
       - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     depends_on: [prometheus]
     networks: [stocksense]

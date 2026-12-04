@@ -31,19 +31,10 @@ Title: StockSense API Gateway
 | POST | `/v1/chat/sessions/{session_id}/messages` | Post Message | MessageIn | 200  |
 | GET | `/v1/dashboard` | Get Dashboard |  | 200 DashboardResponse |
 | GET | `/v1/evidence/{evidence_id}` | Get Evidence |  | 200 object |
-| GET | `/v1/killswitch` | Get Killswitch |  | 200 object |
-| POST | `/v1/killswitch` | Set Killswitch | KillSwitchIn | 200 object |
 | GET | `/v1/me` | Me |  | 200 MeResponse |
 | GET | `/v1/me/tenants` | My Tenants |  | 200 MembershipOut[] |
 | POST | `/v1/me/tenants` | Create Workspace | WorkspaceRequest | 201 TokenResponse |
 | POST | `/v1/me/tenants/{tenant_id}/token` | Switch Tenant |  | 200 TokenResponse |
-| GET | `/v1/orders` | List Orders |  | 200 object[] |
-| GET | `/v1/orders/{client_order_id}` | Get Order |  | 200 object |
-| GET | `/v1/portfolio` | Portfolio |  | 200 object |
-| GET | `/v1/proposals` | List Proposals |  | 200 object[] |
-| GET | `/v1/proposals/{proposal_id}` | Get Proposal |  | 200 object |
-| POST | `/v1/proposals/{proposal_id}/approve` | Approve |  | 202 object |
-| POST | `/v1/proposals/{proposal_id}/reject` | Reject |  | 202 object |
 | GET | `/v1/reliability` | Get Reliability |  | 200 ReliabilityResponse |
 | GET | `/v1/screener` | Get Screener |  | 200 ScreenerResponse |
 | GET | `/v1/screener/lists/{name}` | Get Ranked List |  | 200 object |
@@ -64,8 +55,6 @@ Title: StockSense API Gateway
 | GET | `/v1/tenant/support-sessions` | Support Sessions |  | 200 object[] |
 | DELETE | `/v1/tenant/support-sessions/{session_id}` | End Support |  | 204  |
 | POST | `/v1/tenant/support-sessions/{session_id}/approve` | Approve Support | SupportApproveIn | 200 object |
-| GET | `/v1/tenant/trading` | Get Trading Policy |  | 200 object |
-| PUT | `/v1/tenant/trading` | Put Trading Policy | TradingPolicyIn | 200 object |
 | GET | `/v1/watchlist` | Get Watchlist |  | 200 WatchlistResponse |
 | PUT | `/v1/watchlist` | Put Watchlist | WatchlistUpdateRequest | 200 WatchlistResponse |
 
@@ -122,12 +111,27 @@ Title: StockSense API Gateway
 | `provider` | string | yes |
 | `credentials` | string | yes |
 
+### CalibrationComparisonModel
+
+| Field | Type | Required |
+|---|---|---|
+| `baseline` | string | yes |
+| `horizon` | integer | yes |
+| `window` | integer | yes |
+| `n` | integer | yes |
+| `sessions` | integer | yes |
+| `belief_brier` | number | yes |
+| `baseline_brier` | number | yes |
+| `difference` | number | yes |
+| `sessions_better` | integer | yes |
+
 ### CalibrationResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `resolved_forecasts` | integer | yes |
 | `windows` | CalibrationWindowModel[] | yes |
+| `comparisons` | CalibrationComparisonModel[] | no |
 
 ### CalibrationWindowModel
 
@@ -202,14 +206,6 @@ Title: StockSense API Gateway
 |---|---|---|
 | `detail` | ValidationError[] | no |
 
-### KillSwitchIn
-
-| Field | Type | Required |
-|---|---|---|
-| `active` | boolean | yes |
-| `reason` | string | yes |
-| `password` | string | yes |
-
 ### LoginRequest
 
 | Field | Type | Required |
@@ -221,6 +217,15 @@ Title: StockSense API Gateway
 | Field | Type | Required |
 |---|---|---|
 | `token` | string | yes |
+
+### MarketRegimeModel
+
+| Field | Type | Required |
+|---|---|---|
+| `label` | string | yes |
+| `probability` | number | yes |
+| `as_of` | string | yes |
+| `annualised_vol` | number | yes |
 
 ### MeResponse
 
@@ -264,6 +269,8 @@ Title: StockSense API Gateway
 | `realized_vol` | number/null | no |
 | `volume_z_score` | number/null | no |
 | `belief` | BeliefSummaryModel/null | no |
+| `price_source` | string | no |
+| `price_as_of` | string/null | no |
 
 ### RefreshRequest
 
@@ -342,6 +349,7 @@ Title: StockSense API Gateway
 | `probabilities` | object | yes |
 | `no_edge` | boolean | yes |
 | `reasons` | string[] | yes |
+| `shift` | number | no |
 
 ### ScreenerResponse
 
@@ -351,6 +359,7 @@ Title: StockSense API Gateway
 | `rerate` | ScreenerItem[] | yes |
 | `derate` | ScreenerItem[] | yes |
 | `no_edge` | integer | yes |
+| `items` | ScreenerItem[] | no |
 
 ### SessionCreated
 
@@ -381,7 +390,7 @@ Title: StockSense API Gateway
 | `feed_status` | string | yes |
 | `market_session` | string | yes |
 | `source_health` | object | yes |
-| `trading_mode` | string | no |
+| `regime` | MarketRegimeModel/null | no |
 
 ### TemperingItem
 
@@ -400,14 +409,6 @@ Title: StockSense API Gateway
 | `expires_in` | integer | yes |
 | `tenant_id` | string | yes |
 | `role` | string | yes |
-
-### TradingPolicyIn
-
-| Field | Type | Required |
-|---|---|---|
-| `trading_enabled` | boolean | yes |
-| `acknowledge_risk` | boolean | no |
-| `limits` | object | no |
 
 ### ValidationError
 

@@ -28,10 +28,10 @@ export function ScenarioBar({ probs }: { probs: ScenarioProbs | null | undefined
         title={title}
         style={{
           display: "inline-flex",
-          width: 60,
-          height: 10,
-          border: "var(--border-w) solid var(--border-strong)",
-          borderRadius: "var(--radius)",
+          width: 72,
+          height: 8,
+          background: "var(--bg-inset)",
+          borderRadius: "var(--radius-pill)",
           overflow: "hidden",
         }}
       >
@@ -39,7 +39,7 @@ export function ScenarioBar({ probs }: { probs: ScenarioProbs | null | undefined
           <span
             key={s.key}
             className={`fade-on-change ${s.cls}`}
-            style={{ width: `${Math.max(0, Math.min(100, probs[s.key] * 100))}%`, background: "currentColor", opacity: 0.55 }}
+            style={{ width: `${Math.max(0, Math.min(100, probs[s.key] * 100))}%`, background: "currentColor", opacity: s.key === "range" ? 0.35 : 0.9 }}
           />
         ))}
       </span>

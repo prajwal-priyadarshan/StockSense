@@ -36,10 +36,11 @@ export function ToastProvider({ children, ms = 4000 }: { children: ReactNode; ms
           <div
             key={t.id}
             style={{
-              background: "var(--bg-inset)",
+              background: "var(--bg-solid)",
               border: "var(--border-w) solid var(--border-strong)",
-              borderRadius: "var(--radius)",
-              padding: "var(--s-2) var(--s-3)",
+              borderRadius: "var(--radius-pill)",
+              padding: "var(--s-3) var(--s-5)",
+              boxShadow: "var(--shadow-glow)",
             }}
           >
             {t.text}

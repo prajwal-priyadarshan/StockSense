@@ -6,7 +6,7 @@
 | Version      | v2 — multi-tenant |
 | Status       | Draft |
 | Last updated | 2026-10-06 |
-| Related      | [`PRD.md`](PRD.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`MULTI-TENANCY.md`](MULTI-TENANCY.md), [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) |
+| Related      | [`PRD.md`](PRD.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md), [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) |
 
 This document is the technical contract. Where it conflicts with the architecture document, raise
 an ADR and update both.
@@ -622,7 +622,7 @@ against replay or live quotes with configurable slippage and latency models.
 
 ## 14. Tenancy requirements
 
-Normative requirements; the design rationale is in [`MULTI-TENANCY.md`](MULTI-TENANCY.md).
+Normative requirements; the design rationale is in [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md).
 
 | ID | Requirement |
 |------|---------------------------------------------------------------------------------------------------|
@@ -638,7 +638,7 @@ Normative requirements; the design rationale is in [`MULTI-TENANCY.md`](MULTI-TE
 | TEN-10 | Broker credentials use per-tenant envelope encryption; no read path exists |
 | TEN-11 | An LLM request carrying data from more than one tenant is refused by the gateway |
 | TEN-12 | A tenant-input LLM task never reuses a cache entry created for another tenant |
-| TEN-13 | Quotas are enforced per tenant at the points listed in [`MULTI-TENANCY.md`](MULTI-TENANCY.md) §8.1 |
+| TEN-13 | Quotas are enforced per tenant at the points listed in [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §8.1 |
 | TEN-14 | Work classes have separate task queues with per-tenant admission control |
 | TEN-15 | Tenant creation is atomic; deletion is verified by a job that asserts zero residual rows |
 | TEN-16 | Export enumerates class T tables from a registry shared with the deletion job and the isolation tests |
@@ -666,7 +666,7 @@ Normative requirements; the design rationale is in [`MULTI-TENANCY.md`](MULTI-TE
 | Unit | Domain logic, math, validators | pytest |
 | Property | Belief invariants (probabilities sum to 1, monotonic decay, challenges never raise confidence), bar builder invariants | Hypothesis |
 | Contract | Event schema compatibility, API schema | Schema diff in CI |
-| **Isolation** | The full suite in [`MULTI-TENANCY.md`](MULTI-TENANCY.md) §14 | pytest, testcontainers |
+| **Isolation** | The full suite in [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §14 | pytest, testcontainers |
 | Integration | Services against real Redpanda, Postgres and Redis | testcontainers, Compose |
 | Replay | A recorded week yields identical outputs; calibration regression | Replay harness |
 | Fault | Kill services mid-workflow, broker disconnects, Redis flush, tenant context loss | Scripted chaos |

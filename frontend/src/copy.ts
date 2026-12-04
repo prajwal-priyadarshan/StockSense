@@ -20,11 +20,7 @@ export const copy = {
     (unresolvedHigh > 0
       ? `, and ${unresolvedHigh === 1 ? "one" : unresolvedHigh} high-severity challenge${unresolvedHigh === 1 ? " is" : "s are"} unresolved.`
       : "."),
-  proposalExpired: (expiredIso: string) =>
-    `This proposal expired at ${clock(expiredIso)} and cannot be approved. Expired proposals are never executed later.`,
   chatQuotaExhausted: (resetTime: string) => `You have used all chat turns for today. This resets at ${resetTime}.`,
-  tradingDisabled:
-    "Trading is off for this workspace. Enabling it needs a connected broker with order permissions, and every order will still need your approval.",
   crossTenant404: "Not found.",
   suspended: (reason: string) => `This workspace is suspended: ${reason}. Your data is safe. Contact support to restore access.`,
   unexpectedError: (requestId: string) => `Something failed on our side. Request ID ${requestId}. Retrying will not duplicate anything.`,
@@ -33,6 +29,6 @@ export const copy = {
   screenerEmpty: "No screener rows yet. The forecasting layer has not produced beliefs for this horizon.",
   screenerAllNoEdge: (horizon: number, noEdgeCount: number) =>
     `No symbol has an edge at ${horizon}d. ${noEdgeCount} ${noEdgeCount === 1 ? "symbol is" : "symbols are"} marked no edge: ` +
-    "the model found no evidence that beats the base rate at this horizon.",
+    "no belief moved away from the base rate by an amount that has paid off before at this horizon.",
   sampleTooSmall: "n too small",
 } as const;

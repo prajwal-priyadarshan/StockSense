@@ -7,7 +7,7 @@ export function LoadingBlock({ height = 240, label = "Loading" }: { height?: num
       style={{
         height,
         background: "var(--bg-inset)",
-        borderRadius: "var(--radius)",
+        borderRadius: "var(--radius-lg)",
         border: "var(--border-w) solid var(--border)",
       }}
     />

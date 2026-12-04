@@ -63,7 +63,7 @@ hashing; `packages/quotas` with dimensions, counters and the enforcement decorat
 ## 5. Architecture slice
 
 [`ARCHITECTURE.md`](ARCHITECTURE.md) §3 (cross-cutting concepts), §4.9 (storage), §4.4 (event
-backbone), §9 (tenancy), and [`MULTI-TENANCY.md`](MULTI-TENANCY.md) in full.
+backbone), §9 (tenancy), and [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) in full.
 
 ## 6. Step-by-step instructions — Part A
 
@@ -117,7 +117,7 @@ This is the new work. It is ordered so that each step is testable before the nex
 
 Document the choice of shared database and shared schema with row-level security, the alternatives
 rejected (schema-per-tenant, database-per-tenant), the consequences, and the escape hatch for a
-tenant that later needs physical isolation. [`MULTI-TENANCY.md`](MULTI-TENANCY.md) §1 is the
+tenant that later needs physical isolation. [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §1 is the
 rationale; the ADR is the decision record.
 
 ### 6B.2 Platform and tenant schemas
@@ -141,7 +141,7 @@ comment. Writing the check first means the convention cannot decay.
 ### 6B.3 Database roles
 
 Create `stocksense_app` (no ownership, no `BYPASSRLS`), `stocksense_shared`, `stocksense_migrate`
-and `stocksense_admin_ro` per [`MULTI-TENANCY.md`](MULTI-TENANCY.md) §5.2. The application must
+and `stocksense_admin_ro` per [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §5.2. The application must
 connect as `stocksense_app`. A test asserts the connected role has neither `BYPASSRLS` nor
 ownership of any tenant table — because if it does, every policy in the system is decoration.
 
@@ -206,7 +206,7 @@ Endpoints from [`TRD.md`](TRD.md) §7.1 (account and tenant level). The parts th
 
 ### 6B.8 `packages/quotas` and the `usage` service (ADR-0016)
 
-1. Declare each dimension from [`MULTI-TENANCY.md`](MULTI-TENANCY.md) §8.1 with its window and the
+1. Declare each dimension from [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §8.1 with its window and the
    plan limits.
 2. Counters in Redis at `t:{tenant}:quota:{dim}:{window}`, incremented atomically, with the window
    encoded in the key so expiry is automatic.
@@ -226,7 +226,7 @@ walks the chain and reports breaks.
 
 ### 6B.10 Isolation test suite
 
-Implement all eleven tests from [`MULTI-TENANCY.md`](MULTI-TENANCY.md) §14 that apply at this phase,
+Implement all eleven tests from [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) §14 that apply at this phase,
 and wire `isolation.yml` as a **blocking** CI job. Two of them are worth building first because they
 catch the most:
 

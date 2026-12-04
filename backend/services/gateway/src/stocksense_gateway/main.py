@@ -8,7 +8,7 @@ owner workspace until registration exists (REMAINING-WORK A-34).
 
 from __future__ import annotations
 
-import hmac
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
@@ -31,7 +31,6 @@ from stocksense_data_access import (
     ObjectStoreClient,
     PostgresPool,
     RedisClient,
-    TradingRepository,
     WatchlistRepository,
 )
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
@@ -48,8 +47,6 @@ from stocksense_security import KeyRing
 from stocksense_tenancy import TenantContext
 from stocksense_tenant import TenantService
 from stocksense_workflows.client import start_deep_analysis, start_eod_refresh
-from stocksense_workflows.trading import TradeProposalWorkflow
-from stocksense_workflows.trading_activities import cancel_open_orders
 from temporalio.client import Client
 from temporalio.service import RPCError, RPCStatusCode
 
@@ -65,7 +62,6 @@ from stocksense_gateway.routers import (
     screener,
     stocks,
     system,
-    trading,
     watchlist,
 )
 from stocksense_gateway.routers import auth as auth_router
@@ -89,10 +85,6 @@ class AppState:
         self.beliefs_repo = BeliefRepository(self.postgres)
         self.conversations_repo = ConversationsRepository(self.postgres)
         self.alerts_repo = AlertsRepository(self.postgres)
-        self.trading_repo = TradingRepository(self.postgres)
-        self.operator = (
-            "operator"  # the single user in v1; a real identity lands with multi-tenancy
-        )
         self.analysis_repo = AnalysisReportsRepository(self.postgres)
         self._temporal: Client | None = None
         self.llm = _build_llm(self.settings, self.clock)
@@ -129,7 +121,7 @@ class AppState:
 
     async def start(self) -> None:
         configure_logging(SERVICE_NAME, self.settings.stocksense_env.value)
-        configure_tracing(SERVICE_NAME, self.settings.otel_exporter_otlp_traces_endpoint)
+        configure_tracing(SERVICE_NAME, self.settings.tracing_endpoint)
         await self.postgres.open()
         try:  # exports live here: a missing bucket is created, an unreachable store is not fatal
             await self.objects.ensure_bucket()
@@ -199,29 +191,6 @@ class AppState:
             raise
         return list(stages)
 
-    async def signal_proposal(self, proposal_id: str, decision: str, by: str) -> None:
-        """Send an approve or reject signal to the proposal's approval workflow."""
-        handle = (await self._temporal_client()).get_workflow_handle(f"trade-{proposal_id}")
-        if decision == "approve":
-            await handle.signal(TradeProposalWorkflow.approve, by)
-        else:
-            await handle.signal(TradeProposalWorkflow.reject, by)
-
-    def reauthenticate(self, password: str) -> bool:
-        """A fresh password check for sensitive actions. Constant-time, so it leaks no timing."""
-        expected = self.settings.gateway_login_password.get_secret_value()
-        return hmac.compare_digest(password.encode(), expected.encode())
-
-    async def set_killswitch(
-        self, ctx: TenantContext, *, active: bool, reason: str, by: str
-    ) -> list[str]:
-        """Set the kill switch. Activating it cancels open orders in the same request."""
-        now = self.clock.now()
-        await self.trading_repo.set_killswitch(ctx, active=active, reason=reason, by=by, at=now)
-        if not active:
-            return []
-        return await cancel_open_orders(self.postgres, ctx, now)
-
     async def known_symbols(self) -> set[str]:
         """Symbols the system has daily bars for. The Conductor only routes to these."""
         async with self.postgres.connection() as conn:
@@ -237,8 +206,6 @@ class AppStateProtocol(Protocol):
     beliefs_repo: BeliefRepository
     conversations_repo: ConversationsRepository
     alerts_repo: AlertsRepository
-    trading_repo: TradingRepository
-    operator: str
     analysis_repo: AnalysisReportsRepository
     llm: LLMGateway | None
     live_state: LiveStateStore
@@ -251,11 +218,6 @@ class AppStateProtocol(Protocol):
     async def stop(self) -> None: ...
     async def readiness_checks(self) -> dict[str, HealthCheck]: ...
     async def known_symbols(self) -> set[str]: ...
-    async def signal_proposal(self, proposal_id: str, decision: str, by: str) -> None: ...
-    def reauthenticate(self, password: str) -> bool: ...
-    async def set_killswitch(
-        self, ctx: TenantContext, *, active: bool, reason: str, by: str
-    ) -> list[str]: ...
     async def start_analysis(
         self, ctx: TenantContext, symbol: str, horizon: int, snapshot: date
     ) -> str: ...
@@ -298,8 +260,8 @@ def create_app(
     app = FastAPI(title="StockSense API Gateway", lifespan=lifespan)
     app.state.app_state = app_state  # also available before lifespan runs (e.g. in tests)
 
-    # Dev dashboard (tools/dev-dashboard) is static HTML served from its own localhost port, so
-    # browser fetches to the gateway are cross-origin - allow local dev origins (PHASE-02 §6.9).
+    # The web app's dev server (Vite) runs on its own localhost port, so browser fetches to the
+    # gateway are cross-origin - allow local dev origins only.
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
@@ -335,9 +297,6 @@ def create_app(
     )
     app.include_router(
         analysis.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
-    )
-    app.include_router(
-        trading.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
     )
     app.include_router(
         watchlist.router, prefix="/v1", dependencies=[auth_dependency, limit_dependency]
@@ -380,7 +339,7 @@ def main() -> None:
             s.get_secret_value() for s in settings.gateway_jwt_retired_secrets
         ),
     )
-    uvicorn.run(app, host="0.0.0.0", port=8004)  # noqa: S104 - dev/container bind-all is intended
+    uvicorn.run(app, host=os.environ.get("BIND_HOST", "127.0.0.1"), port=8004)
 
 
 if __name__ == "__main__":

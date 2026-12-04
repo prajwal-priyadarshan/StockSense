@@ -52,15 +52,10 @@ class RuleIndex:
         self._scopes: dict[uuid.UUID, dict[str, frozenset[str]]] = {}
         self._history: dict[tuple[str, int], list[tuple[datetime, dict[str, float]]]] = {}
 
-    def set_scopes(
-        self, tenant: uuid.UUID, *, watchlist: Iterable[str], holdings: Iterable[str]
-    ) -> None:
-        """The symbols a workspace's `watchlist` and `holdings` rules apply to. A rule with one of
-        those scopes does not fire for any other symbol (G-15)."""
-        self._scopes[tenant] = {
-            "watchlist": frozenset(watchlist),
-            "holdings": frozenset(holdings),
-        }
+    def set_scopes(self, tenant: uuid.UUID, *, watchlist: Iterable[str]) -> None:
+        """The symbols a workspace's `watchlist` rules apply to. A watchlist rule does not fire
+        for any other symbol (G-15)."""
+        self._scopes[tenant] = {"watchlist": frozenset(watchlist)}
 
     def _in_scope(self, tenant: uuid.UUID, rule: Rule, symbol: str) -> bool:
         if rule.scope == "universe":

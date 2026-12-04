@@ -256,6 +256,7 @@ class BeliefRepository:
                 "horizon": row["horizon"],
                 "issue_date": row["issue_date"],
                 "probabilities": {k: float(v) for k, v in _json(row["probabilities"]).items()},
+                "prior": {k: float(v) for k, v in _json(row["prior"]).items()},
                 "total_weight": float(row["total_weight"]),
                 "top_keys": _json(row["top_keys"]),
                 "no_edge": bool(row["no_edge"]),

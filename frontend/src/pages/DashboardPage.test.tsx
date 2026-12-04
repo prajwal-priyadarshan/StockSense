@@ -124,7 +124,8 @@ describe("DashboardPage", () => {
     ]);
     renderDashboard();
     expect(await screen.findByRole("columnheader", { name: "1d view" })).toBeInTheDocument();
-    expect(screen.getByText(/1 symbol with an edge at 1d/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 symbol at 1d/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 with an edge, 0 no edge/i)).toBeInTheDocument();
   });
 
   it("shows an error state with a retry button when the screener request fails", async () => {
@@ -167,7 +168,37 @@ describe("DashboardPage", () => {
     renderDashboard();
     await waitFor(() => expect(screen.getByText("RELIANCE")).toBeInTheDocument());
     expect(screen.getByText("APOLLOHOSP")).toBeInTheDocument();
-    expect(screen.getByText(/2 symbols with an edge/i)).toBeInTheDocument();
-    expect(screen.getByText(/4 more symbols: no edge/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 with an edge/i)).toBeInTheDocument();
+  });
+
+  it("lists every symbol, no-edge ones included, largest move first, when the gateway sends items", async () => {
+    const item = (symbol: string, shift: number, noEdge: boolean) => ({
+      symbol,
+      horizon: 5,
+      score: 0,
+      probabilities: { rerate: 0.16, range: 0.68, derate: 0.16 },
+      no_edge: noEdge,
+      reasons: noEdge ? ["evidence has no out-of-sample value at horizon 5"] : [],
+      shift,
+    });
+    const screener: ScreenerResponse = {
+      horizon: 5,
+      rerate: [],
+      derate: [],
+      no_edge: 3,
+      items: [item("TCS", 0.01, true), item("INFY", 0.08, true), item("SBIN", 0.03, true)],
+    };
+    mockFetchSequence([
+      { ok: true, json: screener },
+      { ok: true, json: emptyDashboard },
+    ]);
+    renderDashboard();
+    await waitFor(() => expect(screen.getByText("INFY")).toBeInTheDocument());
+    const order = screen.getAllByRole("row").slice(1).map((r) => r.querySelector("td")?.textContent);
+    expect(order).toEqual(["INFY", "SBIN", "TCS"]);
+    expect(screen.getByText("8.0 pts")).toBeInTheDocument();
+    // The page opens on 1d; the note names the horizon on screen.
+    expect(screen.getByText(/no symbol has an edge at 1d/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no screener rows yet/i)).not.toBeInTheDocument();
   });
 });

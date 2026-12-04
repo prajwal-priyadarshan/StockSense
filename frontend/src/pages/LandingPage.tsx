@@ -1,15 +1,20 @@
 import { Link } from "react-router-dom";
+import { BlackHole } from "../components/brand/BlackHole";
+import { Logo } from "../components/brand/Logo";
+import { useActiveSection } from "../lib/useActiveSection";
+import "../styles/landing.css";
 
 /**
  * Public marketing/landing page, deliberately outside UI-SPEC.md's scope (§2 excludes a
- * "marketing site" from v1), but built on request. Follows a real-time/operations landing
- * structure: hero with live-system framing, key capabilities, how it works, honest status, CTA.
+ * "marketing site" from v1), but built on request. A full-height hero over an animated accretion
+ * disk (the product's own metaphor: everything falls into place), then the capabilities, how a
+ * forecast is made, and the honest footer.
  *
  * Every claim below describes a capability that actually exists in this codebase today (see the
  * phase docs under docs/PHASE-0*.md for what backs each one) - no invented metrics, no fake
  * testimonials, no pricing. This is a single-user system, not a multi-tenant product yet
- * (docs/MULTI-TENANCY.md), so the page frames it as a trading intelligence system, not a SaaS
- * sales pitch.
+ * (docs/MULTI-TENANCY.md), so the page frames it as a multi-agent analysis system, not a SaaS
+ * sales pitch. It analyses only and places no orders.
  */
 
 const CAPABILITIES: Array<{ title: string; body: string; phase: string }> = [
@@ -56,199 +61,121 @@ const CAPABILITIES: Array<{ title: string; body: string; phase: string }> = [
     phase: "Alerts & deep analysis",
   },
   {
-    title: "Paper trading with real guardrails",
+    title: "Analysis, never orders",
     body:
-      "A full risk engine (Risk Warden), approval workflow, simulated broker with slippage and partial fills, and a kill switch - proven in paper mode before any question of live trading is even on the table.",
-    phase: "Risk, OMS & paper trading",
+      "StockSense explains what its agents found and how sure they are. It gives no buy or sell calls and places no orders: the decision, and the brokerage account, stay yours.",
+    phase: "Scope",
   },
 ];
 
-export function LandingPage() {
+const SECTIONS = ["top", "features", "how"] as const;
+
+const STEPS: string[] = [
+  "Live ticks are turned into bars and features across the tracked universe.",
+  "A forecasting model issues a distribution per symbol and horizon; it is tracked against baselines and only promoted if it actually calibrates better.",
+  "Evidence (price/volume signals, news, filings) updates a belief through likelihood-ratio weighting - not a black-box score.",
+  "A Skeptic challenges each belief for weak or contradicted evidence before it is published.",
+  "The result is screened, charted, alertable, and explainable in chat - with every number traceable back to the evidence and model run that produced it.",
+];
+
+function Arrow() {
   return (
-    <div style={{ minHeight: "100%", background: "var(--bg)", color: "var(--text)" }}>
-      <header
-        style={{
-          borderBottom: "var(--border-w) solid var(--border)",
-          padding: "var(--s-4) var(--s-5)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          maxWidth: "var(--max-content)",
-          margin: "0 auto",
-        }}
-      >
-        <strong style={{ fontSize: "var(--fs-lg)" }}>StockSense</strong>
-        <Link
-          to="/login"
-          style={{
-            color: "var(--accent)",
-            fontSize: "var(--fs-md)",
-            textDecoration: "none",
-            border: "var(--border-w) solid var(--border-strong)",
-            borderRadius: "var(--radius)",
-            padding: "var(--s-2) var(--s-4)",
-          }}
-        >
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">
+      <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function LandingPage() {
+  const active = useActiveSection(SECTIONS, "top");
+  const link = (id: (typeof SECTIONS)[number], label: string) => (
+    <a href={`#${id}`} aria-current={active === id ? "page" : undefined}>
+      {label}
+    </a>
+  );
+
+  return (
+    <div className="landing">
+      <header className="landing-nav">
+        <Link to="/" className="brand" aria-label="StockSense">
+          <Logo />
+          <span>StockSense</span>
+        </Link>
+        <nav className="nav-pill" aria-label="Sections">
+          {link("top", "Home")}
+          {link("features", "Features")}
+          {link("how", "How it works")}
+        </nav>
+        <Link to="/login" className="btn-ghost signin">
           Sign in
         </Link>
       </header>
 
-      <section
-        style={{
-          maxWidth: "var(--max-content)",
-          margin: "0 auto",
-          padding: "var(--s-7) var(--s-5) var(--s-6)",
-        }}
-      >
-        <p
-          style={{
-            color: "var(--text-muted)",
-            fontSize: "var(--fs-sm)",
-            textTransform: "uppercase",
-            letterSpacing: "0.06em",
-            marginBottom: "var(--s-3)",
-          }}
-        >
-          A trading intelligence system, built on calibrated uncertainty
-        </p>
-        <h1
-          style={{
-            fontSize: "var(--fs-2xl)",
-            lineHeight: "var(--lh-tight)",
-            margin: 0,
-            maxWidth: "28ch",
-          }}
-        >
-          Ranges and evidence, not confident guesses
-        </h1>
-        <p
-          style={{
-            color: "var(--text-muted)",
-            fontSize: "var(--fs-lg)",
-            maxWidth: "60ch",
-            marginTop: "var(--s-4)",
-            lineHeight: "var(--lh-normal)",
-          }}
-        >
-          StockSense screens the full Nifty 50 universe, forecasts outcomes as distributions
-          instead of single numbers, and shows its work - every belief traces back to the
-          evidence that produced it, and every forecast's track record is published, good or bad.
-        </p>
-        <div style={{ marginTop: "var(--s-5)", display: "flex", gap: "var(--s-3)" }}>
-          <Link
-            to="/login"
-            style={{
-              background: "var(--accent)",
-              color: "var(--bg)",
-              fontWeight: 600,
-              textDecoration: "none",
-              borderRadius: "var(--radius)",
-              padding: "var(--s-3) var(--s-5)",
-              fontSize: "var(--fs-md)",
-            }}
-          >
-            Open the dashboard
-          </Link>
+      <section id="top" className="hero">
+        <div className="hero-art">
+          <BlackHole centerX={0.66} centerY={0.5} radius={0.21} />
         </div>
-        <p style={{ color: "var(--text-faint)", fontSize: "var(--fs-xs)", marginTop: "var(--s-4)" }}>
-          Single-user system today. Trading mode is paper-only - no live order has ever been
-          placed by this system.
-        </p>
+        <div className="hero-stars" aria-hidden="true" />
+        <div className="hero-copy">
+          <a href="#features" className="badge">
+            <span className="badge-tag">
+              <span className="badge-dot" aria-hidden="true" />
+              ANALYSIS
+            </span>
+            Nifty 50 universe, four horizons
+            <Arrow />
+          </a>
+          <h1>
+            Ranges and evidence,
+            <br />
+            <span className="gradient-text">not confident guesses</span>
+          </h1>
+          <p className="hero-lede">
+            StockSense screens the full Nifty 50 universe, forecasts outcomes as distributions
+            instead of single numbers, and shows its work - every belief traces back to the
+            evidence that produced it, and every forecast's track record is published, good or bad.
+          </p>
+          <div className="cta-row">
+            <Link to="/login" className="btn-cta">
+              Open the dashboard
+              <Arrow />
+            </Link>
+            <a href="#how" className="btn-ghost">
+              See how it works
+            </a>
+          </div>
+          <p className="fine">
+            Single-user system today. It analyses stocks and places no orders. Not investment
+            advice.
+          </p>
+        </div>
       </section>
 
-      <section
-        style={{
-          maxWidth: "var(--max-content)",
-          margin: "0 auto",
-          padding: "0 var(--s-5) var(--s-7)",
-        }}
-      >
-        <h2 style={{ fontSize: "var(--fs-xl)", marginBottom: "var(--s-5)" }}>What it actually does</h2>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-            gap: "var(--s-4)",
-          }}
-        >
+      <section id="features" className="section">
+        <p className="eyebrow">What it actually does</p>
+        <h2>A multi-agent analysis system, built on calibrated uncertainty</h2>
+        <div className="feature-grid">
           {CAPABILITIES.map((item) => (
-            <article
-              key={item.title}
-              style={{
-                border: "var(--border-w) solid var(--border)",
-                borderRadius: "var(--radius)",
-                background: "var(--bg-subtle)",
-                padding: "var(--s-4)",
-              }}
-            >
-              <p
-                style={{
-                  color: "var(--text-faint)",
-                  fontSize: "var(--fs-xs)",
-                  textTransform: "uppercase",
-                  letterSpacing: "0.04em",
-                  margin: "0 0 var(--s-2)",
-                }}
-              >
-                {item.phase}
-              </p>
-              <h3 style={{ fontSize: "var(--fs-lg)", margin: "0 0 var(--s-2)" }}>{item.title}</h3>
-              <p style={{ color: "var(--text-muted)", fontSize: "var(--fs-md)", lineHeight: "var(--lh-normal)", margin: 0 }}>
-                {item.body}
-              </p>
+            <article key={item.title} className="card feature">
+              <p className="eyebrow">{item.phase}</p>
+              <h3>{item.title}</h3>
+              <p>{item.body}</p>
             </article>
           ))}
         </div>
       </section>
 
-      <section
-        style={{
-          maxWidth: "var(--max-content)",
-          margin: "0 auto",
-          padding: "0 var(--s-5) var(--s-7)",
-        }}
-      >
-        <h2 style={{ fontSize: "var(--fs-xl)", marginBottom: "var(--s-4)" }}>How a forecast gets made</h2>
-        <ol
-          style={{
-            color: "var(--text-muted)",
-            fontSize: "var(--fs-md)",
-            lineHeight: "var(--lh-normal)",
-            paddingLeft: "var(--s-5)",
-            display: "grid",
-            gap: "var(--s-3)",
-            maxWidth: "70ch",
-          }}
-        >
-          <li>Live ticks are turned into bars and features across the tracked universe.</li>
-          <li>
-            A forecasting model issues a distribution per symbol and horizon; it is tracked
-            against baselines and only promoted if it actually calibrates better.
-          </li>
-          <li>
-            Evidence (price/volume signals, news, filings) updates a belief through
-            likelihood-ratio weighting - not a black-box score.
-          </li>
-          <li>
-            A Skeptic challenges each belief for weak or contradicted evidence before it is
-            published.
-          </li>
-          <li>
-            The result is screened, charted, alertable, and explainable in chat - with every
-            number traceable back to the evidence and model run that produced it.
-          </li>
+      <section id="how" className="section">
+        <p className="eyebrow">The method</p>
+        <h2>How a forecast gets made</h2>
+        <ol className="steps">
+          {STEPS.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
         </ol>
       </section>
 
-      <footer
-        style={{
-          borderTop: "var(--border-w) solid var(--border)",
-          padding: "var(--s-5)",
-          textAlign: "center",
-          color: "var(--text-faint)",
-          fontSize: "var(--fs-xs)",
-        }}
-      >
+      <footer className="landing-footer">
         StockSense is a research and decision-support system. Nothing here is investment advice.
       </footer>
     </div>

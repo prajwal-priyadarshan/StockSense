@@ -1,6 +1,6 @@
 # ADR 0022: Live order path: Angel One first, Kite as optional adapter
 
-Status: proposed (recommendation)
+Status: superseded by ADR 0023 (StockSense places no orders)
 Date: 2026-11-16
 
 Context: Kite Connect costs Rs 500 per month, which the owner cannot pay. Angel One SmartAPI is free and is

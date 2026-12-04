@@ -127,20 +127,19 @@ def test_a_shift_older_than_the_window_does_not_count() -> None:
     assert later == []  # two hours is not a 15 minute shift
 
 
-def test_watchlist_and_holdings_rules_fire_only_for_their_symbols() -> None:
+def test_watchlist_rules_fire_only_for_their_symbols() -> None:
     index = RuleIndex()
     scoped = [
         Rule.parse("watch", "belief.derate.5 > 0.40", scope="watchlist"),
-        Rule.parse("held", "belief.derate.5 > 0.40", scope="holdings"),
         Rule.parse("all", "belief.derate.5 > 0.40"),
     ]
     index.replace_rules(A, scoped)
-    index.set_scopes(A, watchlist={"INFY", "TCS"}, holdings={"TCS"})
+    index.set_scopes(A, watchlist={"INFY", "TCS"})
     high = {"rerate": 0.1, "range": 0.4, "derate": 0.5}
     infy, _ = index.on_belief("INFY", 5, high, T0)
     assert sorted(a.alert.rule_id for a in infy) == ["all", "watch"]
     tcs, _ = index.on_belief("TCS", 5, high, T0)
-    assert sorted(a.alert.rule_id for a in tcs) == ["all", "held", "watch"]
+    assert sorted(a.alert.rule_id for a in tcs) == ["all", "watch"]
     sbin, _ = index.on_belief("SBIN", 5, high, T0)
     assert [a.alert.rule_id for a in sbin] == ["all"]
 

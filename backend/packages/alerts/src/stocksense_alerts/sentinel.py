@@ -24,7 +24,7 @@ _OPS: dict[str, Callable[[float, float], bool]] = {
     "<": operator.lt,
     "<=": operator.le,
 }
-SCOPES = frozenset({"universe", "watchlist", "holdings"})
+SCOPES = frozenset({"universe", "watchlist"})
 _RULE = re.compile(r"^\s*([a-z_][a-z0-9_.]*)\s*(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$")
 
 
@@ -36,7 +36,7 @@ class Rule:
     threshold: float
     severity: Severity = "warning"
     cooldown: timedelta = timedelta(hours=24)
-    scope: str = "universe"  # universe, watchlist or holdings (G-15)
+    scope: str = "universe"  # universe or watchlist (G-15)
 
     @classmethod
     def parse(

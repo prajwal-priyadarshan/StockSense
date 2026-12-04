@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 
 const base = {
   display: "inline-block",
-  padding: "0 var(--s-2)",
-  borderRadius: "var(--radius)",
+  padding: "1px var(--s-3)",
+  borderRadius: "var(--radius-pill)",
   border: "var(--border-w) solid currentColor",
-  fontSize: "var(--fs-sm)",
+  fontSize: "var(--fs-xs)",
+  letterSpacing: "0.04em",
 } as const;
 
 /** UI-SPEC §8: data older than its freshness window says so, in words, not only in colour. */
@@ -35,9 +36,10 @@ function Banner({ tone, children }: { tone: "warn" | "down"; children: ReactNode
     <div
       role="status"
       style={{
-        padding: "var(--s-2) var(--s-4)",
+        padding: "var(--s-3) var(--s-5)",
         background: "var(--bg-subtle)",
-        borderBottom: `var(--border-w) solid var(--${tone})`,
+        border: `var(--border-w) solid var(--${tone})`,
+        borderRadius: "var(--radius-pill)",
         color: `var(--${tone})`,
       }}
     >

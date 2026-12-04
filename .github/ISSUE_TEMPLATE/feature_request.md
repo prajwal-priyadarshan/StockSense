@@ -6,7 +6,7 @@ labels: enhancement
 
 ## Item
 
-<!-- Link the REMAINING-WORK.md ID or the phase doc section, if any. -->
+<!-- Link the section of docs/MULTI-AGENT-PLATFORM-PLAN.md this belongs to, if any. -->
 
 ## Why it is needed
 

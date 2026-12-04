@@ -27,13 +27,34 @@ class BarsRepository:
         self._pool = pool
 
     async def write_bar(self, interval: str, bar: Bar) -> None:
+        """Store a bar once. A bar already stored is left as it is."""
+        await self._insert(interval, bar, "ON CONFLICT (symbol, bar_start) DO NOTHING")
+
+    async def replace_bar(self, interval: str, bar: Bar) -> None:
+        """Store a bar, overwriting the prices of one already stored. Only for a provider that has
+        restated its history (a split or bonus rescales every earlier price)."""
+        await self._insert(
+            interval,
+            bar,
+            "ON CONFLICT (symbol, bar_start) DO UPDATE SET open = EXCLUDED.open, "
+            "high = EXCLUDED.high, low = EXCLUDED.low, close = EXCLUDED.close, "
+            "volume = EXCLUDED.volume, vwap = EXCLUDED.vwap",
+        )
+
+    async def first_bar_start(self, interval: str, symbol: Symbol) -> datetime | None:
+        table = _TABLE_BY_INTERVAL[interval]
+        query = f"SELECT min(bar_start) FROM {table} WHERE symbol = $1"  # noqa: S608 - allowlist
+        async with self._pool.connection() as conn:
+            value = await conn.fetchval(query, symbol.value)
+        return value if isinstance(value, datetime) else None
+
+    async def _insert(self, interval: str, bar: Bar, on_conflict: str) -> None:
         table = _TABLE_BY_INTERVAL[interval]
         query = (
             f"INSERT INTO {table} "  # noqa: S608 - table is looked up from a fixed allowlist
             "(symbol, bar_start, bar_end, open, high, low, close, volume, vwap, trades, "
             "is_final, known_time) "
-            "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) "
-            "ON CONFLICT (symbol, bar_start) DO NOTHING"
+            f"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) {on_conflict}"
         )
         async with self._pool.connection() as conn:
             await conn.execute(

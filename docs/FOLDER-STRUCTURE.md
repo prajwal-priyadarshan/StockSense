@@ -435,9 +435,8 @@ docs/
 ├── PHASE-08-live-trading-and-launch.md
 ├── adr/                      # 0001 onward
 ├── runbooks/                 # decided 2026-11-16: runbooks live here, not under ops/
-│   ├── token-refresh.md, feed-down.md, reconciliation-mismatch.md, stuck-order.md
-│   ├── kill-switch.md, broker-outage.md, end-of-day-failure.md, llm-outage.md
-│   └── database-recovery.md, tenant-data-request.md, suspected-data-leak.md, incident-template.md
+│   ├── token-refresh.md, feed-down.md, end-of-day-failure.md, llm-outage.md
+│   └── database-recovery.md, suspected-data-leak.md, incident-template.md
 └── research/                 # verified findings per source
 
 ops/

@@ -16,8 +16,7 @@ from typing import Any
 from stocksense_agents.facts import belief_facts
 from stocksense_agents.narrator import Fact, narrate
 from stocksense_auditor.beliefs import load_histories
-from stocksense_auditor.eod import load_production, run_eod, symbols_with_daily_bars
-from stocksense_auditor.reconciliation import reconcile_positions
+from stocksense_auditor.eod import catch_up, load_production, run_eod, symbols_with_daily_bars
 from stocksense_auditor.sentinel_job import run_sentinel
 from stocksense_clock import IST, LiveClock, load_holidays
 from stocksense_config import Settings
@@ -28,14 +27,12 @@ from stocksense_data_access import (
     BeliefRepository,
     PostgresPool,
     RedisClient,
-    TradingRepository,
 )
 from stocksense_events import EventProducer
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
 from stocksense_price_scout.main import build_client, load_universe
 from stocksense_price_scout.refresh import RefreshResult, refresh_daily
 from stocksense_tenancy import TenantContext
-from stocksense_trading.platform_switch import read_platform_switch
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
@@ -149,6 +146,12 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
         histories = await load_histories(
             BarsRepository(pool), symbols, until=clock.now() + timedelta(days=1)
         )
+        production = load_production(PRODUCTION_PATH)
+        # Sessions missed while the machine or the worker was off are issued first, oldest first,
+        # so the record has no holes and today's fit sees every matured outcome.
+        caught_up = await catch_up(
+            as_of, pool=pool, holidays=holidays, production=production, histories=histories
+        )
         redis = RedisClient(settings.redis_url)
         # A real producer, so the day's evidence, fit and forecasts reach the live belief engine
         # and everything else listening. The bus being down must not stop the day's cycle, which
@@ -167,7 +170,7 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
                 as_of,
                 pool=pool,
                 holidays=holidays,
-                production=load_production(PRODUCTION_PATH),
+                production=production,
                 producer=producer,
                 report_dir=REPORTS_DIR,
                 known_time=clock.now(),
@@ -180,7 +183,6 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
             if producer is not None:
                 await producer.stop()
             await redis.close()
-        reconciliation = await reconcile_positions(TradingRepository(pool), ctx, clock.now())
     finally:
         await pool.close()
     return {
@@ -191,29 +193,8 @@ async def run_eod_for_day(as_of_iso: str | None) -> dict[str, Any]:
         "drift_signals": len(summary.drift),
         "failed": len(summary.failed),
         "alerts": sentinel["alerts"],
-        "reconciliation_mismatches": len(reconciliation),
+        "caught_up": [d.isoformat() for d in caught_up],
     }
-
-
-@activity.defn(name="propose_trades_for_day")
-async def propose_trades_for_day(as_of_iso: str) -> dict[str, Any]:
-    """Turn the day's beliefs into risk-checked proposals for the owner workspace (see the note in
-    `run_eod_for_day`). Returns the tenant and the ids awaiting approval, so the workflow can start
-    each approval workflow for the right tenant."""
-    from stocksense_auditor.trading_job import propose_trades
-
-    settings = _settings()
-    ctx = settings.owner_context()
-    pool = PostgresPool(settings.postgres_dsn)
-    await pool.open()
-    redis = RedisClient(settings.redis_url)
-    try:
-        platform = await read_platform_switch(redis)  # unreadable counts as halted
-        created = await propose_trades(pool, ctx, LiveClock().now(), platform=platform)
-    finally:
-        await redis.close()
-        await pool.close()
-    return {"tenant_id": str(ctx.tenant_id), "proposal_ids": [c.proposal_id for c in created]}
 
 
 @activity.defn(name="gather_belief_facts")
@@ -276,7 +257,6 @@ __all__ = [
     "AnalysisRequest",
     "gather_belief_facts",
     "narrate_analysis",
-    "propose_trades_for_day",
     "run_eod_for_day",
     "save_analysis_report",
 ]

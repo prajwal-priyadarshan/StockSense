@@ -35,6 +35,11 @@ export function CalibrationPage() {
     return horizon === "all" ? all : all.filter((w) => w.horizon === horizon);
   }, [calibration.data, horizon]);
 
+  const comparisons = useMemo(() => {
+    const all = calibration.data?.comparisons ?? [];
+    return horizon === "all" ? all : all.filter((c) => c.horizon === horizon);
+  }, [calibration.data, horizon]);
+
   if (calibration.isLoading) return <LoadingBlock height={420} label="Loading calibration" />;
 
   if (calibration.isError) {
@@ -48,26 +53,74 @@ export function CalibrationPage() {
 
   return (
     <div>
-      <h1 style={{ fontSize: "var(--fs-xl)" }}>Calibration</h1>
+      <div className="page-head">
+        <h1 className="page-title">Track record</h1>
+        <span className="stat">{withSampleSize("resolved forecasts", calibration.data.resolved_forecasts)}</span>
+      </div>
+
+      <div className="toolbar">
+        <label className="inline-field">
+          <span className="muted">Horizon</span>
+          <select
+            value={horizon}
+            onChange={(e) => setHorizon(e.target.value === "all" ? "all" : Number(e.target.value))}
+          >
+            <option value="all">All</option>
+            {horizons.map((h) => (
+              <option key={h} value={h}>
+                {h}d
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {comparisons.length > 0 && (
+        <section className="block">
+          <h2 className="section-title">Do the beliefs beat the plain model?</h2>
+          <p className="muted">
+            Only forecasts both made for the same stock and date. Brier score: lower is better, so a negative
+            difference favours the belief.
+          </p>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Against</th>
+                  <th scope="col">Horizon</th>
+                  <th scope="col">Window</th>
+                  <th scope="col" className="numeric">n</th>
+                  <th scope="col" className="numeric">Belief</th>
+                  <th scope="col" className="numeric">Model</th>
+                  <th scope="col" className="numeric">Difference</th>
+                  <th scope="col" className="numeric">Days belief better</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comparisons.map((c) => (
+                  <tr key={`${c.baseline}-${c.horizon}-${c.window}`}>
+                    <td>{c.baseline}</td>
+                    <td className="numeric">{c.horizon}d</td>
+                    <td>{windowLabel(c.window)}</td>
+                    <td className="numeric">{c.n}</td>
+                    <td className="numeric">{c.belief_brier.toFixed(4)}</td>
+                    <td className="numeric">{c.baseline_brier.toFixed(4)}</td>
+                    <td className={`numeric ${c.difference < 0 ? "up" : c.difference > 0 ? "down" : ""}`}>
+                      {`${c.difference > 0 ? "+" : ""}${c.difference.toFixed(4)}`}
+                    </td>
+                    <td className="numeric">{`${c.sessions_better} of ${c.sessions}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <h2 className="section-title">Each model over its own history</h2>
       <p className="muted">
-        {withSampleSize("resolved forecasts", calibration.data.resolved_forecasts)}
+        The models started on different dates, so do not compare scores between rows here.
       </p>
-
-      <label style={{ display: "block", marginBottom: "var(--s-3)" }}>
-        <span className="muted">Horizon</span>{" "}
-        <select
-          value={horizon}
-          onChange={(e) => setHorizon(e.target.value === "all" ? "all" : Number(e.target.value))}
-        >
-          <option value="all">All</option>
-          {horizons.map((h) => (
-            <option key={h} value={h}>
-              {h}d
-            </option>
-          ))}
-        </select>
-      </label>
-
       <div className="table-scroll">
         <table>
           <thead>
@@ -113,9 +166,9 @@ export function CalibrationPage() {
         </table>
       </div>
 
-      <section style={{ marginTop: "var(--s-6)" }}>
-        <h2 style={{ fontSize: "var(--fs-lg)" }}>Reliability diagram</h2>
-        <p className="muted" title={copy.notComputedYet}>
+      <section className="block">
+        <h2 className="section-title">Reliability diagram</h2>
+        <p className="muted card" title={copy.notComputedYet}>
           {"—"} the API does not return per-bucket reliability data yet, only the headline
           coverage figures in the table above.
         </p>
@@ -133,8 +186,8 @@ function ReliabilitySection() {
   const reliability = useReliability();
   const data = reliability.data;
   return (
-    <section style={{ marginTop: "var(--s-5)" }}>
-      <h2 style={{ fontSize: "var(--fs-lg)" }}>Evidence source reliability</h2>
+    <section className="block">
+      <h2 className="section-title">Evidence source reliability</h2>
       {reliability.isLoading && <LoadingBlock height={80} label="Loading reliability" />}
       {reliability.isError && (
         <ErrorState
@@ -169,7 +222,7 @@ function ReliabilitySection() {
               ))}
             </tbody>
           </table>
-          <p className="muted">
+          <p className="muted note">
             Tempering by horizon:{" "}
             {data.tempering.map((t) => `${t.horizon} sessions ${t.tau.toFixed(2)}`).join(", ")}. A value near
             0 means the evidence adds little over the model alone. Regime-conditioned weights are not built yet.

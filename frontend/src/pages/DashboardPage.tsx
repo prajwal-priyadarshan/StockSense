@@ -7,7 +7,6 @@ import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
 import { ScenarioBar } from "../components/data/ScenarioBar";
-import { RegimeChip } from "../components/data/RegimeChip";
 import { formatChange, formatPrice, MISSING } from "../lib/format";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
@@ -19,62 +18,46 @@ const HORIZONS = [1, 5, 20] as const;
 type Horizon = (typeof HORIZONS)[number];
 const DEFAULT_HORIZON: Horizon = 1;
 
-type SortKey = "symbol" | "score";
+type SortKey = "symbol" | "score" | "shift";
 type SortDir = "asc" | "desc";
 
-interface Row extends ScreenerItem {
-  side: "rerate" | "derate";
-}
+type Row = ScreenerItem;
 
 /**
- * UI-SPEC §6.3 Dashboard. The table's data source is GET /v1/screener, not GET /v1/dashboard:
- * `/v1/dashboard` only returns the user's watchlist (3 symbols in this workspace today -
- * `WatchlistRepository.current`), while `/v1/screener` covers every symbol the belief engine has
- * scored - the Nifty 50 universe (ADR-0009) - which is the whole point of this page per the
- * brief: show the real universe, not the cut-down dev tool's handful of symbols.
- *
- * Known, honest gaps versus the spec's column list, all backed by reading the actual response
- * models rather than guessing (see src/types/api.ts's header comment):
- *  - `ScreenerItem` has no company name, LTP, change or timestamp - the gateway doesn't return
- *    them on this endpoint. Last/Change is filled in from GET /v1/dashboard's quotes where the
- *    symbol happens to be on the watchlist too (both are real API data, merged, not invented);
- *    everywhere else it is the missing-value dash per §10.
- *  - Regime has no backend field anywhere yet (checked every schema in api_models.py) - always
- *    "not computed yet".
- *  - The 80% range needs per-symbol forecast quantiles (`GET /v1/stocks/{symbol}`); fetching that
- *    for 50 rows on every poll is not a reasonable trade for this page, so it reads "—" here and
- *    is shown in full on the stock page.
- *  - `no_edge` is returned only as a count, not as a symbol list (`screener.py`), so those
- *    symbols cannot be listed individually; the count is surfaced as its own line instead of
- *    being silently dropped (§1.4 "no edge is a first-class state").
+ * UI-SPEC §6.3 Dashboard. Rows come from GET /v1/screener's `items`: every symbol in the universe
+ * with a belief at the chosen horizon, no-edge ones included, so the table is never empty while
+ * beliefs exist. "Move" is how far the belief moved from the horizon's base rate, which is the
+ * honest measure of "something unusual here"; the default order puts the largest moves first.
+ * Last and Change come from GET /v1/dashboard?scope=universe: the live price when the feed has
+ * one, otherwise the latest daily close, each against the previous session's close.
  */
 export function DashboardPage() {
   const [horizon, setHorizon] = useState<Horizon>(DEFAULT_HORIZON);
   const screener = useScreener(horizon);
-  const dashboard = useDashboardQuotes();
+  const dashboard = useDashboardQuotes(horizon);
   const quotes = dashboard.data?.quotes;
   const watchedSymbols = useMemo(() => (quotes ?? []).map((q) => q.symbol), [quotes]);
   // The live feed opens only after the first snapshot (UI-SPEC §9) and then patches the cache.
   useLiveQuotes(watchedSymbols, dashboard.data !== undefined);
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("symbol");
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const [sortKey, setSortKey] = useState<SortKey>("shift");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
 
   const priceBySymbol = useMemo(() => {
-    const map = new Map<string, { ltp: number; change: number; change_pct: number }>();
+    const map = new Map<string, { ltp: number; change: number; change_pct: number; source?: string }>();
     for (const q of dashboard.data?.quotes ?? []) {
-      map.set(q.symbol, { ltp: q.ltp, change: q.change, change_pct: q.change_pct });
+      map.set(q.symbol, { ltp: q.ltp, change: q.change, change_pct: q.change_pct, source: q.price_source });
     }
     return map;
   }, [dashboard.data]);
 
   const rows: Row[] = useMemo(() => {
     if (!screener.data) return [];
-    const rerate: Row[] = screener.data.rerate.map((r) => ({ ...r, side: "rerate" }));
-    const derate: Row[] = screener.data.derate.map((r) => ({ ...r, side: "derate" }));
-    return [...rerate, ...derate];
+    // `items` lists every symbol; an older gateway only sends the two ranked lists.
+    return screener.data.items ?? [...screener.data.rerate, ...screener.data.derate];
   }, [screener.data]);
+  const withView = rows.filter((r) => !r.no_edge).length;
 
   const visibleRows = useMemo(() => {
     const filtered = search.trim()
@@ -82,6 +65,7 @@ export function DashboardPage() {
       : rows;
     const sorted = [...filtered].sort((a, b) => {
       if (sortKey === "symbol") return a.symbol.localeCompare(b.symbol);
+      if (sortKey === "shift") return (a.shift ?? 0) - (b.shift ?? 0) || b.symbol.localeCompare(a.symbol);
       return a.score - b.score;
     });
     if (sortDir === "desc") sorted.reverse();
@@ -131,15 +115,9 @@ export function DashboardPage() {
   }
 
   const switcher = (
-    <div role="group" aria-label="Horizon" style={{ display: "flex", gap: "var(--s-2)" }}>
+    <div role="group" aria-label="Horizon" className="segmented">
       {HORIZONS.map((h) => (
-        <button
-          key={h}
-          type="button"
-          aria-pressed={h === horizon}
-          onClick={() => setHorizon(h)}
-          style={{ fontWeight: h === horizon ? 600 : 400 }}
-        >
+        <button key={h} type="button" aria-pressed={h === horizon} onClick={() => setHorizon(h)}>
           {`${h}d`}
         </button>
       ))}
@@ -160,8 +138,8 @@ export function DashboardPage() {
     }
     return (
       <div>
-        <div style={{ display: "flex", alignItems: "baseline", gap: "var(--s-4)", marginBottom: "var(--s-3)" }}>
-          <h1 style={{ fontSize: "var(--fs-xl)", margin: 0 }}>Dashboard</h1>
+        <div className="page-head">
+          <h1 className="page-title">Dashboard</h1>
           {switcher}
         </div>
         {body}
@@ -171,32 +149,29 @@ export function DashboardPage() {
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "baseline", gap: "var(--s-4)", marginBottom: "var(--s-3)" }}>
-        <h1 style={{ fontSize: "var(--fs-xl)", margin: 0 }}>Dashboard</h1>
+      <div className="page-head">
+        <h1 className="page-title">Dashboard</h1>
         {switcher}
-        <span className="muted" style={{ fontSize: "var(--fs-sm)" }}>
-          {rows.length} {rows.length === 1 ? "symbol" : "symbols"} with an edge at {horizon}d
-          {screener.data && screener.data.no_edge > 0 && (
-            <> &middot; {screener.data.no_edge} more symbols: {copy.noEdgeShort} (not individually listed)</>
-          )}
-        </span>
+        <div className="stat-row">
+          <span className="stat">
+            {rows.length} {rows.length === 1 ? "symbol" : "symbols"} at {horizon}d
+          </span>
+          <span className={withView > 0 ? "stat stat--accent" : "stat"}>
+            {withView} with an edge, {rows.length - withView} {copy.noEdgeShort}
+          </span>
+        </div>
       </div>
-      <input
-        type="search"
-        placeholder="Search symbol (/)"
-        aria-label="Search symbol"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        style={{
-          marginBottom: "var(--s-3)",
-          padding: "var(--s-2)",
-          border: "var(--border-w) solid var(--border-strong)",
-          borderRadius: "var(--radius)",
-          background: "var(--bg)",
-          color: "var(--text)",
-          width: 240,
-        }}
-      />
+      {withView === 0 && <p className="muted">{copy.screenerAllNoEdge(horizon, rows.length)}</p>}
+      <div className="toolbar">
+        <input
+          type="search"
+          placeholder="Search symbol (/)"
+          aria-label="Search symbol"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ width: 280 }}
+        />
+      </div>
       <div className="table-scroll">
         <table>
           <thead>
@@ -208,9 +183,8 @@ export function DashboardPage() {
               <th className="numeric" scope="col">
                 Change
               </th>
-              <th scope="col">Regime</th>
               <th scope="col">{`${horizon}d view`}</th>
-              <th scope="col">80% range</th>
+              {renderSortableHeader("shift", "Move", true)}
               <th scope="col">Status</th>
               {renderSortableHeader("score", "Score", true)}
             </tr>
@@ -227,20 +201,21 @@ export function DashboardPage() {
                     if (e.key === "Enter") navigate(`/stocks/${row.symbol}`);
                   }}
                 >
-                  <td>{row.symbol}</td>
-                  <td className="numeric">{price ? formatPrice(price.ltp) : MISSING}</td>
+                  <td style={{ fontWeight: 500 }}>{row.symbol}</td>
+                  <td className="numeric" title={price?.source === "close" ? "last close" : undefined}>
+                    {price ? formatPrice(price.ltp) : MISSING}
+                  </td>
                   <td className={`numeric ${price ? (price.change >= 0 ? "up" : "down") : ""}`}>
                     {price ? formatChange(price.change, price.change_pct) : MISSING}
                   </td>
                   <td>
-                    <RegimeChip value={null} />
-                  </td>
-                  <td>
                     <ScenarioBar probs={row.probabilities} />
                   </td>
-                  <td className="numeric faint">{MISSING}</td>
-                  <td>{row.no_edge ? copy.noEdgeShort : ""}</td>
-                  <td className="numeric">{row.score.toFixed(3)}</td>
+                  <td className="numeric">{row.shift === undefined ? MISSING : `${(row.shift * 100).toFixed(1)} pts`}</td>
+                  <td title={row.no_edge ? row.reasons.join("; ") : undefined}>
+                    {row.no_edge ? copy.noEdgeShort : "edge"}
+                  </td>
+                  <td className={`numeric ${row.score > 0 ? "up" : row.score < 0 ? "down" : ""}`}>{row.score.toFixed(3)}</td>
                 </tr>
               );
             })}

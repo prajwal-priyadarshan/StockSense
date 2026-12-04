@@ -58,27 +58,15 @@ export function AlertsPage() {
 
   return (
     <div>
-      <h1 style={{ fontSize: "var(--fs-xl)" }}>Alerts</h1>
-
-      <div role="tablist" aria-label="Alerts sections" style={{ display: "flex", gap: "var(--s-3)", marginBottom: "var(--s-4)" }}>
-        {(["notifications", "rules"] as Tab[]).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            style={{
-              background: "none",
-              border: "none",
-              borderBottom: tab === t ? "2px solid var(--accent)" : "2px solid transparent",
-              padding: "var(--s-2) 0",
-              cursor: "pointer",
-              color: tab === t ? "var(--text)" : "var(--text-muted)",
-            }}
-          >
-            {t === "notifications" ? "Notifications" : "Rules"}
-          </button>
-        ))}
+      <div className="page-head">
+        <h1 className="page-title">Alerts</h1>
+        <div role="tablist" aria-label="Alerts sections" className="segmented">
+          {(["notifications", "rules"] as Tab[]).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+              {t === "notifications" ? "Notifications" : "Rules"}
+            </button>
+          ))}
+        </div>
       </div>
 
       {tab === "notifications" && (
@@ -134,21 +122,21 @@ export function AlertsPage() {
               e.preventDefault();
               handleCreate();
             }}
-            style={{ display: "flex", flexDirection: "column", gap: "var(--s-3)", maxWidth: 480 }}
+            className="card rule-form"
           >
-            <label>
+            <label className="field">
               <span className="muted">Rule id</span>
               <input
                 required
                 pattern="^[a-z0-9][a-z0-9_-]*$"
                 value={ruleId}
                 onChange={(e) => setRuleId(e.target.value)}
-                style={{ display: "block", width: "100%" }}
+               
               />
             </label>
-            <label>
+            <label className="field">
               <span className="muted">Scope / condition</span>
-              <select value={metric} onChange={(e) => setMetric(e.target.value)} style={{ display: "block", width: "100%" }}>
+              <select value={metric} onChange={(e) => setMetric(e.target.value)}>
                 {METRICS.map((m) => (
                   <option key={m} value={m}>
                     {m.replace("belief.", "").replace(".", "")}
@@ -156,12 +144,12 @@ export function AlertsPage() {
                 ))}
               </select>
             </label>
-            <label>
+            <label className="field">
               <span className="muted">Horizon (sessions)</span>
               <select
                 value={horizon}
                 onChange={(e) => setHorizon(Number(e.target.value))}
-                style={{ display: "block", width: "100%" }}
+               
               >
                 {HORIZONS.map((h) => (
                   <option key={h} value={h}>
@@ -170,9 +158,9 @@ export function AlertsPage() {
                 ))}
               </select>
             </label>
-            <label>
+            <label className="field">
               <span className="muted">Operator</span>
-              <select value={op} onChange={(e) => setOp(e.target.value)} style={{ display: "block", width: "100%" }}>
+              <select value={op} onChange={(e) => setOp(e.target.value)}>
                 {OPERATORS.map((o) => (
                   <option key={o} value={o}>
                     {o}
@@ -180,7 +168,7 @@ export function AlertsPage() {
                 ))}
               </select>
             </label>
-            <label>
+            <label className="field">
               <span className="muted">Threshold (0-1)</span>
               <input
                 type="number"
@@ -189,22 +177,22 @@ export function AlertsPage() {
                 max="1"
                 value={threshold}
                 onChange={(e) => setThreshold(e.target.value)}
-                style={{ display: "block", width: "100%" }}
+               
               />
             </label>
-            <label>
+            <label className="field">
               <span className="muted">Severity</span>
               <select
                 value={severity}
                 onChange={(e) => setSeverity(e.target.value as typeof severity)}
-                style={{ display: "block", width: "100%" }}
+               
               >
                 <option value="info">info</option>
                 <option value="warning">warning</option>
                 <option value="critical">critical</option>
               </select>
             </label>
-            <label>
+            <label className="field">
               <span className="muted">Cooldown (hours)</span>
               <input
                 type="number"
@@ -212,11 +200,11 @@ export function AlertsPage() {
                 step="1"
                 value={cooldownHours}
                 onChange={(e) => setCooldownHours(e.target.value)}
-                style={{ display: "block", width: "100%" }}
+               
               />
             </label>
 
-            <p className="muted">{sentence}</p>
+            <p className="rule-sentence">{sentence}</p>
 
             {createRule.isError && (
               <p role="alert" className="down">
@@ -230,8 +218,8 @@ export function AlertsPage() {
           </form>
 
           {created.length > 0 && (
-            <div style={{ marginTop: "var(--s-5)" }}>
-              <h2 style={{ fontSize: "var(--fs-lg)" }}>Created this session</h2>
+            <div className="card" style={{ marginTop: "var(--s-5)" }}>
+              <h2 className="section-title">Created this session</h2>
               <p className="muted">
                 The API has no endpoint to list saved rules, so this is only what you created just
                 now, not the full persisted set.

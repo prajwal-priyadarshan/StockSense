@@ -10,13 +10,15 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Tracer
 
 
-def configure_tracing(service: str, otlp_endpoint: str) -> TracerProvider:
+def configure_tracing(service: str, otlp_endpoint: str | None) -> TracerProvider:
     """Install a global `TracerProvider` exporting spans to `otlp_endpoint` (the collector).
 
-    `otlp_endpoint` is the full traces path, e.g. `http://localhost:4318/v1/traces`.
+    `otlp_endpoint` is the full traces path, e.g. `http://localhost:4318/v1/traces`. With None the
+    provider still records trace ids for logs but exports nothing, so no collector is needed.
     """
     provider = TracerProvider(resource=Resource.create({SERVICE_NAME: service}))
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=otlp_endpoint)))
+    if otlp_endpoint:
+        provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=otlp_endpoint)))
     trace.set_tracer_provider(provider)
     return provider
 

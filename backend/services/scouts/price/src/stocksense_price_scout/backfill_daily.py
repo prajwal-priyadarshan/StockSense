@@ -32,6 +32,19 @@ def parse_daily_candle(row: dict[str, Any], symbol: Symbol) -> Bar:
     )
 
 
+async def fetch_daily_bars(
+    client: MarketDataClient,
+    instrument_token: int,
+    symbol: Symbol,
+    from_date: date,
+    to_date: date,
+) -> list[Bar]:
+    candles = await asyncio.to_thread(
+        client.historical_data, instrument_token, from_date, to_date, "day"
+    )
+    return [parse_daily_candle(row, symbol) for row in candles]
+
+
 async def backfill_daily(
     client: MarketDataClient,
     bars_repo: BarsRepository,
@@ -46,11 +59,7 @@ async def backfill_daily(
     close, not "whenever this backfill happened to run" — so replays stay honest about what was
     actually knowable at each point in time (PHASE-02 §6.3.4).
     """
-    candles = await asyncio.to_thread(
-        client.historical_data, instrument_token, from_date, to_date, "day"
-    )
-    count = 0
-    for row in candles:
-        await bars_repo.write_bar("1d", parse_daily_candle(row, symbol))
-        count += 1
-    return count
+    bars = await fetch_daily_bars(client, instrument_token, symbol, from_date, to_date)
+    for bar in bars:
+        await bars_repo.write_bar("1d", bar)
+    return len(bars)

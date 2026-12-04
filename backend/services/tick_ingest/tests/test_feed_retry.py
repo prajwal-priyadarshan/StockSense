@@ -118,7 +118,7 @@ def test_start_survives_a_failed_broker_login_and_reports_the_feed_down(
         (),
         {
             "stocksense_env": type("E", (), {"value": "local"})(),
-            "otel_exporter_otlp_traces_endpoint": None,
+            "tracing_endpoint": None,
         },
     )()  # type: ignore[assignment]
     state.clock = _Clock()  # type: ignore[assignment]

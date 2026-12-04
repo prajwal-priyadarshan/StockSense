@@ -5,9 +5,9 @@ export function ErrorState({ detail, onRetry }: { detail: string; onRetry: () =>
     <div
       role="alert"
       style={{
-        padding: "var(--s-4)",
-        border: "var(--border-w) solid var(--border)",
-        borderRadius: "var(--radius)",
+        padding: "var(--s-5)",
+        border: "var(--border-w) solid var(--down)",
+        borderRadius: "var(--radius-lg)",
         background: "var(--bg-subtle)",
       }}
     >

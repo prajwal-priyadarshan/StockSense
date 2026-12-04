@@ -38,6 +38,10 @@ class QuoteModel(BaseModel):
     realized_vol: float | None = None
     volume_z_score: float | None = None
     belief: BeliefSummaryModel | None = None
+    # "live" when the price is the feed's last trade; "close" when it is the latest daily close
+    # (after hours, or with the feed off). `price_as_of` is when that price was set.
+    price_source: str = "live"
+    price_as_of: datetime | None = None
 
 
 class BarModel(BaseModel):
@@ -121,6 +125,9 @@ class ScreenerItem(BaseModel):
     probabilities: dict[str, float]
     no_edge: bool
     reasons: list[str]
+    # How far the belief moved from the horizon's base rate: the largest absolute difference
+    # between a scenario's probability and its prior. 0 means "nothing unusual".
+    shift: float = 0.0
 
 
 class ScreenerResponse(BaseModel):
@@ -130,6 +137,9 @@ class ScreenerResponse(BaseModel):
     rerate: list[ScreenerItem]
     derate: list[ScreenerItem]
     no_edge: int
+    # Every symbol with a belief at this horizon, no-edge ones included, largest shift first, so
+    # a page built on it is never empty when beliefs exist.
+    items: list[ScreenerItem] = []
 
 
 class StockPageResponse(BaseModel):
@@ -156,11 +166,29 @@ class CalibrationWindowModel(BaseModel):
     mean_brier: float
 
 
+class CalibrationComparisonModel(BaseModel):
+    """The belief against another model on identical forecasts. `difference` is belief Brier
+    minus model Brier: negative means the belief did better."""
+
+    model_config = ConfigDict(frozen=True)
+
+    baseline: str
+    horizon: int
+    window: int
+    n: int
+    sessions: int
+    belief_brier: float
+    baseline_brier: float
+    difference: float
+    sessions_better: int
+
+
 class CalibrationResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     resolved_forecasts: int
     windows: list[CalibrationWindowModel]
+    comparisons: list[CalibrationComparisonModel] = []
 
 
 class ReliabilityItem(BaseModel):
@@ -202,11 +230,21 @@ class WatchlistUpdateRequest(BaseModel):
     symbols: list[str]
 
 
+class MarketRegimeModel(BaseModel):
+    """The market's regime as of the latest live daily run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str  # "calm" or "volatile", relative to the history fitted
+    probability: float
+    as_of: date
+    annualised_vol: float
+
+
 class SystemStatusResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     feed_status: str
     market_session: str
     source_health: dict[str, str]
-    # `paper` unless the deployment is configured live; every trading surface shows it (I-12).
-    trading_mode: str = "paper"
+    regime: MarketRegimeModel | None = None

@@ -10,7 +10,6 @@ Location: `backend/services/tick_ingest` (a service in the uv workspace).
 | Module | Purpose |
 |---|---|
 | `archive.py` | Raw tick archive: batches ticks and periodically flushes them to the object store (PHASE-02 §6.4.6). Optional — only needed for tick-level replay/audit beyon... |
-| `broker_auth.py` | Broker login flow and encrypted access-token storage (PHASE-02 §6.1). |
 | `connection_manager.py` | KiteTicker WebSocket connection manager (PHASE-02 §6.4.1). |
 | `feed_factory.py` | Selects and builds the live tick feed for the configured market-data provider (ADR-0012). |
 | `feed_status.py` | Publishes broker feed health to the `status:feed` hash (PHASE-02 §6.1.2, §6.4.5). The gateway's `/v1/system/status` reads `status` from it; `updated_at` lets... |
@@ -33,4 +32,4 @@ uv run pytest services/tick_ingest/tests
 
 A `Dockerfile` is provided. From `backend/` (the build context): `docker build -f services/tick_ingest/Dockerfile .`
 
-Project-level gaps for this component are tracked in [`REMAINING-WORK.md`](../../../REMAINING-WORK.md).
+The project plan, including what is left for this component, is [`MULTI-AGENT-PLATFORM-PLAN.md`](../../../docs/MULTI-AGENT-PLATFORM-PLAN.md).

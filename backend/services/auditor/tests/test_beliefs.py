@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from stocksense_auditor.beliefs import HORIZONS, build_history, labelled_sessions
+from stocksense_belief.evidence import MIN_HISTORY
 
 
 @dataclass(frozen=True)
@@ -73,3 +74,22 @@ def test_more_matured_history_adds_sessions_and_never_removes_them() -> None:
     assert len(late) > len(early)
     # Sessions are grouped by horizon, so compare as multisets: nothing already fitted disappears.
     assert Counter(early) <= Counter(late)
+
+
+def test_sessions_touched_by_a_price_jump_are_left_out_of_the_fit() -> None:
+    bars = _bars(420, seed=4)
+    halved = [
+        _Bar(b.bar_start, b.open / 2, b.close / 2, b.volume) if i >= 200 else b
+        for i, b in enumerate(bars)
+    ]
+    clean = build_history("AAA", bars)
+    split = build_history("AAA", halved)
+    cutoff = clean.dates[-1]
+    for h in HORIZONS:
+        kept = [s for s in labelled_sessions({"AAA": split}, cutoff) if s.horizon == h]
+        full = [s for s in labelled_sessions({"AAA": clean}, cutoff) if s.horizon == h]
+        # Dropped: the h sessions whose outcome straddles the step and MIN_HISTORY from it on.
+        assert len(full) - len(kept) == h + MIN_HISTORY
+    # Before the step is known, nothing is dropped.
+    early = clean.dates[199]
+    assert labelled_sessions({"AAA": split}, early) == labelled_sessions({"AAA": clean}, early)

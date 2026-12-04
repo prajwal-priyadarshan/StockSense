@@ -6,6 +6,9 @@ service). Candidate sources are noted in `docs/research/nse-libraries.md` (`nsel
 wired here — this module implements the storage shape and adjustment-factor math only; the actual
 data source is a follow-up, in the spirit of Phase 00's `[VERIFY]` convention for unresolved
 external facts.
+
+Not used with Angel One: its history is already adjusted for splits and bonuses (see
+`refresh.py`), so applying these factors on top would adjust twice.
 """
 
 from __future__ import annotations

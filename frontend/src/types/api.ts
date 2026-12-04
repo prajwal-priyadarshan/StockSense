@@ -38,6 +38,9 @@ export interface Quote {
   realized_vol: number | null;
   volume_z_score: number | null;
   belief: BeliefSummary | null;
+  /** "live" for the feed's last trade, "close" for the latest daily close. */
+  price_source?: "live" | "close" | string;
+  price_as_of?: string | null;
 }
 
 export interface Bar {
@@ -107,14 +110,18 @@ export interface ScreenerItem {
   probabilities: ScenarioProbs;
   no_edge: boolean;
   reasons: string[];
+  /** Largest move of any scenario away from its base rate (0 = nothing unusual). */
+  shift?: number;
 }
 
 export interface ScreenerResponse {
   horizon: number;
   rerate: ScreenerItem[];
   derate: ScreenerItem[];
-  /** Count only - the backend does not return which symbols these are (screener.py §PHASE-04). */
+  /** How many beliefs at this horizon are no edge. */
   no_edge: number;
+  /** Every symbol with a belief at this horizon, no-edge included, largest shift first. */
+  items?: ScreenerItem[];
 }
 
 export interface StockPageResponse {
@@ -138,8 +145,22 @@ export interface CalibrationWindow {
   mean_brier: number;
 }
 
+/** The belief against another model on identical forecasts; a negative difference favours it. */
+export interface CalibrationComparison {
+  baseline: string;
+  horizon: number;
+  window: number;
+  n: number;
+  sessions: number;
+  belief_brier: number;
+  baseline_brier: number;
+  difference: number;
+  sessions_better: number;
+}
+
 export interface CalibrationResponse {
   resolved_forecasts: number;
+  comparisons?: CalibrationComparison[];
   windows: CalibrationWindow[];
 }
 
@@ -151,7 +172,8 @@ export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;
   source_health: Record<string, string>;
-  trading_mode?: "paper" | "live" | string;
+  /** The market's regime from the latest live daily run, or null before the first one. */
+  regime?: { label: string; probability: number; as_of: string; annualised_vol: number } | null;
 }
 
 // ---- alerts.py ----------------------------------------------------------------------------------
@@ -165,43 +187,6 @@ export interface AlertItem {
   fired_at: string;
   causes: unknown;
   acknowledged: boolean;
-}
-
-// ---- trading.py -----------------------------------------------------------------------------
-
-export interface Proposal {
-  proposal_id: string;
-  symbol: string;
-  side: string;
-  horizon: number;
-  quantity: number;
-  limit_price: number;
-  notional: number;
-  state: string;
-  policy_version: string;
-  rationale: Record<string, unknown>;
-  risk_results: unknown;
-  proposal_sanity: { check: string; action: string; factor: number }[];
-  expires_at: string;
-  decided_by: string | null;
-}
-
-export interface OrderSummary {
-  client_order_id: string;
-  proposal_id: string;
-  symbol: string;
-  side: string;
-  quantity: number;
-  state: string;
-  filled_quantity: number;
-  average_price: number | null;
-}
-
-export interface KillSwitchState {
-  active: boolean;
-  reason?: string;
-  by?: string;
-  at?: string;
 }
 
 // ---- chat.py --------------------------------------------------------------------------------

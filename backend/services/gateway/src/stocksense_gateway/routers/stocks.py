@@ -1,5 +1,5 @@
-"""GET /v1/stocks/{symbol} - quote, bars and open forecasts (TRD §7.1; evidence and beliefs are
-added by later phases).
+"""GET /v1/stocks/{symbol} - quote, bars, open forecasts and beliefs (TRD §7.1). The quote falls
+back to the latest daily close when there is no live price, so a stock is viewable after hours.
 """
 
 from __future__ import annotations
@@ -15,9 +15,10 @@ from stocksense_schemas import (
     BeliefModel,
     EvidenceModel,
     ForecastModel,
-    QuoteModel,
     StockPageResponse,
 )
+
+from stocksense_gateway.quotes import build_quote
 
 router = APIRouter()
 
@@ -27,24 +28,18 @@ async def get_stock_page(symbol: str, request: Request) -> StockPageResponse:
     state = request.app.state.app_state
     normalised = symbol.upper()
 
-    raw_quote = await state.live_state.get_quote(normalised)
-    if not raw_quote:
-        raise HTTPException(status_code=404, detail=f"no live quote for {normalised}")
-
     now = state.clock.now()
+    quote = await build_quote(state, normalised, now)
+    if quote is None:
+        raise HTTPException(status_code=404, detail=f"no price for {normalised}")
+
     bars = await state.bars_repo.read_bars("1m", Symbol(normalised), now - timedelta(hours=1), now)
     open_forecasts = await state.forecasts_repo.latest_for_symbol(normalised)
     beliefs = await state.beliefs_repo.latest_beliefs(normalised)
 
     return StockPageResponse(
         symbol=normalised,
-        quote=QuoteModel(
-            symbol=normalised,
-            ltp=float(raw_quote.get("ltp", 0)),
-            change=0.0,
-            change_pct=0.0,
-            volume=int(raw_quote.get("volume", 0)),
-        ),
+        quote=quote,
         bars_1m=[
             BarModel(
                 bar_start=bar.bar_start,

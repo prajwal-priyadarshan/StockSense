@@ -24,7 +24,7 @@ class RuleIn(BaseModel):
     expression: str = Field(min_length=3, max_length=120)
     severity: str = Field(default="warning", pattern="^(info|warning|critical)$")
     cooldown_hours: float = Field(default=24.0, ge=0.0, le=24.0 * 30)
-    scope: str = Field(default="universe", pattern="^(universe|watchlist|holdings)$")
+    scope: str = Field(default="universe", pattern="^(universe|watchlist)$")
 
 
 @router.post("/alert-rules", status_code=201)
@@ -94,7 +94,7 @@ class RuleUpdate(BaseModel):
     expression: str = Field(min_length=3, max_length=120)
     severity: str = Field(default="warning", pattern="^(info|warning|critical)$")
     cooldown_hours: float = Field(default=24.0, ge=0.0, le=24.0 * 30)
-    scope: str = Field(default="universe", pattern="^(universe|watchlist|holdings)$")
+    scope: str = Field(default="universe", pattern="^(universe|watchlist)$")
 
 
 @router.put("/alerts/rules/{rule_id}")

@@ -13,4 +13,6 @@ COPY services ./services
 RUN uv sync --frozen --package stocksense_push
 
 EXPOSE 8003
+# Inside a container the port must be reachable from outside it.
+ENV BIND_HOST=0.0.0.0
 CMD ["uv", "run", "--package", "stocksense_push", "python", "-m", "stocksense_push.main"]

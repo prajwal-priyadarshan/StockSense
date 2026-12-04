@@ -23,15 +23,25 @@ export function useLiveQuotes(symbols: readonly string[], enabled: boolean): voi
       onResync: () => void client.invalidateQueries({ queryKey: ["dashboard"] }),
       onMessage: (message: LiveMessage) => {
         if (message.type !== "quote") return;
-        client.setQueryData<DashboardResponse>(["dashboard"], (current) =>
+        // Every horizon's dashboard cache. The day's change stays measured against the previous
+        // close the server used: previous close = old price - old change.
+        client.setQueriesData<DashboardResponse>({ queryKey: ["dashboard"] }, (current) =>
           current
             ? {
                 ...current,
-                quotes: current.quotes.map((q) =>
-                  q.symbol === message.symbol
-                    ? { ...q, ltp: message.ltp, change_pct: message.chg, volume: message.vol }
-                    : q,
-                ),
+                quotes: current.quotes.map((q) => {
+                  if (q.symbol !== message.symbol) return q;
+                  const previous = q.ltp - q.change;
+                  const change = message.ltp - previous;
+                  return {
+                    ...q,
+                    ltp: message.ltp,
+                    change,
+                    change_pct: previous ? (change / previous) * 100 : 0,
+                    volume: message.vol,
+                    price_source: "live",
+                  };
+                }),
               }
             : current,
         );

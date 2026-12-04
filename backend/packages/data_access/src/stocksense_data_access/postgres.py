@@ -6,6 +6,31 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import asyncpg
+from stocksense_observability.metrics import counter
+
+TENANT_CONTEXT_MISSING = counter(
+    "tenant_context_missing_total",
+    "Queries on tenant tables that ran without a tenant context. Row-level security refused them; "
+    "any value above zero is a code path that forgot with_tenant.",
+)
+
+
+def _is_missing_tenant_context(exc: asyncpg.PostgresError) -> bool:
+    """A fresh connection has no `app.tenant_id` at all; a reused one has it as an empty string."""
+    message = str(exc)
+    if isinstance(exc, asyncpg.UndefinedObjectError):
+        return "app.tenant_id" in message
+    return isinstance(exc, asyncpg.InvalidTextRepresentationError) and 'uuid: ""' in message
+
+
+@asynccontextmanager
+async def _counting_missing_context() -> AsyncIterator[None]:
+    try:
+        yield
+    except asyncpg.PostgresError as exc:
+        if _is_missing_tenant_context(exc):
+            TENANT_CONTEXT_MISSING.inc()
+        raise
 
 
 class PostgresPool:
@@ -36,12 +61,12 @@ class PostgresPool:
 
     @asynccontextmanager
     async def connection(self) -> AsyncIterator[asyncpg.pool.PoolConnectionProxy]:
-        async with self.raw.acquire() as conn:
+        async with _counting_missing_context(), self.raw.acquire() as conn:
             yield conn
 
     @asynccontextmanager
     async def transaction(self) -> AsyncIterator[asyncpg.pool.PoolConnectionProxy]:
-        async with self.raw.acquire() as conn, conn.transaction():
+        async with _counting_missing_context(), self.raw.acquire() as conn, conn.transaction():
             yield conn
 
     async def ping(self) -> None:

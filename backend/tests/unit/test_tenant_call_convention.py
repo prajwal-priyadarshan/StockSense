@@ -18,7 +18,6 @@ from stocksense_data_access import (
     AlertsRepository,
     AnalysisReportsRepository,
     ConversationsRepository,
-    TradingRepository,
     WatchlistRepository,
 )
 from stocksense_tenancy import TenantContext
@@ -27,13 +26,11 @@ TENANT_REPOSITORIES = [
     AlertsRepository,
     AnalysisReportsRepository,
     ConversationsRepository,
-    TradingRepository,
     WatchlistRepository,
 ]
 
 # (class name, method) -> why it is allowed to take no context.
 CROSS_TENANT_METHODS: dict[tuple[str, str], str] = {
-    ("TradingRepository", "market_snapshot"): "reads market.bars_1d only, a shared class S table",
     ("WatchlistRepository", "active_symbols_by_tenant"): (
         "the tick ingestor's union over active workspaces; goes through "
         "platform.active_watchlist_symbols, which returns only (workspace, symbol)"
@@ -72,4 +69,4 @@ def test_every_public_method_takes_a_tenant_context_first(repo: type) -> None:
 
 def test_the_convention_test_sees_methods() -> None:
     """Guards the guard: an empty method list would make the test above pass for nothing."""
-    assert sum(len(_public_methods(r)) for r in TENANT_REPOSITORIES) >= 30
+    assert sum(len(_public_methods(r)) for r in TENANT_REPOSITORIES) >= 15

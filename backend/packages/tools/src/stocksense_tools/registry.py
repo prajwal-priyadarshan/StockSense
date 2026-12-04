@@ -1,9 +1,8 @@
-"""The nine tools an agent may call, and nothing else (F-36).
+"""The eight tools an agent may call, and nothing else (F-36).
 
-Every tool is read-only and typed. None writes, places an order, or reaches outside the data the
-caller may see; each takes the caller's `TenantContext` through `ToolContext`, and the one tool
-that touches tenant-owned data (`get_holdings`) redacts money values unless asked not to. The model
-never supplies a tenant or a path: it supplies the arguments in each tool's schema and the registry
+Every tool is read-only and typed. None writes or reaches outside the data the caller may see;
+each takes the caller's `TenantContext` through `ToolContext`. The model never supplies a tenant
+or a path: it supplies the arguments in each tool's schema and the registry
 validates them. `call_tool` refuses any name not in `TOOL_NAMES`, so an agent that invents a tool
 gets an error, not an action.
 
@@ -63,10 +62,6 @@ class DocumentsPort(Protocol):
     ) -> list[Any]: ...
 
 
-class TradingPort(Protocol):
-    async def positions(self, ctx: TenantContext) -> list[dict[str, Any]]: ...
-
-
 class RankedListsPort(Protocol):
     async def ranked(self, name: str, horizon: int, limit: int) -> list[dict[str, Any]]: ...
 
@@ -80,7 +75,6 @@ class ToolContext:
     live: LivePort
     forecasts: ForecastsPort
     documents: DocumentsPort
-    trading: TradingPort
     lists: RankedListsPort
     symbol_type: Callable[[str], Any] = field(default=lambda s: s)
 
@@ -227,25 +221,6 @@ async def search_documents(c: ToolContext, args: Mapping[str, Any]) -> ToolResul
     return ToolResult("search_documents", data)
 
 
-async def get_holdings(c: ToolContext, args: Mapping[str, Any]) -> ToolResult:
-    """The caller's own positions. Money values are redacted unless `include_values` is true, so
-    a prompt carries what the question needs and no more."""
-    reveal = args.get("include_values", False) is True
-    rows = await c.trading.positions(c.ctx)
-    data = []
-    for r in rows:
-        item: dict[str, Any] = {"symbol": r["symbol"], "quantity": r["quantity"]}
-        if reveal:
-            item["average_price"] = r.get("average_price")
-            item["realised_pnl"] = r.get("realised_pnl")
-        else:
-            item["average_price"] = item["realised_pnl"] = "redacted"
-        data.append(item)
-    return ToolResult(
-        "get_holdings", data, tuple(f"Holds {d['quantity']} {d['symbol']}." for d in data)
-    )
-
-
 async def compare(c: ToolContext, args: Mapping[str, Any]) -> ToolResult:
     symbols = args.get("symbols")
     if not isinstance(symbols, Sequence) or isinstance(symbols, str) or not 2 <= len(symbols) <= 5:
@@ -282,7 +257,6 @@ _TOOLS: Final[dict[str, tuple[Tool, str]]] = {
         search_documents,
         "Search stored news and filings, optionally per symbol.",
     ),
-    "get_holdings": (get_holdings, "Your own positions; money values redacted by default."),
     "compare": (compare, "Compare the beliefs of two to five symbols."),
 }
 TOOL_NAMES: Final[tuple[str, ...]] = tuple(_TOOLS)

@@ -44,9 +44,22 @@ export interface BrokerConnectIn {
   credentials: string;
 }
 
+export interface CalibrationComparisonModel {
+  baseline: string;
+  horizon: number;
+  window: number;
+  n: number;
+  sessions: number;
+  belief_brier: number;
+  baseline_brier: number;
+  difference: number;
+  sessions_better: number;
+}
+
 export interface CalibrationResponse {
   resolved_forecasts: number;
   windows: CalibrationWindowModel[];
+  comparisons?: CalibrationComparisonModel[];
 }
 
 export interface CalibrationWindowModel {
@@ -106,18 +119,19 @@ export interface HTTPValidationError {
   detail?: ValidationError[];
 }
 
-export interface KillSwitchIn {
-  active: boolean;
-  reason: string;
-  password: string;
-}
-
 export interface LoginRequest {
   password: string;
 }
 
 export interface LoginResponse {
   token: string;
+}
+
+export interface MarketRegimeModel {
+  label: string;
+  probability: number;
+  as_of: string;
+  annualised_vol: number;
 }
 
 export interface MeResponse {
@@ -151,6 +165,8 @@ export interface QuoteModel {
   realized_vol?: number | null;
   volume_z_score?: number | null;
   belief?: BeliefSummaryModel | null;
+  price_source?: string;
+  price_as_of?: string | null;
 }
 
 export interface RefreshRequest {
@@ -211,6 +227,7 @@ export interface ScreenerItem {
   probabilities: Record<string, number>;
   no_edge: boolean;
   reasons: string[];
+  shift?: number;
 }
 
 export interface ScreenerResponse {
@@ -218,6 +235,7 @@ export interface ScreenerResponse {
   rerate: ScreenerItem[];
   derate: ScreenerItem[];
   no_edge: number;
+  items?: ScreenerItem[];
 }
 
 export interface SessionCreated {
@@ -240,7 +258,7 @@ export interface SystemStatusResponse {
   feed_status: string;
   market_session: string;
   source_health: Record<string, string>;
-  trading_mode?: string;
+  regime?: MarketRegimeModel | null;
 }
 
 export interface TemperingItem {
@@ -255,12 +273,6 @@ export interface TokenResponse {
   expires_in: number;
   tenant_id: string;
   role: string;
-}
-
-export interface TradingPolicyIn {
-  trading_enabled: boolean;
-  acknowledge_risk?: boolean;
-  limits?: Record<string, number>;
 }
 
 export interface ValidationError {

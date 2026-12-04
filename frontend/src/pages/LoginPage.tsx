@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { BlackHole } from "../components/brand/BlackHole";
+import { Logo } from "../components/brand/Logo";
 import { AUTH_ENABLED } from "../lib/config";
 import { useAuth } from "../lib/AuthContext";
 import { ApiError } from "../lib/apiClient";
@@ -13,8 +15,8 @@ import { copy } from "../copy";
  * separate Register page. The real gateway (`services/gateway/src/stocksense_gateway/routers/
  * auth.py`) is single-user and password-only - `LoginRequest` has no email field, and there is no
  * `/v1/auth/register` route (TRD §7.1: "single-user in v1"). Building an email field or a
- * register page here would be UI that calls nothing. This matches
- * `tools/dev-dashboard/app.js`'s login mechanism (password only, bearer token stored client-side).
+ * register page here would be UI that calls nothing (password only, bearer token stored
+ * client-side).
  */
 export function LoginPage() {
   const { login } = useAuth();
@@ -43,26 +45,24 @@ export function LoginPage() {
   }
 
   return (
-    <div
-      style={{
-        minHeight: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "var(--bg)",
-      }}
-    >
-      <form
-        onSubmit={handleSubmit}
-        style={{ width: 360, display: "flex", flexDirection: "column", gap: "var(--s-3)" }}
-      >
-        <h1 style={{ fontSize: "var(--fs-xl)", margin: 0 }}>StockSense</h1>
+    <div className="auth">
+      <div className="auth-art">
+        <BlackHole centerX={0.7} centerY={0.5} radius={0.2} intensity={0.6} interactive={false} />
+      </div>
+      <form onSubmit={handleSubmit} className="card auth-card">
+        <Link to="/" className="brand" aria-label="StockSense home">
+          <Logo size={26} />
+          StockSense
+        </Link>
+        <h1>
+          Welcome <span className="gradient-text">back</span>
+        </h1>
         {error && (
           <p role="alert" style={{ color: "var(--down)", margin: 0 }}>
             {error}
           </p>
         )}
-        <label style={{ display: "flex", flexDirection: "column", gap: "var(--s-1)" }}>
+        <label>
           <span className="muted">Password</span>
           <input
             type="password"
@@ -70,27 +70,9 @@ export function LoginPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            style={{
-              padding: "var(--s-2)",
-              border: "var(--border-w) solid var(--border-strong)",
-              borderRadius: "var(--radius)",
-              background: "var(--bg)",
-              color: "var(--text)",
-            }}
           />
         </label>
-        <button
-          type="submit"
-          disabled={submitting}
-          style={{
-            padding: "var(--s-2)",
-            border: "var(--border-w) solid var(--border-strong)",
-            borderRadius: "var(--radius)",
-            background: "var(--text)",
-            color: "var(--bg)",
-            cursor: "pointer",
-          }}
-        >
+        <button type="submit" disabled={submitting} className="btn-cta">
           {submitting ? "Signing in…" : "Sign in"}
         </button>
       </form>

@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- One logical change. Link the phase doc or REMAINING-WORK.md item (for example "A-17"). -->
+<!-- One logical change. Link the plan section it implements (docs/MULTI-AGENT-PLATFORM-PLAN.md, for example "Phase 2"). -->
 
 ## Checklist
 
@@ -10,7 +10,7 @@
 - [ ] Clock is injected; no direct system-clock calls
 - [ ] New stored facts are bitemporal (`valid_time` and `known_time`)
 - [ ] Any significant technical decision has an ADR in `docs/adr/`
-- [ ] Phase outcome log and `REMAINING-WORK.md` updated if acceptance criteria were met
+- [ ] Checkboxes in `docs/MULTI-AGENT-PLATFORM-PLAN.md` ticked for what this change completes
 
 ## Testing
 

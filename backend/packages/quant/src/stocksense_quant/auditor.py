@@ -30,6 +30,27 @@ class ResolvedRecord:
     crps: float
     brier: float
     width_80: float
+    symbol: str = ""  # needed only to pair two models' forecasts of the same thing
+
+
+@dataclass(frozen=True)
+class PairedSummary:
+    """One model against another on exactly the same forecasts. `difference` is model Brier minus
+    baseline Brier, so negative means the model did better."""
+
+    model: str
+    baseline: str
+    horizon: int
+    window: int
+    n: int
+    sessions: int
+    model_brier: float
+    baseline_brier: float
+    sessions_better: int  # maturity sessions on which the model's mean Brier was the lower one
+
+    @property
+    def difference(self) -> float:
+        return self.model_brier - self.baseline_brier
 
 
 @dataclass(frozen=True)
@@ -86,6 +107,48 @@ def _last_sessions(members: Sequence[ResolvedRecord], sessions: int) -> list[Res
     dates = sorted({r.maturity_date for r in members})
     keep = set(dates[-sessions:])
     return [r for r in members if r.maturity_date in keep]
+
+
+def paired_summaries(
+    records: Sequence[ResolvedRecord], model: str, windows: Sequence[int]
+) -> list[PairedSummary]:
+    """`model` against every other model, per horizon and window, counting only the forecasts both
+    made for the same symbol and maturity. Models that started on different dates cover different
+    market periods, so their own-history averages must not be compared with each other (B10)."""
+    by_group: dict[tuple[str, int], dict[tuple[str, date], ResolvedRecord]] = {}
+    for record in records:
+        key = (record.symbol, record.maturity_date)
+        by_group.setdefault((record.model, record.horizon), {})[key] = record
+
+    out: list[PairedSummary] = []
+    for (name, horizon), others in sorted(by_group.items()):
+        mine = by_group.get((model, horizon))
+        if name == model or mine is None:
+            continue
+        shared = sorted(set(mine) & set(others), key=lambda k: (k[1], k[0]))
+        if not shared:
+            continue
+        dates = sorted({day for _, day in shared})
+        for window in windows:
+            keep = set(dates[-window:])
+            keys = [k for k in shared if k[1] in keep]
+            daily: dict[date, float] = {}
+            for key in keys:
+                daily[key[1]] = daily.get(key[1], 0.0) + mine[key].brier - others[key].brier
+            out.append(
+                PairedSummary(
+                    model=model,
+                    baseline=name,
+                    horizon=horizon,
+                    window=window,
+                    n=len(keys),
+                    sessions=len(daily),
+                    model_brier=sum(mine[k].brier for k in keys) / len(keys),
+                    baseline_brier=sum(others[k].brier for k in keys) / len(keys),
+                    sessions_better=sum(1 for total in daily.values() if total < 0),
+                )
+            )
+    return out
 
 
 def rolling_summaries(
