@@ -502,7 +502,7 @@ Test folders (`tests/`) belong to the component above them and stay with it.
 | `.../analysts/flow.py` | Flow agent | 4 |
 | `backend/packages/agents/prompts/` (`extract_event@v1.md`, `explain_fundamentals@v1.md`, `critique@v1.md`, `narrate_report@v1.md`) | Versioned prompts, loaded by id and version | 3 |
 | `backend/packages/belief/src/stocksense_belief/sources.py` | Evidence types and half-lives for `regime.*`, `event.*`, `fundamental.*`, `flow.*` | 2 to 4 |
-| `backend/migrations/0034_agent_reports.sql` | `ledger.agent_reports` (one row per agent per run) and `ledger.analysis_runs` stage columns | 2 |
+| `backend/migrations/0034_agent_reports.sql` | `ledger.agent_reports` (one row per agent per run) and the agents and challenges columns of `ledger.analysis_reports` | 2 |
 | `backend/migrations/0035_financials.sql` | `market.financial_results` (quarterly numbers, `known_time`) | 4 |
 | `backend/migrations/0036_flows.sql` | `market.deals`, `market.institutional_flows` | 4 |
 | `backend/migrations/0033_pipeline_runs.sql` | `ledger.pipeline_runs` (step, status, counts, duration) | 1 |
@@ -981,27 +981,36 @@ Total: about 15 weeks. Phases 3 and 4 can overlap.
 
 Backend:
 
-- [ ] `agents/base.py` with the contract in 3.2.
-- [ ] `analysts/technical.py`, `analysts/quant.py`, `analysts/regime.py` wrapping existing code. Regime: fit the HMM on
-  Nifty 50 index daily returns, label states (calm, trending, stressed), emit `regime.*` evidence on state changes.
-- [ ] `analysts/__init__.py` registry; `tests/agents/test_contract.py` checks: point-in-time (perturbing a future bar
-  changes nothing), every evidence item has a source, failures return `no_data`, deterministic output.
-- [ ] Migration `0034_agent_reports.sql`, `agent_reports_repo.py`.
-- [ ] `DeepAnalysisWorkflow` with 7 stages (3.3); analysts run in parallel with `asyncio.gather` over activities; a
-  `progress` query returns per-agent status; a budget-exhausted run returns a labelled partial report.
-- [ ] Daily run calls the same analysts, so the stock page always has fresh agent reports.
-- [ ] `routers/agents.py`; `POST /v1/analysis/{symbol}`, `GET /v1/analysis/runs/{id}` and `/stream` in the new shape.
-- [ ] Extend `SOURCES` in `services/auditor/src/stocksense_auditor/beliefs.py` to include `regime`.
+- [x] `agents/base.py` with the contract in 3.2.
+- [x] `analysts/technical.py`, `analysts/quant.py`, `analysts/regime.py` wrapping existing code. The regime agent
+  fits a two-state HMM (calm, volatile) on the equal-weighted universe, not on Nifty 50 index returns, and emits
+  `regime.*` evidence when the state changes. It is shown as context and is not scored.
+- [x] `analysts/__init__.py` registry; `tests/agents/test_contract.py` checks: point-in-time, sources on every
+  evidence item, failures reported as a status, deterministic output.
+- [x] Migration `0034_agent_reports.sql` (`ledger.agent_reports`, plus `agents` and `challenges` on
+  `ledger.analysis_reports`), `agent_reports_repo.py`.
+- [x] `DeepAnalysisWorkflow` runs the analysts in parallel and reports each as it finishes. The "refresh inputs"
+  stage became `pin_snapshot`, which reports how stale the data is. A report is labelled partial when an agent gave
+  no view. Asking again on the same day returns the finished run.
+- [x] The daily run calls the same analysts, as a recorded "agents" step.
+- [x] `routers/agents.py`; `POST /v1/analysis/{symbol}`, `GET /v1/analysis/runs/{id}` and `/stream`.
+- [ ] Add `regime` to the belief engine's `SOURCES`. Left out on purpose: the market regime changes too rarely, and
+  for every stock at once, to fit a ratio that means anything yet.
 
 Frontend:
 
-- [ ] `AgentCard`, `AgentPanel`, `AgentDots`, `Drawer`, `EvidenceDrawer`.
-- [ ] Stock page gains the agent panel and evidence drawer.
-- [ ] `AnalysisPage` with live per-agent progress, then the report.
-- [ ] Dashboard gains agent dots per stock.
+- [x] `AgentCard`, `AgentPanel` with the evidence drawer, `AgentDots`, `SkepticPanel`.
+- [x] Stock page gains the agent panel and evidence drawer.
+- [x] `AnalysisPage` with live per-agent progress, then the report.
+- [x] Dashboard gains agent dots per stock.
 
+- [x] Checked on the real stack (4 December): 1,048 backend and 104 frontend tests passed; a daily workflow stored
+  150 agent reports (TECHM's technical and quant views are "no data" because of its unadjusted price jump); a deep
+  analysis of DRREDDY showed three agents finishing, the Skeptic and a cited report.
+- Not yet done: a new skew or range-change signal for the quant agent; the LLM critique in the Skeptic (phase 5).
 - **Done when:** clicking "Analyse TCS" shows three agents finishing live, a combined view and a cited report, and the
-  same agents ran in last night's daily job.
+  same agents ran in last night's daily job. The first part is checked; the unattended daily run needs this branch
+  merged.
 
 ### Phase 3: the News & Filings agent (weeks 7 to 9)
 
