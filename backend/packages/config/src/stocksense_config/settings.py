@@ -124,11 +124,11 @@ class Settings(BaseSettings):
         """Where to send traces, or None when tracing is off."""
         return self.otel_exporter_otlp_traces_endpoint if self.otel_tracing_enabled else None
 
-    # News Scout (PHASE-05 §6.2): no default feed - polling a feed you haven't checked the terms
-    # of is a rights question this package cannot answer for you (see stocksense_news_scout's
-    # package docstring for why Google News' RSS specifically is not wired in as a default).
-    news_scout_feed_url: str | None = None
-    news_scout_source_name: str = "rss"
+    # Filings and news feeds, written `name|filings-or-news|https-url`, separated by `;`. None by
+    # default: whether a publisher allows automated reading is yours to check, feed by feed.
+    news_feeds: str | None = None
+    # How many new documents the model reads in one pass; the rest wait for the next.
+    news_extraction_limit: int = 25
 
     # Single-user deployment bridge (REMAINING-WORK A-15, A-34): until real registration exists,
     # every request, job and workflow acts for this owner workspace. Migration 0022 seeds it.

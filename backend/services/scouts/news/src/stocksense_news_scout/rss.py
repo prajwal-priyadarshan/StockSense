@@ -5,11 +5,14 @@ the call site (see the package docstring), not baked into this parser."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 
 import httpx
+from stocksense_clock import IST
+
+_EXCHANGE_DATE = "%d-%b-%Y %H:%M:%S"
 
 
 @dataclass(frozen=True)
@@ -27,8 +30,13 @@ def _text(item: ElementTree.Element, tag: str) -> str:
 
 
 def _parse_pub_date(raw: str) -> datetime | None:
+    """RSS dates, and the day-month-year form in Indian time that exchange feeds use."""
     if not raw:
         return None
+    try:
+        return datetime.strptime(raw, _EXCHANGE_DATE).replace(tzinfo=IST).astimezone(UTC)
+    except ValueError:
+        pass
     try:
         return parsedate_to_datetime(raw)
     except (TypeError, ValueError):
@@ -38,7 +46,7 @@ def _parse_pub_date(raw: str) -> datetime | None:
 def parse_rss(xml_text: str) -> list[RssItem]:
     """Every `<item>` in an RSS 2.0 document's `<channel>`. Malformed XML raises
     `ElementTree.ParseError`; a feed with zero items returns an empty list, not an error."""
-    root = ElementTree.fromstring(xml_text)  # noqa: S314 - a feed URL you chose to poll, not untrusted user input
+    root = ElementTree.fromstring(xml_text.lstrip("\ufeff \r\n\t"))  # noqa: S314 - a feed URL you chose to poll, not untrusted user input
     items: list[RssItem] = []
     for item in root.iterfind("./channel/item"):
         source = item.find("source")

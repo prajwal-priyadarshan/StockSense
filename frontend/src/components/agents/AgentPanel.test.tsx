@@ -35,6 +35,30 @@ const missing: AgentReport = {
   evidence: [],
 };
 
+const news: AgentReport = {
+  agent: "news",
+  status: "ok",
+  stance: "positive",
+  scored: false,
+  summary: "1 company event still in effect.",
+  as_of: "2026-12-04",
+  metrics: {},
+  evidence: [
+    {
+      evidence_key: "event.order_win.positive:strong",
+      description: "Order win: Infosys won a large order",
+      direction: 1,
+      strength: "strong",
+      half_life_sessions: 5,
+      day: "2026-12-04",
+      age_sessions: 0,
+      sources: [
+        { kind: "document", ref_id: "3f9a0c", value: "won a large order from a European bank", url: "https://example.com/a.pdf" },
+      ],
+    },
+  ],
+};
+
 describe("AgentPanel", () => {
   it("shows a card per agent with its stance in words and what it saw", () => {
     render(<AgentPanel reports={[technical, missing]} />);
@@ -51,6 +75,28 @@ describe("AgentPanel", () => {
     const drawer = screen.getByRole("dialog");
     expect(drawer).toHaveTextContent("open 1610.00, close 1621.50");
     expect(drawer).toHaveTextContent("INFY|2026-12-03");
+  });
+
+  it("marks an agent whose evidence is not scored yet as context", () => {
+    render(<AgentPanel reports={[technical, news]} />);
+    expect(screen.getByRole("heading", { name: "News & Filings Analyst" })).toBeInTheDocument();
+    expect(screen.getAllByText("Context, not yet scored")).toHaveLength(1);
+  });
+
+  it("shows the words quoted from a document, with a link to it", () => {
+    render(<AgentPanel reports={[news]} />);
+    fireEvent.click(screen.getByRole("button", { name: /order win/i }));
+    const drawer = screen.getByRole("dialog");
+    expect(drawer.querySelector("blockquote")).toHaveTextContent("won a large order from a European bank");
+    expect(screen.getByRole("link", { name: "Open the source" })).toHaveAttribute("href", "https://example.com/a.pdf");
+    expect(drawer).not.toHaveTextContent("3f9a0c");
+  });
+
+  it("does not link anything that is not a web address", () => {
+    const bad = { ...news, evidence: [{ ...news.evidence[0], sources: [{ ...news.evidence[0].sources[0], url: "javascript:alert(1)" }] }] };
+    render(<AgentPanel reports={[bad]} />);
+    fireEvent.click(screen.getByRole("button", { name: /order win/i }));
+    expect(screen.queryByRole("link", { name: "Open the source" })).not.toBeInTheDocument();
   });
 
   it("says when no agent has reported yet", () => {

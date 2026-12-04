@@ -12,6 +12,7 @@ export function AgentCard({ report, onEvidence }: { report: AgentReport; onEvide
         <span className={`pill ${stance.cls}`}>{stance.text}</span>
       </header>
       <p className="muted">{report.summary}</p>
+      {report.scored === false && <p className="faint">Context, not yet scored</p>}
       {report.evidence.length > 0 && (
         <ul className="plain-list agent-evidence">
           {report.evidence.map((item, i) => (

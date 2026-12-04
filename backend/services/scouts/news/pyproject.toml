@@ -5,13 +5,19 @@ description = "StockSense News Scout: polls public RSS for per-symbol news, dedu
 requires-python = ">=3.11"
 dependencies = [
     "httpx>=0.27",
+    "stocksense_agents",
     "stocksense_clock",
+    "stocksense_config",
     "stocksense_data_access",
     "stocksense_documents",
+    "stocksense_llm_client",
 ]
 
 [tool.uv.sources]
+stocksense_agents = { workspace = true }
+stocksense_llm_client = { workspace = true }
 stocksense_clock = { workspace = true }
+stocksense_config = { workspace = true }
 stocksense_data_access = { workspace = true }
 stocksense_documents = { workspace = true }
 

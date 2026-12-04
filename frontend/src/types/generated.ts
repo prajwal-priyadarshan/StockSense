@@ -20,6 +20,7 @@ export interface AgentReportModel {
   stance: string;
   summary: string;
   as_of: string;
+  scored?: boolean;
   evidence?: AgentEvidenceModel[];
   metrics?: Record<string, number>;
   data_through?: string | null;
