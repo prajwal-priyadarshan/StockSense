@@ -22,6 +22,7 @@ from typing import Any, Literal
 
 from stocksense_clock import IST, trading_session_window
 from stocksense_data_access import BarsRepository, ForecastsRepository, PostgresPool
+from stocksense_data_access.agent_reports_repo import AgentReportsRepository
 from stocksense_data_access.belief_hot_copy import BeliefHotCopy
 from stocksense_data_access.belief_repo import EvidenceRow
 from stocksense_data_access.pipeline_runs_repo import StepRecorder
@@ -52,6 +53,7 @@ from stocksense_schemas import (
     ReliabilityUpdatedPayload,
 )
 
+from stocksense_auditor.agents_job import analyse_universe, report_row
 from stocksense_auditor.beliefs import BELIEF_MODEL, SymbolHistory, run_beliefs_for_day
 from stocksense_auditor.forecast_io import from_stored, issued_payload, to_new
 
@@ -268,6 +270,20 @@ async def run_eod(
                         "forecast.issued", issued_payload(forecast), symbol=forecast.symbol
                     )
             step.counts.update(beliefs=summary.beliefs, no_edge=summary.no_edge)
+
+    async with steps.step("agents") as step:
+        if histories is None:
+            step.skip("no price histories given")
+        else:
+            reports = analyse_universe(as_of, histories)
+            await AgentReportsRepository(pool).save_many(
+                [report_row(r, known_time) for r in reports]
+            )
+            step.counts.update(
+                reports=len(reports),
+                no_data=sum(1 for r in reports if r.status == "no_data"),
+                failed=sum(1 for r in reports if r.status == "failed"),
+            )
 
     async with steps.step("resolve") as step:
         await _resolve(as_of, closes, store, producer, known_time, summary)

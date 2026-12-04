@@ -64,12 +64,13 @@ def test_each_step_of_the_cycle_is_recorded_with_its_counts(monkeypatch) -> None
     assert [(r.step, r.status) for r in store.runs] == [
         ("forecasts", "ok"),
         ("beliefs", "skipped"),  # no histories given
+        ("agents", "skipped"),
         ("resolve", "ok"),
         ("calibration", "ok"),
         ("cycle", "ok"),  # the whole day is done; the app reads this one
     ]
     assert store.runs[0].counts == {"issued": 150, "failed": 0}
-    assert store.runs[2].counts == {"resolved": 200, "awaiting_close": 14}
+    assert store.runs[3].counts == {"resolved": 200, "awaiting_close": 14}
 
 
 def test_a_failing_step_is_recorded_and_stops_the_cycle(monkeypatch) -> None:  # type: ignore[no-untyped-def]
