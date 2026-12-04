@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Final
 
+from stocksense_agents.analysts.flow import FlowAnalyst
+from stocksense_agents.analysts.fundamental import FundamentalAnalyst
 from stocksense_agents.analysts.news import NewsAnalyst
 from stocksense_agents.analysts.quant import QuantAnalyst
 from stocksense_agents.analysts.regime import RegimeAnalyst
@@ -16,6 +18,16 @@ ANALYSTS: Final[tuple[Analyst, ...]] = (
     QuantAnalyst(),
     RegimeAnalyst(),
     NewsAnalyst(),
+    FundamentalAnalyst(),
+    FlowAnalyst(),
 )
 
-__all__ = ["ANALYSTS", "NewsAnalyst", "QuantAnalyst", "RegimeAnalyst", "TechnicalAnalyst"]
+__all__ = [
+    "ANALYSTS",
+    "FlowAnalyst",
+    "FundamentalAnalyst",
+    "NewsAnalyst",
+    "QuantAnalyst",
+    "RegimeAnalyst",
+    "TechnicalAnalyst",
+]

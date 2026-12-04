@@ -15,6 +15,9 @@ from stocksense_agents.base import (
     AnalysisContext,
     Analyst,
     DailySeries,
+    Deal,
+    FinancialResult,
+    FlowData,
     MarketView,
     NewsEvent,
     NewsFeed,
@@ -49,7 +52,37 @@ def _context(at: int, wild_from: int | None = None) -> AnalysisContext:
     market = MarketView({s: dict(zip(v.dates, v.closes, strict=True)) for s, v in universe.items()})
     as_of = series.dates[at]
     news = None if at < 60 else _news(series, wild_from=wild_from)
-    return AnalysisContext("S0", as_of, series, market, news)
+    results = () if at < 60 else _results(as_of, wild_from is not None)
+    flows = None if at < 60 else _flows(series, wild_from=wild_from)
+    return AnalysisContext("S0", as_of, series, market, news, results, flows)
+
+
+def _results(as_of: date, wild: bool) -> tuple[FinancialResult, ...]:
+    """Two years of quarters, each published six weeks after it ends; `wild` adds a restatement
+    published after the day being analysed."""
+    ends = [date(y, m, 30 if m in (6, 9) else 31) for y in (2024, 2025) for m in (3, 6, 9, 12)]
+    results = [
+        _result(end, end + timedelta(days=45), 1000.0 * 1.06**n) for n, end in enumerate(ends)
+    ]
+    if wild:
+        results += [_result(end, as_of + timedelta(days=1), 1.0) for end in ends]
+    return tuple(results)
+
+
+def _result(period_end: date, published: date, revenue: float) -> FinancialResult:
+    return FinancialResult(
+        "S0", period_end, "consolidated", published, revenue, revenue / 10, None, revenue / 100,
+        "file", None,
+    )  # fmt: skip
+
+
+def _flows(series: DailySeries, wild_from: int | None) -> FlowData:
+    deals = [Deal("S0", series.dates[i], "bulk", "A FUND", "buy", 500.0, 100.0)
+             for i in range(60, len(series.dates), 3)]  # fmt: skip
+    if wild_from is not None:
+        deals += [Deal("S0", series.dates[i], "bulk", "B", "sell", 9000.0, 100.0)
+                  for i in range(wild_from, SESSIONS)]  # fmt: skip
+    return FlowData(tuple(deals), (), series.dates[-1])
 
 
 def _news(series: DailySeries, wild_from: int | None) -> NewsFeed:
@@ -80,7 +113,14 @@ def _event(n: int, day: date, direction: str) -> NewsEvent:
 
 
 def test_the_agents_have_distinct_names() -> None:
-    assert [a.name for a in ANALYSTS] == ["technical", "quant", "regime", "news"]
+    assert [a.name for a in ANALYSTS] == [
+        "technical",
+        "quant",
+        "regime",
+        "news",
+        "fundamental",
+        "flow",
+    ]
 
 
 @pytest.mark.parametrize("analyst", ANALYSTS, ids=lambda a: a.name)
