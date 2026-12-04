@@ -38,7 +38,12 @@ def apply_downweights(
         for key in challenge.target_keys:
             factors[key] = min(factors.get(key, 1.0), challenge.factor)
     return [
-        replace(item, reliability=item.reliability * factors.get(item.key, 1.0)) for item in items
+        replace(
+            item,
+            reliability=item.reliability * factors.get(item.key, 1.0),
+            skeptic_factor=item.skeptic_factor * factors.get(item.key, 1.0),
+        )
+        for item in items
     ]
 
 
@@ -59,6 +64,8 @@ def is_blocked(challenges: Iterable[ChallengeLike]) -> bool:
 SENSITIVITY_FROM: Final = date(2026, 11, 17)
 SENSITIVITY_WIDEN: Final = 1.25  # how much a fragile belief widens its range
 MAX_SENSITIVITY_ITEMS: Final = 40
+# The regime-mismatch check applies from this day, for the same reason.
+REGIME_CHECK_FROM: Final = date(2026, 12, 5)
 
 
 def sensitivity_keys(

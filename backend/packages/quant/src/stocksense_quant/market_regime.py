@@ -17,7 +17,9 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
+import numpy as np
 from stocksense_domain import JUMP_THRESHOLD
 
 from stocksense_quant.regime import filter_regime_probs, fit_regime_model
@@ -58,24 +60,51 @@ def market_returns(
     return out
 
 
-def current_regime(closes: Mapping[str, Mapping[date, float]], as_of: date) -> MarketRegime | None:
-    """The regime on the last session at or before `as_of`, or None with too little history."""
+def _fitted(
+    closes: Mapping[str, Mapping[date, float]], as_of: date
+) -> tuple[list[date], list[list[float]], np.ndarray[Any, np.dtype[np.float64]]] | None:
+    """The sessions, their features and the filtered state probabilities, fitted on data up to
+    `as_of`; None with too little history."""
     series = market_returns(closes, as_of)
+    days: list[date] = []
     features: list[list[float]] = []
     for t in range(VOL_WINDOW - 1, len(series)):
         window = [r for _, r in series[t - VOL_WINDOW + 1 : t + 1]]
         mean = sum(window) / len(window)
         vol = math.sqrt(sum((r - mean) ** 2 for r in window) / (len(window) - 1))
+        days.append(series[t][0])
         features.append([series[t][1] * 100.0, vol * 100.0])
     if len(features) < MIN_SESSIONS:
         return None
     model = fit_regime_model(features, n_states=2, seed=0)
-    latest = filter_regime_probs(model, features)[-1]
+    return days, features, filter_regime_probs(model, features)
+
+
+LABELS = ("calm", "volatile")  # states are ordered by ascending volatility
+
+
+def regime_history(closes: Mapping[str, Mapping[date, float]], as_of: date) -> dict[date, str]:
+    """Each session's regime as read by a model fitted on data up to `as_of`. Empty with too
+    little history."""
+    fitted = _fitted(closes, as_of)
+    if fitted is None:
+        return {}
+    days, _, probs = fitted
+    return {day: LABELS[int(row.argmax())] for day, row in zip(days, probs, strict=True)}
+
+
+def current_regime(closes: Mapping[str, Mapping[date, float]], as_of: date) -> MarketRegime | None:
+    """The regime on the last session at or before `as_of`, or None with too little history."""
+    fitted = _fitted(closes, as_of)
+    if fitted is None:
+        return None
+    days, features, probs = fitted
+    latest = probs[-1]
     state = int(latest.argmax())
     return MarketRegime(
-        label=("calm", "volatile")[state],  # states are ordered by ascending volatility
+        label=LABELS[state],
         probability=float(latest[state]),
-        as_of=series[-1][0],
+        as_of=days[-1],
         sessions=len(features),
         annualised_vol=features[-1][1] / 100.0 * math.sqrt(252.0),
     )

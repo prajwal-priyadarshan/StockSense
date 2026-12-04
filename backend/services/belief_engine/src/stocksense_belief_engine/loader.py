@@ -111,6 +111,7 @@ async def load_config(
         known_sources=sources,
         calibration_failing=dict(calibration_failing or {}),
         shift_track=track,
+        regime_mismatched=await repo.latest_regime_check(as_of),
         # The table stores only keys fitted on enough observations; a taxonomy-valid key that was
         # too rare to fit is correctly neutral (LR = 1), not unknown. Unknown types are refused by
         # the taxonomy check instead.

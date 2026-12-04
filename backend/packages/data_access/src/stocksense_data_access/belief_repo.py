@@ -61,6 +61,7 @@ class BeliefRow:
     challenges: list[dict[str, Any]] = field(default_factory=list)
     live: bool = False  # an intraday version from the engine; never feeds the reliability fit
     version: str | None = None
+    unit_raw_by_source: dict[str, dict[str, float]] | None = None
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,7 @@ class ResolvedBeliefRow:
     probabilities: dict[str, float]
     no_edge: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
+    unit_raw_by_source: dict[str, dict[str, float]] = field(default_factory=dict)
 
 
 def _json(value: Any) -> Any:
@@ -147,9 +149,9 @@ class BeliefRepository:
             "INSERT INTO ledger.belief_versions (belief_id, forecast_id, symbol, horizon, "
             "issue_date, tau, lr_table_version, prior, raw, raw_by_source, probabilities, "
             "total_weight, top_keys, no_edge, no_edge_reasons, known_time, challenges, live, "
-            "version) VALUES "
+            "version, unit_raw_by_source) VALUES "
             "($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, $12, "
-            "$13::jsonb, $14, $15::jsonb, $16, $17::jsonb, $18, $19) "
+            "$13::jsonb, $14, $15::jsonb, $16, $17::jsonb, $18, $19, $20::jsonb) "
             "ON CONFLICT (belief_id) DO NOTHING "
             "RETURNING belief_id"
         )
@@ -175,6 +177,7 @@ class BeliefRepository:
                 json.dumps(row.challenges),
                 row.live,
                 row.version,
+                None if row.unit_raw_by_source is None else json.dumps(row.unit_raw_by_source),
             )
         return found is not None
 
@@ -183,7 +186,8 @@ class BeliefRepository:
         Only resolved outcomes feed reliability and tempering, so the fit never sees the future."""
         query = (
             "SELECT b.symbol, b.horizon, f.maturity_date, f.realised_scenario, b.tau, b.prior, "
-            "b.raw, b.raw_by_source, b.probabilities, b.no_edge FROM ledger.belief_versions b "
+            "b.raw, b.raw_by_source, b.unit_raw_by_source, b.probabilities, b.no_edge "
+            "FROM ledger.belief_versions b "
             "JOIN ledger.forecasts f ON f.forecast_id = b.forecast_id "
             "WHERE f.status = 'resolved' AND f.maturity_date <= $1 AND NOT b.live "
             "ORDER BY f.maturity_date, b.symbol, b.horizon"
@@ -203,11 +207,39 @@ class BeliefRepository:
                     src: {k: float(v) for k, v in parts.items()}
                     for src, parts in _json(row["raw_by_source"]).items()
                 },
+                unit_raw_by_source={
+                    src: {k: float(v) for k, v in parts.items()}
+                    for src, parts in (_json(row["unit_raw_by_source"]) or {}).items()
+                },
                 probabilities={k: float(v) for k, v in _json(row["probabilities"]).items()},
                 no_edge=bool(row["no_edge"]),
             )
             for row in rows
         ]
+
+    async def save_regime_check(
+        self, as_of: date, regime: str, mismatched: dict[int, tuple[str, ...]]
+    ) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "INSERT INTO ledger.regime_checks (as_of, regime, mismatched) "
+                "VALUES ($1, $2, $3::jsonb) ON CONFLICT (as_of) DO NOTHING",
+                as_of,
+                regime,
+                json.dumps({str(h): list(keys) for h, keys in sorted(mismatched.items())}),
+            )
+
+    async def latest_regime_check(self, as_of: date | None = None) -> dict[int, tuple[str, ...]]:
+        """The keys cut by the newest check made on or before `as_of`, by horizon."""
+        async with self._pool.connection() as conn:
+            row = await conn.fetchrow(
+                "SELECT mismatched FROM ledger.regime_checks "
+                "WHERE $1::date IS NULL OR as_of <= $1 ORDER BY as_of DESC LIMIT 1",
+                as_of,
+            )
+        if row is None:
+            return {}
+        return {int(h): tuple(keys) for h, keys in _json(row["mismatched"]).items()}
 
     async def save_reliability(
         self, as_of: date, weights: dict[tuple[str, int], float], counts: dict[tuple[str, int], int]

@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from stocksense_domain import Scenario
 
@@ -31,6 +31,8 @@ class WeightedEvidence:
     age_sessions: int
     half_life_sessions: float
     reliability: float = 1.0
+    # What the Skeptic has left of the item, apart from trust. Already part of `reliability`.
+    skeptic_factor: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,9 @@ class BeliefResult:
     probabilities: Mapping[Scenario, float]
     total_weight: float
     weights: Mapping[str, float]  # omega per evidence key, summed over items with that key
+    # Each source's contribution as it would be at full trust: what its track record is fitted
+    # from, so that a weight does not feed on itself.
+    unit_raw_by_source: Mapping[str, Mapping[Scenario, float]] = field(default_factory=dict)
 
     def top_keys(self, n: int = 3) -> list[tuple[str, float]]:
         """Evidence keys ranked by effective weight: the items that moved this belief most."""
@@ -80,6 +85,7 @@ def compute_belief(
 
     raw: dict[Scenario, float] = {s: 0.0 for s in Scenario}
     raw_by_source: dict[str, dict[Scenario, float]] = {}
+    unit_by_source: dict[str, dict[Scenario, float]] = {}
     weights: Counter[str] = Counter()
     total_weight = 0.0
     for item in ordered:
@@ -90,7 +96,10 @@ def compute_belief(
         weights[item.key] += omega
         ratios = lr.likelihood_ratios(item.key, horizon)
         source_raw = raw_by_source.setdefault(item.source, {s: 0.0 for s in Scenario})
+        unit = item.skeptic_factor * gamma * decay
+        source_unit = unit_by_source.setdefault(item.source, {s: 0.0 for s in Scenario})
         for s in Scenario:
+            source_unit[s] += unit * math.log(ratios[s])
             term = omega * math.log(ratios[s])
             raw[s] += term
             source_raw[s] += term
@@ -104,4 +113,5 @@ def compute_belief(
         probabilities=probabilities_from(prior, raw, tau),
         total_weight=total_weight,
         weights=dict(weights),
+        unit_raw_by_source=unit_by_source,
     )
