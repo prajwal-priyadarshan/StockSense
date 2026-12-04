@@ -970,8 +970,11 @@ Total: about 15 weeks. Phases 3 and 4 can overlap.
 - [x] `GET /v1/system/status` returns the last completed run and the data age; the top bar shows it, red when a
   whole trading day is missing.
 - [x] Corporate actions (B11).
-- [ ] **Not yet checked against the real stack** (4 December: Docker stopped answering): apply migration 0033,
-  run the integration tests, run one daily cycle and look at the top bar.
+- [x] Checked on the real stack (4 December): migration 0033 applied, 1,021 tests passed including integration,
+  a daily workflow for 3 December completed with every step recorded, and the top bar showed the data date and
+  the last run. The red "days behind" state is covered by tests only.
+- [x] Found and fixed during that check: the broker returns today's unfinished daily bar during market hours, which
+  a refresh would have stored for good. Today's bar is now stored only after 15:45 IST.
 - **Done when:** the daily run has completed unattended for 5 trading days and the UI shows its time.
 
 ### Phase 2: the agent framework and the first three agents (weeks 4 to 6)
