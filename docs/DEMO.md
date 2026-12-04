@@ -41,5 +41,8 @@ The plan's original steps 1 and 4 quote a company announcement ("why is the news
 feed to be configured and documents collected ([`DATA-SOURCES.md`](DATA-SOURCES.md)); until then show the technical
 agent instead. If no stock has agents disagreeing on the day, say so: it is a real answer.
 
+A stock with an unadjusted split or bonus shows a very wide range and says why. Open a different one for step 2
+unless you want to talk about that.
+
 Tip: a deep analysis is stored once per stock, horizon and day. To show agents finishing live, pick a stock not yet
 analysed that day.
