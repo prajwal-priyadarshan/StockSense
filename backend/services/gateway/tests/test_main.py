@@ -1212,7 +1212,7 @@ def test_the_roster_lists_each_agent_with_its_trust_and_how_it_did_today() -> No
     with _agents_client() as client:
         agents = client.get("/v1/agents", headers=_auth_headers()).json()
     by_name = {a["name"]: a for a in agents}
-    assert list(by_name) == ["technical", "quant", "regime", "news"]
+    assert list(by_name) == ["technical", "quant", "regime", "news", "fundamental", "flow"]
     assert by_name["news"]["scored"] is False
     technical = by_name["technical"]
     assert technical["trust"] == [{"horizon": 1, "weight": 1.01, "n_resolved": 7000}]

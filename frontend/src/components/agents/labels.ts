@@ -5,6 +5,8 @@ const TITLES: Record<string, string> = {
   quant: "Quant Analyst",
   regime: "Regime Analyst",
   news: "News & Filings Analyst",
+  fundamental: "Fundamental Analyst",
+  flow: "Flow Analyst",
 };
 
 export function agentTitle(name: string): string {

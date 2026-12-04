@@ -56,15 +56,17 @@ def test_the_stages_run_in_order_with_the_analysts_side_by_side(
     seen = _install(monkeypatch)
     run = workflows.DeepAnalysisWorkflow()
     result = asyncio.run(run.run(REQUEST))
-    assert seen["peak"] == 4  # every analyst was running at once
+    assert seen["peak"] == 6  # every analyst was running at once
     stages = result["stages"]
     assert [s for s in stages if not s.startswith("agent:")] == [
         "pin_snapshot", "run_analysts", "skeptic_review", "read_belief", "narrate", "save", "done",
     ]  # fmt: skip
     assert sorted(s for s in stages if s.startswith("agent:")) == [
-        "agent:news:ok", "agent:quant:ok", "agent:regime:ok", "agent:technical:ok",
+        "agent:flow:ok", "agent:fundamental:ok", "agent:news:ok", "agent:quant:ok",
+        "agent:regime:ok", "agent:technical:ok",
     ]  # fmt: skip
-    assert [r["agent"] for r in result["agents"]] == ["technical", "quant", "regime", "news"]
+    assert [r["agent"] for r in result["agents"]] == list(workflows.AGENT_NAMES)
+    assert workflows.AGENT_NAMES == ("technical", "quant", "regime", "news", "fundamental", "flow")
     assert result["partial"] is False
 
 
@@ -74,5 +76,5 @@ def test_an_agent_that_fails_gives_a_partial_report_that_says_so(
     seen = _install(monkeypatch, broken="quant")
     result = asyncio.run(workflows.DeepAnalysisWorkflow().run(REQUEST))
     assert result["partial"] is True and "agent:quant:failed" in result["stages"]
-    assert [r["status"] for r in seen["reviewed"]] == ["ok", "failed", "ok", "ok"]
+    assert [r["status"] for r in seen["reviewed"]] == ["ok", "failed", "ok", "ok", "ok", "ok"]
     assert any("partial" in reason for reason in result["reasons"])
