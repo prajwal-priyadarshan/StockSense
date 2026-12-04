@@ -14,7 +14,9 @@ from temporalio.exceptions import ActivityError
 REQUEST = AnalysisRequest("deep-x", "INFY", 5, "2026-12-04", "tenant")
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, broken: str | None = None) -> dict[str, Any]:
+def _install(
+    monkeypatch: pytest.MonkeyPatch, broken: str | None = None, source: str = "template"
+) -> dict[str, Any]:
     seen: dict[str, Any] = {"calls": [], "running": 0, "peak": 0}
 
     async def execute_activity(activity: Any, arg: Any = None, **kwargs: Any) -> Any:
@@ -42,11 +44,14 @@ def _install(monkeypatch: pytest.MonkeyPatch, broken: str | None = None) -> dict
             return ["INFY fact"]
         if name == "narrate_analysis":
             seen["facts"] = args[1]
-            return {"text": "t", "source": "template", "reasons": [], "facts": args[1]}
+            return {"text": "t", "source": source, "reasons": [], "facts": args[1]}
+        if name == "critique_report":
+            return [{"check": "model_review", "severity": "note", "rationale": "overconfident"}]
         seen["saved"] = args
         return None
 
     monkeypatch.setattr(workflows.workflow, "execute_activity", execute_activity)
+    monkeypatch.setattr(workflows.workflow, "patched", lambda _: True)
     return seen
 
 
@@ -78,3 +83,20 @@ def test_an_agent_that_fails_gives_a_partial_report_that_says_so(
     assert result["partial"] is True and "agent:quant:failed" in result["stages"]
     assert [r["status"] for r in seen["reviewed"]] == ["ok", "failed", "ok", "ok", "ok", "ok"]
     assert any("partial" in reason for reason in result["reasons"])
+
+
+def test_a_model_written_report_gets_a_second_reading_kept_as_advice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = _install(monkeypatch, source="llm")
+    result = asyncio.run(workflows.DeepAnalysisWorkflow().run(REQUEST))
+    assert "critique_report" in seen["calls"]
+    assert result["challenges"][-1]["rationale"] == "overconfident"
+
+
+def test_the_plain_template_is_not_sent_for_a_second_reading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = _install(monkeypatch)
+    asyncio.run(workflows.DeepAnalysisWorkflow().run(REQUEST))
+    assert "critique_report" not in seen["calls"]

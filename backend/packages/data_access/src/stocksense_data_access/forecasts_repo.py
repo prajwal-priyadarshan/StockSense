@@ -165,6 +165,24 @@ class ForecastsRepository:
             )
         return out
 
+    async def scenario_outcomes(self, model: str) -> list[tuple[int, dict[str, float], str]]:
+        """(horizon, scenario probabilities, realised scenario) of every resolved forecast of one
+        model."""
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(
+                "SELECT horizon, scenario_probs, realised_scenario FROM ledger.forecasts "
+                "WHERE status = 'resolved' AND model = $1 ORDER BY maturity_date, forecast_id",
+                model,
+            )
+        return [
+            (
+                int(r["horizon"]),
+                {k: float(v) for k, v in _as_dict(r["scenario_probs"]).items()},
+                str(r["realised_scenario"]),
+            )
+            for r in rows
+        ]
+
     async def latest_for_symbol(self, symbol: str, limit: int = 20) -> list[StoredForecast]:
         query = (
             "SELECT forecast_id, symbol, model, horizon, issue_date, maturity_date, issue_close, "

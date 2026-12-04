@@ -19,6 +19,7 @@ with workflow.unsafe.imports_passed_through():
     from stocksense_workflows.activities import (
         AnalysisRequest,
         collect_news_for_day,
+        critique_report,
         narrate_analysis,
         pin_snapshot,
         read_belief_facts,
@@ -31,6 +32,7 @@ with workflow.unsafe.imports_passed_through():
     )
 
 TASK_QUEUE = "stocksense"
+_PHASE_5 = "deep-critique-step"
 RETRY = RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=5)
 # An analyst that keeps failing is reported as failed soon, so the others' report is not held up.
 AGENT_RETRY = RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=2)
@@ -121,6 +123,18 @@ class DeepAnalysisWorkflow:
             start_to_close_timeout=timedelta(seconds=30),
             retry_policy=RETRY,
         )
+        if workflow.patched(_PHASE_5) and result["source"] == "llm":
+            self._stages.append("critique")
+            try:
+                advice: list[dict[str, str]] = await workflow.execute_activity(
+                    critique_report,
+                    args=[result["text"], facts],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=AGENT_RETRY,
+                )
+                challenges = [*challenges, *advice]
+            except ActivityError:
+                pass  # advice is optional; the report stands without it
         missing = [r["agent"] for r in reports if r["status"] != "ok"]
         if missing:
             result["reasons"] = [

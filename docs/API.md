@@ -12,6 +12,7 @@ Title: StockSense API Gateway
 | GET | `/metrics` | Metrics |  | 200  |
 | GET | `/readyz` | Readyz |  | 200  |
 | GET | `/v1/agents` | Get Agents |  | 200 AgentRosterModel[] |
+| GET | `/v1/agents/disagreements` | Get Disagreements |  | 200 DisagreementModel[] |
 | GET | `/v1/agents/stances` | Get Stances |  | 200 AgentStanceModel[] |
 | POST | `/v1/alert-rules` | Create Rule | RuleIn | 201 object |
 | GET | `/v1/alerts` | List Alerts |  | 200 object[] |
@@ -58,6 +59,7 @@ Title: StockSense API Gateway
 | GET | `/v1/tenant/support-sessions` | Support Sessions |  | 200 object[] |
 | DELETE | `/v1/tenant/support-sessions/{session_id}` | End Support |  | 204  |
 | POST | `/v1/tenant/support-sessions/{session_id}/approve` | Approve Support | SupportApproveIn | 200 object |
+| GET | `/v1/track-record` | Get Track Record |  | 200 TrackRecordResponse |
 | GET | `/v1/watchlist` | Get Watchlist |  | 200 WatchlistResponse |
 | PUT | `/v1/watchlist` | Put Watchlist | WatchlistUpdateRequest | 200 WatchlistResponse |
 
@@ -207,6 +209,13 @@ Title: StockSense API Gateway
 | `mean_crps` | number | yes |
 | `mean_brier` | number | yes |
 
+### DailyCloseModel
+
+| Field | Type | Required |
+|---|---|---|
+| `day` | string | yes |
+| `close` | number | yes |
+
 ### DashboardResponse
 
 | Field | Type | Required |
@@ -230,6 +239,15 @@ Title: StockSense API Gateway
 | Field | Type | Required |
 |---|---|---|
 | `confirm_name` | string | yes |
+
+### DisagreementModel
+
+| Field | Type | Required |
+|---|---|---|
+| `symbol` | string | yes |
+| `as_of` | string | yes |
+| `positive` | string[] | yes |
+| `negative` | string[] | yes |
 
 ### EmailLoginRequest
 
@@ -256,6 +274,7 @@ Title: StockSense API Gateway
 | `half_life_sessions` | number | yes |
 | `known_time` | string/null | no |
 | `n_obs` | integer/null | no |
+| `label` | string | no |
 
 ### ForecastModel
 
@@ -367,6 +386,17 @@ Title: StockSense API Gateway
 | `role` | string | yes |
 | `user_id` | string | yes |
 
+### ReliabilityBinModel
+
+| Field | Type | Required |
+|---|---|---|
+| `horizon` | integer | yes |
+| `scenario` | string | yes |
+| `lower` | number | yes |
+| `n` | integer | yes |
+| `predicted` | number | yes |
+| `observed` | number | yes |
+
 ### ReliabilityItem
 
 | Field | Type | Required |
@@ -453,6 +483,7 @@ Title: StockSense API Gateway
 | `symbol` | string | yes |
 | `quote` | QuoteModel | yes |
 | `bars_1m` | BarModel[] | yes |
+| `daily_closes` | DailyCloseModel[] | no |
 | `forecasts` | ForecastModel[] | no |
 | `beliefs` | BeliefModel[] | no |
 
@@ -489,6 +520,23 @@ Title: StockSense API Gateway
 | `expires_in` | integer | yes |
 | `tenant_id` | string | yes |
 | `role` | string | yes |
+
+### TrackRecordResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `trust` | TrustPoint[] | yes |
+| `bins` | ReliabilityBinModel[] | yes |
+
+### TrustPoint
+
+| Field | Type | Required |
+|---|---|---|
+| `as_of` | string | yes |
+| `source` | string | yes |
+| `horizon` | integer | yes |
+| `weight` | number | yes |
+| `n_resolved` | integer | yes |
 
 ### ValidationError
 

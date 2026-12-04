@@ -121,6 +121,11 @@ export interface CalibrationWindowModel {
   mean_brier: number;
 }
 
+export interface DailyCloseModel {
+  day: string;
+  close: number;
+}
+
 export interface DashboardResponse {
   market_status: string;
   quotes: QuoteModel[];
@@ -137,6 +142,13 @@ export interface DataStatusModel {
 
 export interface DeleteIn {
   confirm_name: string;
+}
+
+export interface DisagreementModel {
+  symbol: string;
+  as_of: string;
+  positive: string[];
+  negative: string[];
 }
 
 export interface EmailLoginRequest {
@@ -157,6 +169,7 @@ export interface EvidenceModel {
   half_life_sessions: number;
   known_time?: string | null;
   n_obs?: number | null;
+  label?: string;
 }
 
 export interface ForecastModel {
@@ -243,6 +256,15 @@ export interface RegisterResponse {
   user_id: string;
 }
 
+export interface ReliabilityBinModel {
+  horizon: number;
+  scenario: string;
+  lower: number;
+  n: number;
+  predicted: number;
+  observed: number;
+}
+
 export interface ReliabilityItem {
   source: string;
   horizon: number;
@@ -308,6 +330,7 @@ export interface StockPageResponse {
   symbol: string;
   quote: QuoteModel;
   bars_1m: BarModel[];
+  daily_closes?: DailyCloseModel[];
   forecasts?: ForecastModel[];
   beliefs?: BeliefModel[];
 }
@@ -336,6 +359,19 @@ export interface TokenResponse {
   expires_in: number;
   tenant_id: string;
   role: string;
+}
+
+export interface TrackRecordResponse {
+  trust: TrustPoint[];
+  bins: ReliabilityBinModel[];
+}
+
+export interface TrustPoint {
+  as_of: string;
+  source: string;
+  horizon: number;
+  weight: number;
+  n_resolved: number;
 }
 
 export interface ValidationError {

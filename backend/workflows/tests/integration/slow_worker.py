@@ -11,6 +11,7 @@ from stocksense_workflows import activities
 from stocksense_workflows.activities import (
     AnalysisRequest,
     collect_news_for_day,
+    critique_report,
     pin_snapshot,
     read_belief_facts,
     refresh_daily_bars,
@@ -53,6 +54,7 @@ async def main() -> None:
         workflows=[DeepAnalysisWorkflow, EodWorkflow],
         activities=[
             collect_news_for_day,
+            critique_report,
             pin_snapshot,
             read_belief_facts,
             run_agent,

@@ -3,12 +3,14 @@ Server-Sent Events.
 
 Each message is routed by the Conductor. A question it cannot route safely gets a clarifying
 question. A routed question gets facts from stored results, and the Narrator phrases them when a
-model is configured. The answer streams as `token` events, then a `done` event carries the source
-and the facts it was built from. Both the user's message and the answer are stored.
+model is configured. "Analyse X" starts a deep analysis and answers with the run to follow. The
+answer streams as `token` events, then a `done` event carries the source and the facts it was
+built from. Both the user's message and the answer are stored.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
@@ -16,15 +18,18 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from stocksense_agents.conductor import Route, route
+from stocksense_agents.analysts import ANALYSTS
+from stocksense_agents.conductor import Route, classify_intent, route
 from stocksense_agents.facts import (
+    agent_facts,
     belief_facts,
     calibration_facts,
     forecast_facts,
     screener_facts,
     sessions,
 )
-from stocksense_agents.narrator import Fact, narrate
+from stocksense_agents.narrator import Fact, narrate, template_narrative
+from stocksense_belief.labels import describe_key
 from stocksense_clock import IST
 from stocksense_data_access import MessageRow
 from stocksense_quotas import Dimension
@@ -35,6 +40,7 @@ from stocksense_gateway.routers.calibration import calibration_windows
 from stocksense_gateway.sse import sse_event
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 TOKEN_WORDS = 6  # words per streamed token event
 MAX_MESSAGE_CHARS = 1_000
 # Mirrors stocksense_auditor.beliefs.STALE_CALENDAR_DAYS: the same threshold the belief engine
@@ -70,9 +76,18 @@ async def post_message(session_id: str, body: MessageIn, request: Request) -> St
         raise HTTPException(status_code=404, detail="unknown session")
 
     quota = await spend(request, ctx, Dimension.CHAT_TURNS)
+    earlier = await state.conversations_repo.history(ctx, sid)
+    last_symbol = next((m["symbol"] for m in reversed(earlier) if m.get("symbol")), None)
     await state.conversations_repo.append(ctx, sid, MessageRow(role="user", content=body.content))
-    routed = route(body.content, await state.known_symbols())
-    answer, facts, source, reasons = await _answer(state, routed)
+    routed = await _route(state, body.content, last_symbol)
+    run: dict[str, Any] | None = None
+    reasons: tuple[str, ...] = ()
+    facts: list[Fact] = []
+    if routed.intent == "analyse" and routed.answerable:
+        run, answer = await _analyse(request, state, ctx, routed)
+        source = "analysis" if run else "unavailable"
+    else:
+        answer, facts, source, reasons = await _answer(state, routed)
     await state.conversations_repo.append(
         ctx,
         sid,
@@ -87,8 +102,38 @@ async def post_message(session_id: str, body: MessageIn, request: Request) -> St
         ),
     )
     return StreamingResponse(
-        _events(routed, answer, facts, source, reasons, quota),
+        _events(routed, answer, facts, source, reasons, quota, run),
         media_type="text/event-stream",
+    )
+
+
+async def _route(state: Any, content: str, last_symbol: str | None) -> Route:
+    known = await state.known_symbols()
+    routed = route(content, known, context_symbol=last_symbol)
+    if not routed.unmatched or state.llm is None:
+        return routed
+    hint = await classify_intent(content, gateway=state.llm, model=state.settings.llm_model or "")
+    if hint is None:
+        return routed
+    return route(content, known, context_symbol=last_symbol, intent_hint=hint)
+
+
+async def _analyse(
+    request: Request, state: Any, ctx: Any, routed: Route
+) -> tuple[dict[str, Any] | None, str]:
+    """Start a deep analysis. It counts against the same daily limit as the analysis page."""
+    symbol = str(routed.symbol)
+    await spend(request, ctx, Dimension.DEEP_ANALYSES)
+    snapshot = state.clock.now().astimezone(IST).date()
+    try:
+        workflow_id = await state.start_analysis(ctx, symbol, routed.horizon, snapshot)
+    except Exception:  # noqa: BLE001 - the workflow service being down is an answer, not a crash
+        logger.warning("chat_analysis_not_started", exc_info=True)
+        return None, f"I could not start an analysis of {symbol}: the analysis service is not up."
+    run = {"workflow_id": workflow_id, "symbol": symbol, "horizon": routed.horizon}
+    return run, (
+        f"Started a deep analysis of {symbol} over {sessions(routed.horizon)}. "
+        "Each agent reports as it finishes."
     )
 
 
@@ -102,12 +147,21 @@ async def _answer(state: Any, routed: Route) -> tuple[str, list[Fact], str, tupl
             message = f"No names lean clearly at {sessions(routed.horizon)} right now."
         elif routed.intent == "calibration":
             message = "No resolved forecasts yet, so there is no calibration to report."
+        elif routed.intent == "agent":
+            message = (
+                f"The {_agent_title(routed.agent)} has not looked at {routed.symbol} yet. "
+                f'Say "analyse {routed.symbol}" to run it.'
+            )
         else:
             message = (
                 f"There is no {routed.intent} for {routed.symbol} "
                 f"at {sessions(routed.horizon)} yet."
             )
         return (message, [], "unavailable", staleness)
+    if routed.intent == "agent":
+        # An agent's own words and quotes are shown as they are. The Narrator is written to
+        # explain a belief, and asked to phrase these it added a story about one.
+        return (template_narrative(facts), facts, "agent", staleness)
     narrative = await narrate(facts, gateway=state.llm, model=state.settings.llm_model or "")
     text = narrative.text
     if routed.advice:
@@ -129,6 +183,7 @@ STALENESS_DAYS = {
     "evidence": STALE_CALENDAR_DAYS,
     "screener": STALE_CALENDAR_DAYS,
     "compare": STALE_CALENDAR_DAYS,
+    "agent": STALE_CALENDAR_DAYS,
     "calibration": 7,
 }
 
@@ -153,6 +208,9 @@ async def _data_date(state: Any, routed: Route) -> Any:
             if f.horizon == routed.horizon and f.model != "belief_v1"
         ]
         return max((f.issue_date for f in rows), default=None)
+    if routed.intent == "agent":
+        report = await _agent_report(state, routed)
+        return report["as_of"] if report else None
     if routed.intent == "screener":
         rows = [
             r for r in await state.beliefs_repo.latest_beliefs() if r["horizon"] == routed.horizon
@@ -181,7 +239,21 @@ async def _stale_belief_reasons(state: Any, routed: Route) -> tuple[str, ...]:
     )
 
 
+def _agent_title(name: str | None) -> str:
+    return next((a.title for a in ANALYSTS if a.name == name), f"{name} agent")
+
+
+async def _agent_report(state: Any, routed: Route) -> dict[str, Any] | None:
+    reports = await state.agent_reports.latest_for_symbol(routed.symbol)
+    return next((r for r in reports if r["agent"] == routed.agent), None)
+
+
 async def _facts(state: Any, routed: Route) -> list[Fact]:
+    if routed.intent == "agent":
+        report = await _agent_report(state, routed)
+        if report is None:
+            return []
+        return agent_facts(report, title=_agent_title(routed.agent), symbol=str(routed.symbol))
     if routed.intent == "compare":
         facts: list[Fact] = []
         for symbol in routed.symbols:
@@ -220,7 +292,7 @@ async def _facts(state: Any, routed: Route) -> list[Fact]:
         if not matching:
             return []
         return [
-            Fact(fact_id=f"F{i + 1}", text=f"Evidence {key} carries weight {weight:.2f}.")
+            Fact(fact_id=f"F{i + 1}", text=f'"{describe_key(key)}" carries weight {weight:.2f}.')
             for i, (key, weight) in enumerate(matching[0]["top_keys"][:5])
         ]
     if routed.intent == "screener":
@@ -249,6 +321,7 @@ async def _events(
     source: str,
     reasons: tuple[str, ...],
     quota: dict[str, Any] | None = None,
+    run: dict[str, Any] | None = None,
 ) -> AsyncIterator[bytes]:
     yield sse_event(
         "route", {"intent": routed.intent, "symbol": routed.symbol, "horizon": routed.horizon}
@@ -262,5 +335,10 @@ async def _events(
         yield sse_event("quota", quota)  # what is left today, so the client can show it
     yield sse_event(
         "done",
-        {"source": source, "reasons": list(reasons), "facts": [f.text for f in facts]},
+        {
+            "source": source,
+            "reasons": list(reasons),
+            "facts": [f.text for f in facts],
+            "analysis": run,
+        },
     )

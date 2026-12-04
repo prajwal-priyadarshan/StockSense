@@ -1,10 +1,11 @@
 """The Sentinel: alert rules that fire on a crossing, not on a level (PHASE-06 §6.3).
 
-A rule is written as `metric op threshold`, for example `belief.derate.5 > 0.40`. It fires once
-when its condition turns true for a subject, and not again while the condition stays true. After
-it fires, a cooldown suppresses further firings for the same subject, even if the condition
-crosses again. Alert ids are derived from the rule, the subject and the crossing time, so a rerun
-of the same evaluation writes the same alert and creates no duplicate.
+A rule is written as `metric op threshold`, for example `belief.derate.5 > 0.40`, or as
+`agent.news.stance changed`, which fires once for each change of that agent's view. A level rule
+fires once when its condition turns true for a subject, and not again while the condition stays
+true. After it fires, a cooldown suppresses further firings for the same subject, even if the
+condition crosses again. Alert ids are derived from the rule, the subject and the crossing time,
+so a rerun of the same evaluation writes the same alert and creates no duplicate.
 """
 
 from __future__ import annotations
@@ -23,8 +24,11 @@ _OPS: dict[str, Callable[[float, float], bool]] = {
     ">=": operator.ge,
     "<": operator.lt,
     "<=": operator.le,
+    "changed": lambda value, _: value != 0,
 }
 SCOPES = frozenset({"universe", "watchlist"})
+CHANGED = "changed"  # an event, not a level: `agent.news.stance changed`
+_CHANGE_RULE = re.compile(r"^\s*(agent\.[a-z_]+\.stance)\s+changed\s*$")
 _RULE = re.compile(r"^\s*([a-z_][a-z0-9_.]*)\s*(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$")
 
 
@@ -48,11 +52,18 @@ class Rule:
         cooldown: timedelta = timedelta(hours=24),
         scope: str = "universe",
     ) -> Rule:
+        change = _CHANGE_RULE.match(expression)
         match = _RULE.match(expression)
-        if match is None:
-            raise ValueError(f"cannot parse rule {expression!r}; expected 'metric op number'")
+        if change is None and match is None:
+            raise ValueError(
+                f"cannot parse rule {expression!r}; expected 'metric op number' or "
+                "'agent.<name>.stance changed'"
+            )
         if scope not in SCOPES:
             raise ValueError(f"scope must be one of {sorted(SCOPES)}")
+        if change is not None:
+            return cls(rule_id, change.group(1), CHANGED, 0.0, severity, cooldown, scope)
+        assert match is not None
         metric, op, threshold = match.groups()
         return cls(rule_id, metric, op, float(threshold), severity, cooldown, scope)
 

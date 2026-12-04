@@ -112,6 +112,7 @@ class EvidenceModel(BaseModel):
     # Past cases behind this evidence's likelihood ratio at the 5 session horizon. None means too
     # few to use (the ratio is 1, so it carries no information): shown as "n too small".
     n_obs: int | None = None
+    label: str = ""  # the key in words
 
 
 class ScreenerItem(BaseModel):
@@ -142,12 +143,20 @@ class ScreenerResponse(BaseModel):
     items: list[ScreenerItem] = []
 
 
+class DailyCloseModel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    day: date
+    close: float
+
+
 class StockPageResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     symbol: str
     quote: QuoteModel
     bars_1m: list[BarModel]
+    daily_closes: list[DailyCloseModel] = []  # oldest first, for the price chart
     forecasts: list[ForecastModel] = []
     beliefs: list[BeliefModel] = []
 
@@ -216,6 +225,36 @@ class ReliabilityResponse(BaseModel):
     as_of: date | None
     sources: list[ReliabilityItem]
     tempering: list[TemperingItem]
+
+
+class TrustPoint(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    as_of: date
+    source: str
+    horizon: int
+    weight: float
+    n_resolved: int
+
+
+class ReliabilityBinModel(BaseModel):
+    """What the beliefs said a scenario's chance was, against how often it happened."""
+
+    model_config = ConfigDict(frozen=True)
+
+    horizon: int
+    scenario: str
+    lower: float  # the bin runs from here to 0.1 above
+    n: int
+    predicted: float
+    observed: float
+
+
+class TrackRecordResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    trust: list[TrustPoint]
+    bins: list[ReliabilityBinModel]
 
 
 class WatchlistResponse(BaseModel):
@@ -311,6 +350,15 @@ class AgentStanceModel(BaseModel):
     as_of: date
     status: str
     stance: str
+
+
+class DisagreementModel(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str
+    as_of: date
+    positive: list[str]
+    negative: list[str]
 
 
 class DataStatusModel(BaseModel):

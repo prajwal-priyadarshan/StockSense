@@ -189,6 +189,9 @@ class _FakeConversationsRepo:
     async def append(self, ctx: TenantContext, session_id: uuid.UUID, message: object) -> None:
         self.sessions[session_id].append(message)
 
+    async def history(self, ctx: TenantContext, session_id: uuid.UUID) -> list[dict[str, object]]:
+        return [{"symbol": getattr(m, "symbol", None)} for m in self.sessions[session_id]]
+
 
 class _FakeAlertsRepo:
     def __init__(self) -> None:
@@ -590,7 +593,10 @@ def test_stock_page_includes_the_belief_with_its_top_evidence() -> None:
     assert body["beliefs"][0]["horizon"] == 5
     assert body["beliefs"][0]["probabilities"]["rerate"] == 0.6
     assert body["beliefs"][0]["top_evidence"] == [["technical.breakout_20d:strong", 0.9]]
-    assert body["beliefs"][0]["challenges"] == ["thin_sample (downweight)"]
+    # Challenges reach the screen in words, not as check names.
+    assert body["beliefs"][0]["challenges"] == [
+        "Few past cases behind a signal: its weight was reduced"
+    ]
 
 
 def test_screener_ranks_by_rerate_minus_derate_and_excludes_no_edge_from_lists() -> None:
@@ -727,6 +733,57 @@ def test_a_question_with_no_stored_belief_says_so_rather_than_inventing_one() ->
         )
     done = _sse_events(response.text)[-1][1]
     assert done["source"] == "unavailable"
+
+
+def _chat(client: TestClient, sid: str, content: str) -> list[tuple[str, dict[str, object]]]:
+    response = client.post(
+        f"/v1/chat/sessions/{sid}/messages", json={"content": content}, headers=_auth_headers()
+    )
+    return _sse_events(response.text)
+
+
+def test_analyse_in_chat_starts_a_run_to_follow() -> None:
+    state = _FakeAppState()
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        done = _chat(client, _new_session(client), "analyse TCS")[-1][1]
+    assert state.started == [("TCS", 5)]
+    assert done["source"] == "analysis"
+    assert done["analysis"]["symbol"] == "TCS" and done["analysis"]["workflow_id"]  # type: ignore[index]
+
+
+def test_a_follow_up_about_one_agent_means_the_stock_just_discussed() -> None:
+    class _Reports:
+        async def latest_for_symbol(self, symbol: str) -> list[dict[str, object]]:
+            return [
+                {
+                    "agent": "news",
+                    "as_of": datetime.now(UTC).date(),
+                    "status": "ok",
+                    "stance": "negative",
+                    "summary": "One filing leans down.",
+                    "evidence": [
+                        {
+                            "description": "A regulator opened a case",
+                            "day": "2026-11-18",
+                            "sources": [{"value": "the filing's own words"}],
+                        }
+                    ],
+                }
+            ]
+
+    state = _FakeAppState(beliefs=[_belief("TCS", 5, 0.2, 0.3)])
+    state.agent_reports = _Reports()  # type: ignore[attr-defined]
+    app = create_app(state, jwt_secret=JWT_SECRET)
+    with TestClient(app) as client:
+        sid = _new_session(client)
+        _chat(client, sid, "TCS belief")
+        events = _chat(client, sid, "Why is the news agent negative on this?")
+    assert events[0][1]["intent"] == "agent" and events[0][1]["symbol"] == "TCS"
+    assert events[-1][1]["source"] == "agent"  # never rephrased by a model
+    facts = events[-1][1]["facts"]
+    assert "Analyst's view of TCS" in facts[0]  # type: ignore[index]
+    assert "the filing's own words" in facts[-1]  # type: ignore[index]
 
 
 def test_an_unknown_session_is_not_found() -> None:
@@ -1236,3 +1293,28 @@ def test_the_dashboard_gets_every_stance() -> None:
         ("INFY", "positive"),
         ("TCS", "neutral"),
     ]
+
+
+class _FakeHistory:
+    async def reliability_history(self) -> list[dict[str, Any]]:
+        return [
+            {"as_of": AGENT_DAY, "source": "technical", "horizon": 1, "weight": 1.02,
+             "n_resolved": 100}
+        ]  # fmt: skip
+
+
+class _FakeOutcomes:
+    async def scenario_outcomes(self, model: str) -> list[tuple[int, dict[str, float], str]]:
+        assert model == "belief_v1"
+        return [(1, {"rerate": 0.15, "range": 0.7, "derate": 0.15}, "range")]
+
+
+def test_the_track_record_gives_trust_over_time_and_said_against_happened() -> None:
+    state = _FakeAppState()
+    state.beliefs_repo = _FakeHistory()  # type: ignore[assignment]
+    state.forecasts_repo = _FakeOutcomes()  # type: ignore[assignment]
+    with TestClient(create_app(state, jwt_secret=JWT_SECRET)) as client:
+        body = client.get("/v1/track-record", headers=_auth_headers()).json()
+    assert body["trust"][0]["weight"] == 1.02
+    flat = next(b for b in body["bins"] if b["scenario"] == "range")
+    assert (flat["lower"], flat["observed"], flat["n"]) == (0.7, 1.0, 1)

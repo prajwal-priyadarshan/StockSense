@@ -6,12 +6,21 @@ import { EmptyState } from "../components/state/EmptyState";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
 import { formatTimestampIst } from "../lib/format";
+import { agentTitle } from "../components/agents/labels";
 
 type Tab = "notifications" | "rules";
 
 const METRICS = ["belief.rerate.", "belief.range.", "belief.derate."];
+const AGENT_CHANGE = "agent";
+const AGENTS = ["technical", "quant", "regime", "news", "fundamental", "flow"];
 const HORIZONS = [1, 5, 20];
 const OPERATORS = [">", ">=", "<", "<="];
+
+/** For an alert about an agent's view, what changed, in words. */
+function changeWords(causes: unknown): string | null {
+  if (!Array.isArray(causes) || !String(causes[0]).startsWith("agent:")) return null;
+  return String(causes[1]);
+}
 
 /**
  * UI-SPEC §6.6 Alerts, adapted to what the gateway actually exposes
@@ -41,9 +50,13 @@ export function AlertsPage() {
   const [cooldownHours, setCooldownHours] = useState("1");
   const [created, setCreated] = useState<{ rule_id: string; expression: string }[]>([]);
 
-  const expression = `${metric}${horizon} ${op} ${threshold}`;
+  const [agent, setAgent] = useState(AGENTS[0]);
+  const onStance = metric === AGENT_CHANGE;
+  const expression = onStance ? `agent.${agent}.stance changed` : `${metric}${horizon} ${op} ${threshold}`;
   const metricLabel = metric.replace("belief.", "").replace(".", "");
-  const sentence = `Alert me when ${metricLabel} probability for any symbol is ${op} ${threshold} over ${horizon} sessions, at most once per ${cooldownHours}h.`;
+  const sentence = onStance
+    ? `Alert me each time the ${agentTitle(agent)} changes its view of any symbol.`
+    : `Alert me when ${metricLabel} probability for any symbol is ${op} ${threshold} over ${horizon} sessions, at most once per ${cooldownHours}h.`;
 
   async function handleCreate() {
     const result = await createRule.mutateAsync({
@@ -104,7 +117,7 @@ export function AlertsPage() {
                       <td>{a.severity}</td>
                       <td>{a.subject}</td>
                       <td>{a.rule_id}</td>
-                      <td className="numeric">{a.value.toFixed(3)}</td>
+                      <td className="numeric">{changeWords(a.causes) ?? a.value.toFixed(3)}</td>
                       <td>{a.acknowledged ? "yes" : "no"}</td>
                     </tr>
                   ))}
@@ -142,8 +155,23 @@ export function AlertsPage() {
                     {m.replace("belief.", "").replace(".", "")}
                   </option>
                 ))}
+                <option value={AGENT_CHANGE}>an agent changed its view</option>
               </select>
             </label>
+            {onStance && (
+              <label className="field">
+                <span className="muted">Agent</span>
+                <select value={agent} onChange={(e) => setAgent(e.target.value)}>
+                  {AGENTS.map((a) => (
+                    <option key={a} value={a}>
+                      {agentTitle(a)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!onStance && (
+              <>
             <label className="field">
               <span className="muted">Horizon (sessions)</span>
               <select
@@ -180,6 +208,8 @@ export function AlertsPage() {
                
               />
             </label>
+              </>
+            )}
             <label className="field">
               <span className="muted">Severity</span>
               <select

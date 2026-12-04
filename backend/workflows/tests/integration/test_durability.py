@@ -78,7 +78,9 @@ def test_killing_the_worker_mid_analysis_resumes_it_without_duplicate_work() -> 
             second.terminate()
             second.wait()
 
-        assert [s for s in result["stages"] if not s.startswith("agent:")] == [
+        # The second reading happens only when a model wrote the narrative.
+        fixed = [s for s in result["stages"] if not s.startswith("agent:") and s != "critique"]
+        assert fixed == [
             "pin_snapshot", "run_analysts", "skeptic_review", "read_belief", "narrate", "save",
             "done",
         ]  # fmt: skip

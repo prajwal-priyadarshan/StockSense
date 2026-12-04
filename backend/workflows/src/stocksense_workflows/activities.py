@@ -16,10 +16,12 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from stocksense_agents.analysts import ANALYSTS
-from stocksense_agents.base import AgentReport, run_analyst
+from stocksense_agents.base import AgentReport, EvidenceItem, SourceRef, run_analyst
 from stocksense_agents.facts import belief_facts
 from stocksense_agents.narrator import Fact, narrate
+from stocksense_agents.numbers import unsupported_numbers
 from stocksense_agents.review import review_reports
+from stocksense_agents.skeptic_llm import critique_narrative
 from stocksense_auditor.agents_job import context_for, load_inputs, market_view, report_row
 from stocksense_auditor.beliefs import load_histories
 from stocksense_auditor.eod import (
@@ -58,6 +60,9 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from stocksense_workflows.paths import PRODUCTION_PATH, REPORTS_DIR
+
+MAX_FLAGS = 3  # advisory concerns kept from the model's reading of a report
+MAX_FLAG_CHARS = 300
 
 
 @dataclass(frozen=True)
@@ -361,18 +366,54 @@ async def skeptic_review(
 ) -> list[dict[str, str]]:
     """The Skeptic's code checks on what the analysts and the belief say."""
     belief = await _latest_belief(request.symbol, request.horizon)
-    parsed = [
-        AgentReport(
-            r["agent"],
-            request.symbol,
-            date.fromisoformat(request.snapshot_date),
-            r["status"],
-            r["stance"],
-            r["summary"],
-        )
-        for r in reports
+    parsed = [_parsed_report(request, r) for r in reports]
+    found = review_reports(parsed, belief, sessions_behind=sessions_behind, horizon=request.horizon)
+    return [asdict(c) for c in found]
+
+
+def _parsed_report(request: AnalysisRequest, report: dict[str, Any]) -> AgentReport:
+    """An analyst's report as it travelled through the workflow, back as far as a review needs."""
+    return AgentReport(
+        report["agent"],
+        request.symbol,
+        date.fromisoformat(request.snapshot_date),
+        report["status"],
+        report["stance"],
+        report["summary"],
+        tuple(
+            EvidenceItem(
+                item["evidence_key"],
+                item["description"],
+                item["direction"],
+                item["strength"],
+                item["half_life_sessions"],
+                date.fromisoformat(item["day"]),
+                item["age_sessions"],
+                tuple(SourceRef(**source) for source in item["sources"]),
+            )
+            for item in report.get("evidence", [])
+        ),
+        report.get("metrics", {}),
+    )
+
+
+@activity.defn(name="critique_report")
+async def critique_report(narrative: str, fact_texts: list[str]) -> list[dict[str, str]]:
+    """A second reading of the narrative by the model, as advice only. It changes no number; a
+    concern quoting a number the facts do not hold is dropped."""
+    settings = _settings()
+    facts = "\n".join(fact_texts)
+    result = await critique_narrative(
+        narrative,
+        facts,
+        gateway=_gateway(settings, LiveClock()),
+        model=settings.llm_model or "",
+    )
+    kept = [f for f in result.flags if not unsupported_numbers(f, f"{facts}\n{narrative}")]
+    return [
+        {"check": "model_review", "severity": "note", "rationale": flag[:MAX_FLAG_CHARS]}
+        for flag in kept[:MAX_FLAGS]
     ]
-    return [asdict(c) for c in review_reports(parsed, belief, sessions_behind=sessions_behind)]
 
 
 @activity.defn(name="read_belief_facts")
@@ -434,6 +475,7 @@ __all__ = [
     "read_belief_facts",
     "run_agent",
     "skeptic_review",
+    "critique_report",
     "narrate_analysis",
     "run_alerts_for_day",
     "run_eod_for_day",

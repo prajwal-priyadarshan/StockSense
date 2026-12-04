@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from stocksense_domain import Scenario
 
@@ -28,6 +28,9 @@ class ResolvedBelief:
     raw: Mapping[Scenario, float]
     raw_by_source: Mapping[str, Mapping[Scenario, float]]
     tau: float
+    # Contributions at full trust. Beliefs stored before they were recorded have none, and are
+    # judged on the weighted contributions as before.
+    unit_by_source: Mapping[str, Mapping[Scenario, float]] = field(default_factory=dict)
 
 
 def _log_score(probs: Mapping[Scenario, float], realised: Scenario) -> float:
@@ -43,7 +46,9 @@ def source_gains(records: Sequence[ResolvedBelief], source: str) -> list[float]:
             gains.append(0.0)
             continue
         raw_without = {s: record.raw[s] - raw_src[s] for s in Scenario}
-        with_probs = probabilities_from(record.prior, record.raw, record.tau)
+        unit = record.unit_by_source.get(source)
+        raw_with = {s: raw_without[s] + unit[s] for s in Scenario} if unit else record.raw
+        with_probs = probabilities_from(record.prior, raw_with, record.tau)
         without_probs = probabilities_from(record.prior, raw_without, record.tau)
         gains.append(
             _log_score(without_probs, record.realised) - _log_score(with_probs, record.realised)

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { apiFetch } from "../lib/apiClient";
 import { sseFetch } from "../lib/sseFetch";
 import { copy } from "../copy";
@@ -11,17 +11,15 @@ export function useAnalysisRun(symbol: string) {
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
 
-  async function start(horizon: number) {
+  /** Follows a run that has already been started, or starts one with `begin`. */
+  const watch = useCallback(async (begin: () => Promise<string>) => {
     setRunning(true);
     setStages([]);
     setReport(null);
     setError(null);
     try {
-      const { workflow_id } = await apiFetch<{ workflow_id: string }>(
-        `/v1/analysis/${symbol}?horizon=${horizon}`,
-        { method: "POST" },
-      );
-      await sseFetch(`/v1/analysis/runs/${workflow_id}/stream`, { method: "GET" }, (evt) => {
+      const workflowId = await begin();
+      await sseFetch(`/v1/analysis/runs/${workflowId}/stream`, { method: "GET" }, (evt) => {
         const payload = JSON.parse(evt.data) as AnalysisReport & { stage?: string; detail?: string };
         if (evt.event === "stage" && payload.stage) setStages((s) => [...s, payload.stage!]);
         if (evt.event === "done") setReport(payload);
@@ -32,7 +30,20 @@ export function useAnalysisRun(symbol: string) {
     } finally {
       setRunning(false);
     }
-  }
+  }, []);
 
-  return { start, stages, report, error, running };
+  const start = useCallback(
+    (horizon: number) =>
+      watch(async () => {
+        const started = await apiFetch<{ workflow_id: string }>(`/v1/analysis/${symbol}?horizon=${horizon}`, {
+          method: "POST",
+        });
+        return started.workflow_id;
+      }),
+    [symbol, watch],
+  );
+
+  const follow = useCallback((workflowId: string) => watch(async () => workflowId), [watch]);
+
+  return { start, follow, stages, report, error, running };
 }

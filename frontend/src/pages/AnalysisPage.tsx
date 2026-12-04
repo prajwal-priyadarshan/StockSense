@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { AgentPanel } from "../components/agents/AgentPanel";
 import { SkepticPanel } from "../components/agents/SkepticPanel";
 import { agentTitle } from "../components/agents/labels";
@@ -13,6 +13,7 @@ const STAGE_WORDS: Record<string, string> = {
   narrate: "Writing the report",
   save: "Saving",
   done: "Done",
+  critique: "A model read the report for problems",
 };
 
 const AGENT_OUTCOME: Record<string, string> = { ok: "done", no_data: "no data", failed: "failed" };
@@ -27,7 +28,13 @@ function stageWords(stage: string): string {
 export function AnalysisPage() {
   const { symbol = "" } = useParams<{ symbol: string }>();
   const [horizon, setHorizon] = useState(5);
-  const { start, stages, report, error, running } = useAnalysisRun(symbol);
+  const { start, follow, stages, report, error, running } = useAnalysisRun(symbol);
+  // A run started from the chat arrives as ?run=<id> and is followed without starting another.
+  const [params] = useSearchParams();
+  const run = params.get("run");
+  useEffect(() => {
+    if (run) void follow(run);
+  }, [run, follow]);
 
   return (
     <div>
@@ -74,7 +81,7 @@ export function AnalysisPage() {
           <section className="block">
             <h2 className="section-title">Report</h2>
             <p className="card">{report.narrative}</p>
-            {report.answer_source !== "model" && report.reasons && report.reasons.length > 0 && (
+            {report.answer_source !== "llm" && report.reasons && report.reasons.length > 0 && (
               <p className="faint note">Plain summary shown: {report.reasons.join("; ")}</p>
             )}
             {report.facts && report.facts.length > 0 && (

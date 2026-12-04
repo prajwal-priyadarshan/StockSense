@@ -1066,20 +1066,24 @@ Flow:
 
 ### Phase 5: Skeptic, trust per agent, polish (weeks 11 to 12)
 
-- [ ] Skeptic checks added: **single source** (an event backed by one story only is downweighted), **agent
+- [x] Skeptic checks added: **single source** (an event backed by one story only is downweighted), **agent
   disagreement** (agents pointing opposite ways is shown, and widens the range), **regime mismatch** (evidence that has
-  been unreliable in the current regime is downweighted).
-- [ ] Wire `skeptic_llm.py` into the deep-analysis report as advisory flags.
-- [ ] Trust weight per agent and horizon (`belief/reliability.py`); store history; fix the feedback concern (fit from
+  been unreliable in the current regime is downweighted). Two limits: the wider range for disagreement is shown in the
+  on-demand report only, not stored in belief quantiles; single-source is flagged in the report and will reach belief
+  weights only once news is scored.
+- [x] Wire `skeptic_llm.py` into the deep-analysis report as advisory flags.
+- [x] Trust weight per agent and horizon (`belief/reliability.py`); store history; fix the feedback concern (fit from
   unweighted contributions).
-- [ ] Track record page: per-agent trust over time, reliability diagram, belief against simple baseline on identical
+- [x] Track record page: per-agent trust over time, reliability diagram, belief against simple baseline on identical
   forecasts.
-- [ ] Conductor: "analyse X" starts deep analysis; LLM classification fallback for unclear questions; chat can ask
+- [x] Conductor: "analyse X" starts deep analysis; LLM classification fallback for unclear questions; chat can ask
   "what does the news agent say about TCS".
-- [ ] Ranking: new "agents disagree" list. Sentinel: rule kind "an agent changed stance".
-- [ ] UI: price chart with forecast range, loading and error states on every panel, mobile layout, keyboard focus, no
+- [x] Ranking: new "agents disagree" list (computed by the gateway from each agent's newest stance). Sentinel: rule
+  kind "an agent changed stance".
+- [x] UI: price chart with forecast range, loading and error states on every panel, mobile layout, keyboard focus, no
   raw keys shown to users (human labels for every evidence key).
-- **Done when:** section 9 quality bar passes.
+- **Done when:** section 9 quality bar passes. **Not yet met:** the daily run has not gone unattended for 20 sessions,
+  and the news, fundamental and flow agents have no data, so the demo's quoted announcement cannot be shown.
 
 ### Phase 6: evaluation, documentation, demo (weeks 13 to 14)
 

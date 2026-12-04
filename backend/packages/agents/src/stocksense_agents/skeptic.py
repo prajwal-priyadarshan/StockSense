@@ -8,7 +8,7 @@ against its evidence, is not built yet because no model is configured in this en
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -25,6 +25,7 @@ CONCENTRATION_LIMIT = (
 )
 CONFLICT_MIN_WEIGHT = 0.25  # bullish and bearish keys both this heavy means real disagreement
 SINGLE_SOURCE_FACTOR = 0.7  # weight kept by an event claim only one outlet reported
+REGIME_FACTOR = 0.5  # weight kept by a key that has not worked in today's market regime
 THIN_SAMPLE_OBS = 100  # a key fitted on fewer observations than this is not trusted
 
 
@@ -57,6 +58,7 @@ def run_skeptic(
     observations: Mapping[str, int],
     total_weight: float,
     cluster_sources: Mapping[str, int] | None = None,
+    regime_mismatched: Collection[str] = (),
 ) -> list[Challenge]:
     challenges: list[Challenge] = []
 
@@ -86,6 +88,10 @@ def run_skeptic(
     )
     if thin:
         challenges.append(Challenge("thin_sample", "downweight", thin, 0.5))
+
+    mismatched = tuple(sorted(k for k in regime_mismatched if key_weights.get(k, 0.0) > 0))
+    if mismatched:
+        challenges.append(Challenge("regime_mismatch", "downweight", mismatched, REGIME_FACTOR))
 
     if cluster_sources:
         # F-24: an event claim reported by one outlet only is weaker than one that several

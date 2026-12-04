@@ -96,3 +96,10 @@ export function formatDateIst(iso: string | null | undefined): string {
 export function withSampleSize(label: string, n: number): string {
   return `${label} (n=${formatQuantity(n)})`;
 }
+
+/** A stored name such as "technical.gap_up" as words, for anything that arrives without a label. */
+export function plainWords(name: string): string {
+  const words = name.replace(/[._]/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+

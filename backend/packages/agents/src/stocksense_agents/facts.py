@@ -10,6 +10,8 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from stocksense_belief.labels import describe_key
+
 from stocksense_agents.narrator import Fact
 
 SCENARIO_LABELS: Mapping[str, str] = {
@@ -22,6 +24,9 @@ SCENARIO_LABELS: Mapping[str, str] = {
 def _range_bound(probs: Mapping[str, float]) -> str:
     """ "range-bound 72%, " when stored, else nothing (older rows have no range share)."""
     return f"range-bound {probs['range']:.0%}, " if "range" in probs else ""
+
+
+MAX_AGENT_EVIDENCE = 4
 
 
 def sessions(count: int) -> str:
@@ -45,7 +50,7 @@ def belief_facts(belief: Mapping[str, Any], *, horizon: int, symbol: str) -> lis
         facts.append(
             Fact(
                 fact_id=f"F{len(facts) + 1}",
-                text=f"Evidence {key} carries weight {float(weight):.2f} in this belief.",
+                text=f'"{describe_key(key)}" carries weight {float(weight):.2f} in this belief.',
             )
         )
     if belief.get("no_edge"):
@@ -111,3 +116,18 @@ def forecast_facts(
             f"the forecast matures on {maturity}.",
         ),
     ]
+
+
+def agent_facts(report: Mapping[str, Any], *, title: str, symbol: str) -> list[Fact]:
+    """What one agent said about a stock, with the words or numbers each point rests on."""
+    texts = [
+        f"The {title}'s view of {symbol} as of {report['as_of']}: {report['stance']}."
+        if report["status"] == "ok"
+        else f"The {title} gave no view of {symbol} as of {report['as_of']}.",
+        str(report["summary"]),
+    ]
+    for item in list(report.get("evidence") or [])[:MAX_AGENT_EVIDENCE]:
+        sources = item.get("sources") or []
+        cited = f' Source: "{sources[0]["value"]}"' if sources else ""
+        texts.append(f"{item['description']} ({item['day']}).{cited}")
+    return [Fact(fact_id=f"F{i + 1}", text=t) for i, t in enumerate(texts)]

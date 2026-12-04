@@ -29,6 +29,7 @@ from typing import Final
 
 from stocksense_agents.skeptic import Challenge, run_skeptic
 from stocksense_belief.challenges import (
+    REGIME_CHECK_FROM,
     SENSITIVITY_FROM,
     SENSITIVITY_WIDEN,
     apply_downweights,
@@ -92,6 +93,8 @@ class EngineConfig:
     calibration_failing: Mapping[int, bool] = field(default_factory=dict)
     # B9: past moves by (horizon, size bucket) and whether they beat the base rate.
     shift_track: ShiftTrack = field(default_factory=dict)
+    # Keys that have not worked in the current market regime, by horizon (the daily run's check).
+    regime_mismatched: Mapping[int, tuple[str, ...]] = field(default_factory=dict)
     horizons: tuple[int, ...] = HORIZONS
     lookback_sessions: int = LOOKBACK_SESSIONS
     strict_lr: bool = True  # reject keys the likelihood-ratio table has never seen
@@ -286,6 +289,11 @@ class BeliefState:
                 repr(tau),
                 *(f"{k[0]}:{k[1]}={config.reliability[k]!r}" for k in sorted(config.reliability)),
                 *sorted(ev.evidence_id for ev in usable),
+                *(
+                    f"{c.check}:{','.join(c.target_keys)}"
+                    for c in challenges
+                    if c.check == "regime_mismatch"
+                ),
                 *(f"challenge:{i}" for i in sorted(self._raised.get(symbol, {}))),
                 # The outcome is part of the identity: the ledger keeps one row per version, so a
                 # belief first written as no edge (stale data) must not shadow the same belief once
@@ -337,6 +345,9 @@ class BeliefState:
             },  # order-independent: independent per-key work
             observations={key: self.config.lr.observations(key, horizon) for key in key_weights},
             total_weight=sum(key_weights.values()),
+            regime_mismatched=(
+                self.config.regime_mismatched.get(horizon, ()) if as_of >= REGIME_CHECK_FROM else ()
+            ),
         )
 
     def beliefs_for(self, symbol: str, as_of: date) -> list[LiveBelief]:

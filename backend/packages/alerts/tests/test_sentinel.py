@@ -71,3 +71,9 @@ def test_causes_are_attached_to_the_alert() -> None:
     rule = _rule()
     _, alert = evaluate(rule, "INFY", 0.5, T0, SubjectState(), causes=("belief:abc",))
     assert alert is not None and alert.causes == ("belief:abc",)
+
+
+def test_a_stance_change_rule_parses() -> None:
+    rule = Rule.parse("r", "agent.news.stance changed")
+    assert (rule.metric, rule.op) == ("agent.news.stance", "changed")
+    assert rule.holds(-1.0) and not rule.holds(0.0)

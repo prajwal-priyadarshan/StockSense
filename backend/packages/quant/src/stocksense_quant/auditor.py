@@ -6,7 +6,7 @@ these rules can be tested on fixed data without a running stack.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -160,6 +160,44 @@ def rolling_summaries(
         for w in windows:
             out[(model, horizon, w)] = summarise(_last_sessions(members, w))
     return out
+
+
+BINS = 10
+
+
+@dataclass(frozen=True)
+class ReliabilityBin:
+    """Forecasts that gave a scenario a probability in [lower, lower + 0.1): what they said on
+    average, and how often the scenario then happened."""
+
+    horizon: int
+    scenario: str
+    lower: float
+    n: int
+    predicted: float
+    observed: float
+
+
+def reliability_bins(
+    outcomes: Iterable[tuple[int, Mapping[str, float], str]],
+) -> list[ReliabilityBin]:
+    """`outcomes` is (horizon, scenario probabilities, realised scenario) per resolved forecast."""
+    found: dict[tuple[int, str, int], list[tuple[float, bool]]] = {}
+    for horizon, probs, realised in outcomes:
+        for scenario, p in probs.items():
+            index = min(int(p * BINS), BINS - 1)
+            found.setdefault((horizon, scenario, index), []).append((p, scenario == realised))
+    return [
+        ReliabilityBin(
+            horizon,
+            scenario,
+            index / BINS,
+            len(cases),
+            sum(p for p, _ in cases) / len(cases),
+            sum(hit for _, hit in cases) / len(cases),
+        )
+        for (horizon, scenario, index), cases in sorted(found.items())
+    ]
 
 
 def detect_coverage_drift(

@@ -91,8 +91,15 @@ export interface Belief {
   challenges: string[];
 }
 
+export interface DailyClose {
+  day: string;
+  close: number;
+}
+
 export interface Evidence {
   evidence_key: string;
+  /** The key in words. */
+  label?: string;
   source: string;
   cluster_id: string;
   valid_date: string;
@@ -128,6 +135,8 @@ export interface StockPageResponse {
   symbol: string;
   quote: Quote;
   bars_1m: Bar[];
+  /** Oldest first, about six months. */
+  daily_closes?: DailyClose[];
   forecasts: Forecast[];
   beliefs: Belief[];
 }
@@ -239,6 +248,13 @@ export interface AgentStance {
   stance: string;
 }
 
+export interface Disagreement {
+  symbol: string;
+  as_of: string;
+  positive: string[];
+  negative: string[];
+}
+
 export interface SkepticChallenge {
   check: string;
   severity: string;
@@ -267,7 +283,13 @@ export interface ChatSessionCreated {
 export type ChatSseEvent =
   | { event: "route"; data: { intent: string; symbol: string | null; horizon: number | null } }
   | { event: "token"; data: { text: string } }
-  | { event: "done"; data: { source: string; reasons: string[]; facts: string[] } };
+  | { event: "done"; data: { source: string; reasons: string[]; facts: string[]; analysis?: StartedAnalysis | null } };
+
+export interface StartedAnalysis {
+  workflow_id: string;
+  symbol: string;
+  horizon: number;
+}
 
 export interface ApiErrorBody {
   detail: string;

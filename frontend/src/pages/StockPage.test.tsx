@@ -94,7 +94,9 @@ describe("StockPage", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     mockApi([sameClaim, sameClaim, sameClaim]);
     renderStock();
-    await waitFor(() => expect(screen.getAllByText("technical.intraday_range_expansion")).toHaveLength(3));
+    // The stored key is shown as words, never raw.
+    await waitFor(() => expect(screen.getAllByText("Technical intraday range expansion")).toHaveLength(3));
+    expect(screen.queryByText(/technical\./)).not.toBeInTheDocument();
     const keyWarnings = errors.mock.calls.filter((call) => String(call[0]).includes("same key"));
     expect(keyWarnings).toHaveLength(0);
   });

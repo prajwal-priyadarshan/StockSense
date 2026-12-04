@@ -5,12 +5,15 @@ import { ChatText } from "../components/chat/ChatText";
 import { setChatQuota } from "../queries/useChatQuota";
 import { sseFetch } from "../lib/sseFetch";
 import { copy } from "../copy";
-import type { ChatSessionCreated } from "../types/api";
+import type { ChatSessionCreated, StartedAnalysis } from "../types/api";
+import { Link } from "react-router-dom";
 
 /** Questions the chat can answer, one per kind of thing it knows. They fill the box; the user sends. */
 const STARTERS = [
   "Which stocks lean towards re-rating at the 1 day horizon?",
   "What is the belief for RELIANCE at 5 days?",
+  "Analyse TCS",
+  "What does the news agent say about TCS?",
   "Compare TCS and INFY",
   "How well calibrated is the model?",
 ];
@@ -22,6 +25,8 @@ interface Message {
   facts?: string[];
   /** Why the plain facts are shown instead of a model answer, or a note about the data's age. */
   reasons?: string[];
+  /** A deep analysis this message started. */
+  analysis?: StartedAnalysis | null;
 }
 
 /**
@@ -86,7 +91,12 @@ export function ChatPage() {
             const payload = JSON.parse(evt.data) as { limit: number; remaining: number };
             setChatQuota(queryClient, { limit: payload.limit, remaining: payload.remaining });
           } else if (evt.event === "done") {
-            const payload = JSON.parse(evt.data) as { source: string; reasons?: string[]; facts: string[] };
+            const payload = JSON.parse(evt.data) as {
+              source: string;
+              reasons?: string[];
+              facts: string[];
+              analysis?: StartedAnalysis | null;
+            };
             setMessages((m) => {
               const next = [...m];
               const last = next[next.length - 1];
@@ -95,6 +105,7 @@ export function ChatPage() {
                 source: payload.source,
                 facts: payload.facts,
                 reasons: payload.reasons ?? [],
+                analysis: payload.analysis,
               };
               return next;
             });
@@ -165,6 +176,13 @@ export function ChatPage() {
               ) : (
                 <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>
                   {m.content || (sending && i === messages.length - 1 ? "…" : "")}
+                </p>
+              )}
+              {m.analysis && (
+                <p>
+                  <Link to={`/stocks/${m.analysis.symbol}/analysis?run=${encodeURIComponent(m.analysis.workflow_id)}`}>
+                    Follow the analysis of {m.analysis.symbol}
+                  </Link>
                 </p>
               )}
               {m.source && (

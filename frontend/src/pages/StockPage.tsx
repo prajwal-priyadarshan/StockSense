@@ -5,9 +5,10 @@ import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
 import { ScenarioBar } from "../components/data/ScenarioBar";
+import { PriceChart } from "../components/data/PriceChart";
 import { AgentPanel } from "../components/agents/AgentPanel";
 import { useStockAgents } from "../queries/useAgents";
-import { formatChange, formatDateIst, formatPrice, formatTimestampIst, MISSING } from "../lib/format";
+import { formatChange, formatDateIst, formatPrice, formatTimestampIst, MISSING, plainWords } from "../lib/format";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
 import type { Belief, Forecast } from "../types/api";
@@ -143,6 +144,11 @@ export function StockPage() {
       </header>
 
       <section className="block">
+        <h2 className="section-title">Price and expected range</h2>
+        <PriceChart closes={stock.data.daily_closes ?? []} forecasts={stock.data.forecasts} />
+      </section>
+
+      <section className="block">
         <h2 className="section-title">Belief</h2>
         {sortedBeliefs.length === 0 ? (
           <EmptyState message={copy.beliefsNotAvailable} />
@@ -215,9 +221,10 @@ export function StockPage() {
               </thead>
               <tbody>
                 {evidence.data.map((e, i) => {
-                  const [claim, strength] = e.evidence_key.includes(":")
+                  const [type, strength] = e.evidence_key.includes(":")
                     ? e.evidence_key.split(":")
                     : [e.evidence_key, MISSING];
+                  const claim = e.label?.replace(/ \((weak|strong)\)$/, "") || plainWords(type);
                   return (
                     // The API gives no evidence id, and the intraday producer repeats one claim many times in
                     // a session with the same date and cluster, so the position is part of the key. The
@@ -258,13 +265,9 @@ export function StockPage() {
         )}
       </section>
 
-      <section className="block">
-        <h2 className="section-title">Track record</h2>
-        <p className="muted card">
-          Per-symbol coverage and CRPS are not exposed by the API yet - `GET /v1/calibration` reports
-          model-wide figures only. See the Calibration page for the model's overall track record.
-        </p>
-      </section>
+      <p className="muted">
+        <Link to="/calibration">How far the beliefs and each source have earned trust</Link>
+      </p>
     </div>
   );
 }

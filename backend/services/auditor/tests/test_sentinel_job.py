@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock
 
 from stocksense_alerts.sentinel import Alert
-from stocksense_auditor.sentinel_job import _publish_alert, belief_observations
+from stocksense_auditor.sentinel_job import _publish_alert, belief_observations, stance_alerts
 
 
 def test_belief_observations_expose_each_scenario_per_symbol_and_horizon() -> None:
@@ -67,3 +67,31 @@ def test_publish_alert_swallows_a_redis_failure() -> None:
         fired_at=datetime(2026, 10, 6, 10, tzinfo=UTC),
     )
     asyncio.run(_publish_alert(redis, alert, "warning"))  # must not raise
+
+
+def test_a_stance_change_alerts_once_per_change_for_the_agent_watched() -> None:
+    from stocksense_alerts.sentinel import Rule
+
+    rule = Rule.parse("news-turns", "agent.news.stance changed")
+    changes = [
+        {
+            "symbol": "TCS",
+            "agent": "news",
+            "as_of": date(2026, 12, 4),
+            "stance": "negative",
+            "previous": "neutral",
+        },
+        {
+            "symbol": "TCS",
+            "agent": "quant",
+            "as_of": date(2026, 12, 4),
+            "stance": "positive",
+            "previous": "neutral",
+        },
+    ]
+    now = datetime(2026, 12, 4, 11, tzinfo=UTC)
+    first = stance_alerts([rule], changes, now)
+    again = stance_alerts([rule], changes, now + timedelta(days=1))
+    assert [a.subject for a in first] == ["TCS"] and first[0].value == -1.0
+    assert first[0].causes[1] == "news view went from neutral to negative"
+    assert again[0].alert_id == first[0].alert_id

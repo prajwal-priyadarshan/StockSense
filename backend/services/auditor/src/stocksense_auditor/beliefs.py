@@ -19,13 +19,14 @@ from __future__ import annotations
 
 import hashlib
 import math
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any
 
 from stocksense_agents.skeptic import Challenge, run_skeptic
 from stocksense_belief.challenges import (
+    REGIME_CHECK_FROM,
     SENSITIVITY_FROM,
     SENSITIVITY_WIDEN,
     apply_downweights,
@@ -37,6 +38,7 @@ from stocksense_belief.engine import WeightedEvidence, compute_belief
 from stocksense_belief.evidence import MIN_HISTORY, EvidenceEvent, events_on_session
 from stocksense_belief.lr import LabelledSession, LRTable, fit_lr_table
 from stocksense_belief.no_edge import no_edge_reasons
+from stocksense_belief.regimes import regime_mismatches
 from stocksense_belief.reliability import ResolvedBelief, reliability_weights
 from stocksense_belief.tempering import fit_tempering
 from stocksense_belief.track import EDGE_RULE_FROM, ResolvedMove, fit_shift_track
@@ -53,6 +55,7 @@ from stocksense_data_access.belief_repo import (
 from stocksense_domain import Scenario, Symbol, latest_price_jump, price_jump_steps
 from stocksense_quant.features import log_returns
 from stocksense_quant.forecaster import IssuedForecast, forecast_id_for
+from stocksense_quant.market_regime import regime_history
 from stocksense_quant.scenarios import scenario_label
 from stocksense_quant.volatility import ewma_sigma_horizon
 
@@ -126,7 +129,7 @@ async def load_histories(
 
 
 def labelled_sessions(
-    histories: Mapping[str, SymbolHistory], cutoff: date
+    histories: Mapping[str, SymbolHistory], cutoff: date, only: Collection[date] | None = None
 ) -> list[LabelledSession]:
     """Every session whose horizon matured on or before `cutoff`, with the keys that fired on it
     and the scenario it realised. Nothing after `cutoff` is read.
@@ -146,6 +149,8 @@ def labelled_sessions(
                     break
                 if any(step - horizon <= t < step + MIN_HISTORY for step in steps):
                     continue
+                if only is not None and history.dates[t] not in only:
+                    continue
                 sigma = history.sigma[horizon][t]
                 if sigma <= 0.0:
                     continue
@@ -153,6 +158,27 @@ def labelled_sessions(
                 keys = tuple(event.key for event in history.events[t])
                 sessions.append(LabelledSession(keys, horizon, scenario_label(forward, sigma)))
     return sessions
+
+
+def regime_check(
+    histories: Mapping[str, SymbolHistory], overall: LRTable, as_of: date
+) -> tuple[str, dict[int, tuple[str, ...]]] | None:
+    """Today's market regime and, by horizon, the evidence keys that have not worked on sessions
+    like it. None when the regime cannot be read."""
+    labels = regime_history(
+        {s: dict(zip(h.dates, h.closes, strict=True)) for s, h in sorted(histories.items())},
+        as_of,
+    )
+    if as_of not in labels:
+        return None
+    today = labels[as_of]
+    alike = frozenset(day for day, label in labels.items() if label == today)
+    in_regime = fit_lr_table(
+        labelled_sessions(histories, cutoff=as_of, only=alike),
+        version=f"{overall.version}-{today}",
+        fitted_through=as_of,
+    )
+    return today, {h: regime_mismatches(overall, in_regime, h) for h in HORIZONS}
 
 
 def _digest(text: str) -> str:
@@ -168,6 +194,10 @@ def _resolved_records(rows: Sequence[ResolvedBeliefRow], horizon: int) -> list[R
             raw_by_source={
                 src: {Scenario(k): v for k, v in parts.items()}
                 for src, parts in row.raw_by_source.items()
+            },
+            unit_by_source={
+                src: {Scenario(k): v for k, v in parts.items()}
+                for src, parts in row.unit_raw_by_source.items()
             },
             tau=row.tau,
         )
@@ -217,6 +247,7 @@ def _skeptic_checks(
     items: Sequence[WeightedEvidence],
     lr: LRTable,
     horizon: int,
+    regime_mismatched: Collection[str] = (),
 ) -> list[Challenge]:
     """Run the Skeptic's deterministic checks on the evidence feeding one belief. Weights here
     are reliability times decay, before the cluster discount, so each check sees how much each
@@ -241,6 +272,7 @@ def _skeptic_checks(
         cluster_keys={c: tuple(sorted(keys)) for c, keys in cluster_keys.items()},
         observations={key: lr.observations(key, horizon) for key in key_weights},
         total_weight=sum(key_weights.values()),
+        regime_mismatched=regime_mismatched,
     )
 
 
@@ -359,6 +391,9 @@ async def run_beliefs_for_day(
     # B9: has a move of each size paid off before? Point in time like the fits above.
     track = fit_shift_track(_resolved_moves(resolved)) if as_of >= EDGE_RULE_FROM else None
 
+    checked = regime_check(histories, lr, as_of) if as_of >= REGIME_CHECK_FROM else None
+    mismatched = checked[1] if checked else {}
+
     summary = BeliefDaySummary(
         as_of=as_of, lr_table=lr, reliability=reliability, tempering=tempering
     )
@@ -379,7 +414,9 @@ async def run_beliefs_for_day(
                 summary.skipped += 1
                 continue
             items = _items_for(history, idx, horizon, reliability)
-            challenges = _skeptic_checks(as_of, history, idx, items, lr, horizon)
+            challenges = _skeptic_checks(
+                as_of, history, idx, items, lr, horizon, mismatched.get(horizon, ())
+            )
             if as_of >= SENSITIVITY_FROM:
                 # F-25: shared with the live engine, so both paths produce the same belief.
                 fragile = sensitivity_keys(
@@ -435,6 +472,10 @@ async def run_beliefs_for_day(
                     no_edge_reasons=reasons,
                     known_time=known_time,
                     challenges=challenge_dicts,
+                    unit_raw_by_source={
+                        src: {s.value: parts[s] for s in Scenario}
+                        for src, parts in result.unit_raw_by_source.items()
+                    },
                 )
             )
             if hot_copy is not None:
@@ -470,6 +511,8 @@ async def run_beliefs_for_day(
     if on_evidence is not None and evidence:
         await on_evidence(evidence)  # tell the live engine; ids are the ledger's own
     await beliefs_repo.insert_lr_table(_lr_rows(lr))
+    if checked:
+        await beliefs_repo.save_regime_check(as_of, *checked)
     await beliefs_repo.save_reliability(as_of, reliability, reliability_counts)
     await beliefs_repo.save_tempering(as_of, tempering, tempering_counts)
     return summary
