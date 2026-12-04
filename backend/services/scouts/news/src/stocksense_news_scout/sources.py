@@ -44,4 +44,5 @@ def parse_feeds(setting: str | None) -> list[FeedSource]:
 def retry_after(consecutive_failures: int, now: datetime) -> datetime:
     """When a feed that has just failed may be tried again: twice as long after each failure."""
     doublings = min(max(consecutive_failures, 1) - 1, 16)
-    return now + min(FIRST_RETRY * 2**doublings, LONGEST_RETRY)
+    delay: timedelta = min(FIRST_RETRY * 2**doublings, LONGEST_RETRY)
+    return now + delay

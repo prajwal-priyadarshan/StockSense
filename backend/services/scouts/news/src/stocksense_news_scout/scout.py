@@ -8,14 +8,22 @@ skipped before it is ever chunked or embedded, which would otherwise waste work 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Protocol
 
 from stocksense_clock import Clock
-from stocksense_data_access import ChunkRow, DocumentRow, DocumentsRepository
+from stocksense_data_access import ChunkRow, DocumentRow
 from stocksense_documents import EMBEDDING_MODEL, chunk_text, content_hash, embed, tag_symbols
 
 from stocksense_news_scout.rss import RssItem
+
+
+class DocumentStore(Protocol):
+    async def insert_document(self, row: DocumentRow) -> bool: ...
+
+    async def insert_chunks(self, rows: list[ChunkRow]) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -32,10 +40,12 @@ def _document_id(source_name: str, item_content_hash: str) -> str:
 async def store_items(
     items: list[RssItem],
     *,
-    repo: DocumentsRepository,
+    repo: DocumentStore,
     source_name: str,
-    known_symbols: list[str],
     clock: Clock,
+    known_symbols: list[str] | None = None,
+    source: str = "news",
+    tag: Callable[[RssItem], list[str]] | None = None,
 ) -> ScoutResult:
     """Dedup, tag, chunk, embed and store every item. An item whose content already exists for
     `source_name` is skipped (counted as a duplicate, not an error) - RSS feeds routinely repeat
@@ -44,14 +54,16 @@ async def store_items(
     duplicates = 0
     now: datetime = clock.now()
     for item in items:
-        chash = content_hash(item.title, item.description)
+        # A company files many announcements in identical words; each has its own attachment.
+        body = f"{item.description}\n{item.link}" if source == "filings" else item.description
+        chash = content_hash(item.title, body)
         document_id = _document_id(source_name, chash)
         raw_text = f"{item.title}\n\n{item.description}"
-        symbols = tag_symbols(raw_text, known_symbols)
+        symbols = tag(item) if tag else tag_symbols(raw_text, known_symbols or [])
         inserted = await repo.insert_document(
             DocumentRow(
                 document_id=document_id,
-                source="news",
+                source=source,
                 source_name=source_name,
                 content_hash=chash,
                 title=item.title,
