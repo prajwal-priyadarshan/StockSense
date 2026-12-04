@@ -5,12 +5,11 @@ import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
 import { ScenarioBar } from "../components/data/ScenarioBar";
+import { AgentPanel } from "../components/agents/AgentPanel";
+import { useStockAgents } from "../queries/useAgents";
 import { formatChange, formatDateIst, formatPrice, formatTimestampIst, MISSING } from "../lib/format";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
-import { sseFetch } from "../lib/sseFetch";
-import { GATEWAY_URL } from "../lib/config";
-import { getToken } from "../lib/auth";
 import type { Belief, Forecast } from "../types/api";
 
 const HORIZON_LABELS: Record<number, string> = { 0: "Nowcast", 1: "1 day", 5: "5 days", 20: "20 days" };
@@ -101,63 +100,11 @@ function BeliefRow({ belief, forecasts }: { belief: Belief; forecasts: Forecast[
   );
 }
 
-function DeepAnalysisRunner({ symbol }: { symbol: string }) {
-  const [stages, setStages] = useState<string[]>([]);
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [narrative, setNarrative] = useState<string | null>(null);
-
-  async function run() {
-    setRunning(true);
-    setStages([]);
-    setError(null);
-    setNarrative(null);
-    try {
-      const started = await fetch(`${GATEWAY_URL}/v1/analysis?symbol=${symbol}&horizon=5`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${getToken() ?? ""}` },
-      });
-      if (!started.ok) throw new Error(`could not start analysis (${started.status})`);
-      const body = (await started.json()) as { workflow_id: string };
-      await sseFetch(`/v1/analysis/${body.workflow_id}/stream`, { method: "GET" }, (evt) => {
-        const payload = JSON.parse(evt.data) as { stage?: string; narrative?: string; detail?: string };
-        if (evt.event === "stage" && payload.stage) setStages((s) => [...s, payload.stage!]);
-        if (evt.event === "done") setNarrative(payload.narrative ?? null);
-        if (evt.event === "error") setError(payload.detail ?? "analysis failed");
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : copy.unexpectedError("n/a"));
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  return (
-    <div className={`analysis ${stages.length > 0 || narrative || error ? "card" : ""}`}>
-      <button type="button" onClick={run} disabled={running} className="btn-cta">
-        {running ? "Running…" : "Run deep analysis"}
-      </button>
-      {stages.length > 0 && (
-        <ul className="muted stages">
-          {stages.map((s, i) => (
-            <li key={`${s}-${i}`}>{s}</li>
-          ))}
-        </ul>
-      )}
-      {narrative && <p style={{ marginTop: "var(--s-2)" }}>{narrative}</p>}
-      {error && (
-        <p role="alert" className="down" style={{ marginTop: "var(--s-2)" }}>
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 export function StockPage() {
   const { symbol = "" } = useParams<{ symbol: string }>();
   const stock = useStockPage(symbol);
   const evidence = useStockEvidence(symbol);
+  const agents = useStockAgents(symbol);
 
   const sortedBeliefs = useMemo(
     () => [...(stock.data?.beliefs ?? [])].sort((a, b) => a.horizon - b.horizon),
@@ -221,7 +168,21 @@ export function StockPage() {
             </table>
           </div>
         )}
-        <DeepAnalysisRunner symbol={stock.data.symbol} />
+        <Link to={`/stocks/${stock.data.symbol}/analysis`} className="btn-cta analysis-link">
+          Run deep analysis
+        </Link>
+      </section>
+
+      <section className="block">
+        <h2 className="section-title">Agents</h2>
+        {agents.isLoading && <LoadingBlock height={160} label="Loading agents" />}
+        {agents.isError && (
+          <ErrorState
+            detail={agents.error instanceof ApiError ? agents.error.detail : copy.unexpectedError("n/a")}
+            onRetry={() => agents.refetch()}
+          />
+        )}
+        {agents.data && <AgentPanel reports={agents.data} />}
       </section>
 
       <section className="block">

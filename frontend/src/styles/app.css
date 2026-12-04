@@ -525,3 +525,60 @@
   padding: var(--s-4) var(--s-5);
   border-top: var(--border-w) solid var(--border);
 }
+
+/* ---- analyst agents ---- */
+.agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s-4);
+}
+
+.agent-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.agent-card-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.agent-evidence li {
+  margin-bottom: var(--s-2);
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.agent-dots {
+  display: inline-flex;
+  gap: var(--s-2);
+}
+
+.agent-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.analysis-link {
+  display: inline-block;
+  margin-top: var(--s-4);
+}
+
+.facts {
+  list-style: none;
+  padding: 0;
+}

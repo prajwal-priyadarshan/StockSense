@@ -98,8 +98,7 @@ def test_killing_the_worker_mid_analysis_resumes_it_without_duplicate_work() -> 
             e
             for e in history
             if e.HasField("activity_task_scheduled_event_attributes")
-            and e.activity_task_scheduled_event_attributes.activity_type.name
-            == "pin_snapshot"
+            and e.activity_task_scheduled_event_attributes.activity_type.name == "pin_snapshot"
         ]
         assert len(saved) == 1, "the report must be saved exactly once"
         assert len(pinned) == 1, "a completed step must not run again on resume"

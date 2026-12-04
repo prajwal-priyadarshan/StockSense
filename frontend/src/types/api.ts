@@ -197,6 +197,64 @@ export interface AlertItem {
   acknowledged: boolean;
 }
 
+// ---- agents.py ------------------------------------------------------------------------------
+
+export interface SourceRef {
+  kind: string;
+  ref_id: string;
+  value: string;
+  url?: string | null;
+}
+
+export interface AgentEvidence {
+  evidence_key: string;
+  description: string;
+  direction: number;
+  strength: string;
+  half_life_sessions: number;
+  day: string;
+  age_sessions: number;
+  sources: SourceRef[];
+}
+
+/** One analyst's latest view of one stock. */
+export interface AgentReport {
+  agent: string;
+  status: "ok" | "no_data" | "failed" | string;
+  stance: "positive" | "neutral" | "negative" | string;
+  summary: string;
+  as_of: string;
+  evidence: AgentEvidence[];
+  metrics: Record<string, number>;
+  data_through?: string | null;
+}
+
+export interface AgentStance {
+  symbol: string;
+  agent: string;
+  as_of: string;
+  status: string;
+  stance: string;
+}
+
+export interface SkepticChallenge {
+  check: string;
+  severity: string;
+  rationale: string;
+}
+
+export interface AnalysisReport {
+  workflow_id: string;
+  narrative: string | null;
+  answer_source: string;
+  stages: string[];
+  reasons?: string[];
+  facts?: string[];
+  agents: AgentReport[];
+  challenges: SkepticChallenge[];
+  partial: boolean;
+}
+
 // ---- chat.py --------------------------------------------------------------------------------
 
 export interface ChatSessionCreated {

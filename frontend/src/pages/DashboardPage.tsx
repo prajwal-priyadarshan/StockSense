@@ -7,6 +7,8 @@ import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
 import { ScenarioBar } from "../components/data/ScenarioBar";
+import { AgentDots } from "../components/agents/AgentDots";
+import { useAgentStances } from "../queries/useAgents";
 import { formatChange, formatPrice, MISSING } from "../lib/format";
 import { ApiError } from "../lib/apiClient";
 import { copy } from "../copy";
@@ -35,6 +37,13 @@ export function DashboardPage() {
   const [horizon, setHorizon] = useState<Horizon>(DEFAULT_HORIZON);
   const screener = useScreener(horizon);
   const dashboard = useDashboardQuotes(horizon);
+  const stances = useAgentStances();
+  const stancesBySymbol = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof stances.data>>();
+    const list = Array.isArray(stances.data) ? stances.data : [];
+    for (const s of list) map.set(s.symbol, [...(map.get(s.symbol) ?? []), s]);
+    return map;
+  }, [stances.data]);
   const quotes = dashboard.data?.quotes;
   const watchedSymbols = useMemo(() => (quotes ?? []).map((q) => q.symbol), [quotes]);
   // The live feed opens only after the first snapshot (UI-SPEC §9) and then patches the cache.
@@ -183,6 +192,7 @@ export function DashboardPage() {
               <th className="numeric" scope="col">
                 Change
               </th>
+              <th scope="col">Agents</th>
               <th scope="col">{`${horizon}d view`}</th>
               {renderSortableHeader("shift", "Move", true)}
               <th scope="col">Status</th>
@@ -207,6 +217,9 @@ export function DashboardPage() {
                   </td>
                   <td className={`numeric ${price ? (price.change >= 0 ? "up" : "down") : ""}`}>
                     {price ? formatChange(price.change, price.change_pct) : MISSING}
+                  </td>
+                  <td>
+                    <AgentDots stances={stancesBySymbol.get(row.symbol)} />
                   </td>
                   <td>
                     <ScenarioBar probs={row.probabilities} />
