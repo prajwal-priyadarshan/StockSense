@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, date, datetime, timedelta
 
-from stocksense_auditor.agents_job import analyse_universe, news_feed
+from stocksense_auditor.agents_job import Inputs, analyse_universe, news_feed
 from stocksense_auditor.beliefs import build_history
 from stocksense_data_access.news_repo import StoredEvent
 
@@ -58,6 +58,6 @@ def test_the_feed_is_loaded_for_the_weeks_before_the_day_and_dated_in_indian_tim
 def test_the_daily_run_gives_the_news_agent_what_was_collected() -> None:
     history = build_history("INFY", [_Bar(d) for d in DAYS])
     feed = asyncio.run(news_feed(_News(EVENT), DAYS[-1]))
-    reports = analyse_universe(DAYS[-1], {"INFY": history}, feed)
+    reports = analyse_universe(DAYS[-1], {"INFY": history}, Inputs(news=feed))
     news = next(r for r in reports if r.agent == "news")
     assert news.status == "ok" and len(news.evidence) == 1

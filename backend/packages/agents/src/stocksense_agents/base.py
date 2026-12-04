@@ -89,12 +89,61 @@ class NewsFeed:
 
 
 @dataclass(frozen=True)
+class FinancialResult:
+    """One quarter's headline figures as published on `published`, in rupees crore."""
+
+    symbol: str
+    period_end: date
+    basis: str  # consolidated or standalone
+    published: date  # when the market could first know it, never the quarter's end
+    revenue: float | None
+    net_profit: float | None
+    operating_profit: float | None
+    eps: float | None
+    source: str
+    url: str | None = None
+
+
+@dataclass(frozen=True)
+class Deal:
+    """One side of a bulk or block deal, as the exchange lists it."""
+
+    symbol: str
+    trade_date: date
+    kind: str  # bulk or block
+    client: str
+    side: str  # buy or sell
+    quantity: float
+    price: float
+
+
+@dataclass(frozen=True)
+class InstitutionalFlow:
+    trade_date: date
+    category: str  # fii or dii
+    net_value: float  # rupees crore; positive is buying
+
+
+@dataclass(frozen=True)
+class FlowData:
+    """Deals and institutional figures, and the stretch of days the imported deal files cover:
+    without that, finding no deals would say nothing."""
+
+    deals: tuple[Deal, ...]
+    institutional: tuple[InstitutionalFlow, ...]
+    covered_through: date | None
+    covered_from: date | None = None
+
+
+@dataclass(frozen=True)
 class AnalysisContext:
     symbol: str
     as_of: date
     series: DailySeries
     market: MarketView
     news: NewsFeed | None = None
+    results: tuple[FinancialResult, ...] = ()
+    flows: FlowData | None = None
 
 
 @dataclass(frozen=True)

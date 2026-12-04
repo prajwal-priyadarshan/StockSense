@@ -1,0 +1,19 @@
+[project]
+name = "stocksense_flows_scout"
+version = "0.1.0"
+description = "StockSense flows scout: reads files of bulk and block deals and institutional figures that the owner downloaded"
+requires-python = ">=3.11"
+dependencies = ["stocksense_clock", "stocksense_config", "stocksense_data_access", "stocksense_documents"]
+
+[tool.uv.sources]
+stocksense_clock = { workspace = true }
+stocksense_config = { workspace = true }
+stocksense_data_access = { workspace = true }
+stocksense_documents = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stocksense_flows_scout"]

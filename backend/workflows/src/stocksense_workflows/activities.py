@@ -20,7 +20,7 @@ from stocksense_agents.base import AgentReport, run_analyst
 from stocksense_agents.facts import belief_facts
 from stocksense_agents.narrator import Fact, narrate
 from stocksense_agents.review import review_reports
-from stocksense_auditor.agents_job import context_for, market_view, news_feed, report_row
+from stocksense_auditor.agents_job import context_for, load_inputs, market_view, report_row
 from stocksense_auditor.beliefs import load_histories
 from stocksense_auditor.eod import (
     catch_up,
@@ -47,7 +47,6 @@ from stocksense_data_access import (
     RedisClient,
 )
 from stocksense_data_access.agent_reports_repo import AgentReportsRepository
-from stocksense_data_access.news_repo import NewsRepository
 from stocksense_data_access.pipeline_runs_repo import PipelineRunsRepository, StepRecorder
 from stocksense_events import EventProducer
 from stocksense_llm_client import LLMGateway, OpenAICompatibleProvider
@@ -327,8 +326,8 @@ async def run_agent(request: AnalysisRequest, agent: str, data_through: str) -> 
         history = histories.get(request.symbol)
         if history is None:
             raise ApplicationError(f"no price history for {request.symbol}", non_retryable=True)
-        news = await news_feed(NewsRepository(pool), as_of, request.symbol)
-        context = context_for(request.symbol, as_of, history, market_view(histories), news)
+        inputs = await load_inputs(pool, as_of, request.symbol)
+        context = context_for(request.symbol, as_of, history, market_view(histories), inputs)
         report = await asyncio.to_thread(run_analyst, analyst, context)
         row = report_row(report, clock.now())
         await AgentReportsRepository(pool).save_many([row])

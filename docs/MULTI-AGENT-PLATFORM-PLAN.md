@@ -1042,24 +1042,27 @@ Frontend:
 
 Fundamental:
 
-- [ ] Spike: choose a free source of quarterly results with dates (candidates: XBRL results filings published on the
-  exchanges; an unofficial Yahoo Finance `.NS` endpoint as fallback). Verify terms and history length; record in
-  `docs/DATA-SOURCES.md`.
-- [ ] `scouts/fundamentals`, migration `0036_financials.sql`, `financials_repo.py`. Store each quarter with the date it
-  became public (`known_time`), never the quarter end.
-- [ ] `analysts/fundamental.py`: code computes year-on-year revenue growth, profit growth, margin change, EPS growth;
-  maps them to `fundamental.*` keys with strength buckets; the LLM writes a two-sentence explanation from the computed
-  numbers only (numbers checked by the narrator's guardrail).
-- [ ] Backfill several years so likelihood ratios can be fitted.
+- [x] Spike: no free source of quarterly results with announcement dates was found that may be collected
+  automatically; recorded in `docs/DATA-SOURCES.md`. The agent reads files the owner prepares instead
+  (`scripts/import_market_data`). NSE's terms page could not be opened and still needs reading.
+- [x] `scouts/fundamentals` (file reader, nothing is fetched), migration `0036_financials.sql`,
+  `financials_repo.py`. Each quarter is stored with the date it became public (`published`).
+- [x] `analysts/fundamental.py`: code computes year-on-year revenue growth, profit growth, margin change and EPS
+  growth and maps them to `fundamental.*` keys with strength buckets. Context only, not yet scored.
+- [ ] A two-sentence explanation written by the model from the computed numbers. The summary is composed by code.
+- [ ] Backfill several years so likelihood ratios can be fitted. Needs the data.
 
 Flow:
 
-- [ ] Spike: bulk and block deal files and FII/DII daily figures (`nselib` or `jugaad-data`; your research flagged
-  terms as unverified and a broken `cash_market` call). If a source is unusable, ship the agent with the sources that
-  work and say so on its card.
-- [ ] `scouts/flows`, migration `0037_flows.sql`, `flows_repo.py`, `analysts/flow.py` with `flow.*` keys.
+- [x] Spike: the libraries that offer deals and FII/DII figures read the NSE website, so neither was used; the
+  agent reads the downloaded files instead.
+- [x] `scouts/flows`, migration `0037_flows.sql`, `flows_repo.py`, `analysts/flow.py` with `flow.*` keys. Each
+  deals file records the period it covers, so a day without files is never reported as quiet.
+- [ ] Check the deal and FII/DII column headings against real downloads.
 
 - **Done when:** all six agents appear on every stock page with a status, and the daily run includes them.
+  Seen on 4 December 2026: the daily run stored 300 reports and an on-demand analysis showed all six, with news,
+  fundamental and flow saying "no view" because nothing has been collected or imported.
 
 ### Phase 5: Skeptic, trust per agent, polish (weeks 11 to 12)
 
