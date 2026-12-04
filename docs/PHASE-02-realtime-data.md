@@ -58,7 +58,7 @@ registration and a prices-only dashboard.
 
 ## 5. Architecture slice
 
-[`ARCHITECTURE.md`](ARCHITECTURE.md) §4.5 (real-time path), §4.2 (edge layer), §5.1 and §5.2
+[`ARCHITECTURE-v1.md`](archive/ARCHITECTURE-v1.md) §4.5 (real-time path), §4.2 (edge layer), §5.1 and §5.2
 (flows), §9 (tenancy), and [`TRD.md`](TRD.md) §5.6–§5.8.
 
 ## 6. Step-by-step instructions — Part A

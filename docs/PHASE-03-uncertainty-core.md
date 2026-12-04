@@ -48,7 +48,7 @@ everyone. The only per-tenant aspect is who reads the calibration page.
 
 ## 5. Architecture slice
 
-[`ARCHITECTURE.md`](ARCHITECTURE.md) §4.7 (deterministic core), §7 (uncertainty model stack);
+[`ARCHITECTURE-v1.md`](archive/ARCHITECTURE-v1.md) §4.7 (deterministic core), §7 (uncertainty model stack);
 [`TRD.md`](TRD.md) §9 (model specifications).
 
 ## 6. Step-by-step instructions

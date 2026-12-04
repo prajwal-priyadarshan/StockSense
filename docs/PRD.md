@@ -9,7 +9,7 @@
 | Owner            | Prajwal |
 | Last updated     | 2026-10-06 |
 | Supersedes       | PRD v1 (single-user; multi-tenancy was a non-goal) |
-| Related          | [`ARCHITECTURE.md`](ARCHITECTURE.md), [`TRD.md`](TRD.md), [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md), [`UI-SPEC.md`](UI-SPEC.md), [`PHASE-00`–`PHASE-08`](README.md) |
+| Related          | [`ARCHITECTURE-v1.md`](archive/ARCHITECTURE-v1.md), [`TRD.md`](TRD.md), [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md), [`UI-SPEC.md`](UI-SPEC.md), [`PHASE-00`–`PHASE-08`](README.md) |
 
 > **What changed in v2.** v1 scoped StockSense as a single-user personal system and listed
 > multi-tenancy as an explicit non-goal. v2 makes **multi-tenancy a core requirement from the
@@ -214,7 +214,7 @@ Priority: **P0** required for the first usable release, **P1** required for a co
 **Acceptance criteria**
 
 - AC1.1 The initial dashboard loads from a single snapshot request.
-- AC1.2 Price updates reach the screen within the Instant target ([`ARCHITECTURE.md`](ARCHITECTURE.md) §3.1) **[TARGET]**.
+- AC1.2 Price updates reach the screen within the Instant target ([`ARCHITECTURE-v1.md`](archive/ARCHITECTURE-v1.md) §3.1) **[TARGET]**.
 - AC1.3 Screener lists update without a page refresh and show "as of" timestamps.
 - AC1.4 Market status (pre-open, open, closed, holiday) is always visible.
 - AC1.5 A stock flagged "no edge" is shown as such, never hidden or recoloured as neutral.

@@ -5,7 +5,7 @@
 | Document     | Folder structure, shipped-product target |
 | Status       | Specification — documents the target, does not create it |
 | Last updated | 2026-11-04 |
-| Related      | [`ARCHITECTURE.md`](ARCHITECTURE.md) §4, [`TRD.md`](TRD.md) §5, [`UI-SPEC.md`](UI-SPEC.md) |
+| Related      | [`ARCHITECTURE-v1.md`](archive/ARCHITECTURE-v1.md) §4, [`TRD.md`](TRD.md) §5, [`UI-SPEC.md`](UI-SPEC.md) |
 
 This is the shape the repository takes when the product is complete and serving many tenants.
 Directories are created by the phase that needs them, never in advance. The **Phase** column says

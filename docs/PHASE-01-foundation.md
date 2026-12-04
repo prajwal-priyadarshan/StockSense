@@ -62,7 +62,7 @@ hashing; `packages/quotas` with dimensions, counters and the enforcement decorat
 
 ## 5. Architecture slice
 
-[`ARCHITECTURE.md`](ARCHITECTURE.md) §3 (cross-cutting concepts), §4.9 (storage), §4.4 (event
+[`ARCHITECTURE-v1.md`](archive/ARCHITECTURE-v1.md) §3 (cross-cutting concepts), §4.9 (storage), §4.4 (event
 backbone), §9 (tenancy), and [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md) in full.
 
 ## 6. Step-by-step instructions — Part A

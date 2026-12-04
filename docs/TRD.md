@@ -6,7 +6,7 @@
 | Version      | v2 — multi-tenant |
 | Status       | Draft |
 | Last updated | 2026-10-06 |
-| Related      | [`PRD.md`](PRD.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md), [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) |
+| Related      | [`PRD.md`](PRD.md), [`ARCHITECTURE-v1.md`](archive/ARCHITECTURE-v1.md), [`MULTI-TENANCY.md`](archive/MULTI-TENANCY.md), [`FOLDER-STRUCTURE.md`](FOLDER-STRUCTURE.md) |
 
 This document is the technical contract. Where it conflicts with the architecture document, raise
 an ADR and update both.

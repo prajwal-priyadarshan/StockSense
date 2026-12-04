@@ -10,8 +10,8 @@ detect-secrets scan > .secrets.baseline   # first-time only, then commit the fil
 
 ## Workflow
 
-- Read `docs/README.md` before touching anything — it is the canonical guide and links to the
-  PRD, architecture, technical requirements, and the phase-by-phase build plan.
+- Read `docs/README.md` before touching anything — it is the index of the architecture, agents,
+  results, build plan and earlier design documents.
 - Build in the order of `docs/MULTI-AGENT-PLATFORM-PLAN.md` (phases 0 to 6). The older
   `docs/PHASE-00` to `PHASE-06` guides are background; 07 and 08 are archived.
 - Record any significant technical decision as an ADR in `docs/adr/` (template in `docs/TRD.md` §17)
