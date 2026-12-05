@@ -869,16 +869,12 @@ make fe-install
 make fe-dev
 ```
 
-### See it with sample data
+### Sample data on the public website
 
-No backend is needed to look around: the web app has an **illustration mode** with made-up stocks
-(all named `DEMO...`), prices, agent views, alerts, chat answers and track record. A notice at the bottom of every
-page says the data is for illustration only, and nothing is sent to a gateway.
-
-| Where | How |
-|---|---|
-| Running locally | Open `http://localhost:5173/?demo=1`; `?demo=0` returns to real data |
-| The Vercel web build | On by default (`VITE_DEMO_DATA=true` in [`vercel.json`](vercel.json)) |
+The Vercel build has no backend, so it runs in an **illustration mode** with made-up stocks (all named `DEMO...`),
+prices, agent views, alerts, chat answers and track record. A notice at the bottom of every page says the data is
+for illustration only, and nothing is sent to a gateway. It is switched on by `VITE_DEMO_DATA=true` in
+[`vercel.json`](vercel.json). **A local run never uses it and always shows your own data.**
 
 ### Everyday commands
 

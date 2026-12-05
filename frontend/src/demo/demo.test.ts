@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { detectDemoMode } from "../lib/demoMode";
+import { DEMO_MODE } from "../lib/demoMode";
 import { apiFetch } from "../lib/apiClient";
 import { sseFetch, type SseEvent } from "../lib/sseFetch";
 import { setTransport } from "../lib/transport";
@@ -7,21 +7,9 @@ import { demoRequest } from "./server";
 import { COMPANIES, HORIZONS, probabilities } from "./market";
 import type { AnalysisReport, ScreenerResponse, StockPageResponse } from "../types/api";
 
-function memory() {
-  const held = new Map<string, string>();
-  return { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v) };
-}
-
 describe("illustration mode switch", () => {
-  it("is off unless the build or the address asks for it", () => {
-    expect(detectDemoMode(undefined, "", memory())).toBe(false);
-    expect(detectDemoMode("true", "", memory())).toBe(true);
-  });
-  it("is remembered for the tab once asked for, and can be left", () => {
-    const store = memory();
-    expect(detectDemoMode(undefined, "?demo=1", store)).toBe(true);
-    expect(detectDemoMode(undefined, "", store)).toBe(true);
-    expect(detectDemoMode("true", "?demo=0", store)).toBe(false);
+  it("is off in a local run: only the website build turns it on", () => {
+    expect(DEMO_MODE).toBe(false);
   });
 });
 

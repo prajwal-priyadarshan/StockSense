@@ -11,8 +11,9 @@ import { queryClient } from "./lib/queryClient";
 import { DEMO_MODE } from "./lib/demoMode";
 import { DemoNotice } from "./components/layout/DemoNotice";
 
-if (DEMO_MODE) {
-  // Loaded only in this mode, and before the first render, so no request reaches a gateway.
+// The setting is read here directly, so that a build without it leaves the sample data out altogether.
+if (import.meta.env.VITE_DEMO_DATA === "true") {
+  // Loaded before the first render, so no request reaches a gateway.
   const { startDemo } = await import("./demo/server");
   startDemo();
   document.documentElement.dataset.demo = "";
