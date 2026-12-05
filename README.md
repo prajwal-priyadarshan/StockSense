@@ -876,6 +876,13 @@ prices, agent views, alerts, chat answers and track record. A notice at the bott
 for illustration only, and nothing is sent to a gateway. It is switched on by `VITE_DEMO_DATA=true` in
 [`vercel.json`](vercel.json). **A local run never uses it and always shows your own data.**
 
+### Visitor statistics
+
+The Vercel build also loads [Vercel Web Analytics](https://vercel.com/docs/analytics): visitors, page views, pages,
+referrers, countries, devices and browsers, counted without cookies and without naming anyone. It needs
+**Analytics > Enable** to be clicked once in the Vercel project, followed by a new deployment. The free Hobby plan
+includes 50,000 events a month. A local run loads nothing.
+
 ### Everyday commands
 
 | Command | Does |

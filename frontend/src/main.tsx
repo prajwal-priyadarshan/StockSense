@@ -9,6 +9,7 @@ import { App } from "./App";
 import { AuthProvider } from "./lib/AuthContext";
 import { queryClient } from "./lib/queryClient";
 import { DEMO_MODE } from "./lib/demoMode";
+import { startVisitorStats } from "./lib/visitorStats";
 import { DemoNotice } from "./components/layout/DemoNotice";
 
 // The setting is read here directly, so that a build without it leaves the sample data out altogether.
@@ -18,6 +19,8 @@ if (import.meta.env.VITE_DEMO_DATA === "true") {
   startDemo();
   document.documentElement.dataset.demo = "";
 }
+
+if (import.meta.env.VITE_VISITOR_STATS === "true") startVisitorStats();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
