@@ -32,8 +32,8 @@ bump adds no value.
 | confluent-kafka-python / aiokafka | see ADR-0003 | Both Apache-2.0-family, no licence issue |
 | arch | 8.0.0 | Modified BSD |
 | MAPIE | 1.4.1 | BSD-3-Clause; v1 API differs from older tutorials |
-| hmmlearn | 0.3.3 | ⚠️ slow-moving (~2 maintainers, no release in ~11 months) — pin exact version, vendor a patch if needed |
-| properscoring | pin exact installed version | ⚠️ likely unmaintained — evaluate `scoringrules` as a replacement before Phase 03 depends on it heavily |
+| hmmlearn | 0.3.3 | Warning: slow-moving (~2 maintainers, no release in ~11 months) — pin exact version, vendor a patch if needed |
+| properscoring | pin exact installed version | Warning: likely unmaintained — evaluate `scoringrules` as a replacement before Phase 03 depends on it heavily |
 | PyMC | not adopted yet (optional) | confirm version only if/when actually used |
 
 Licence note: TimescaleDB (Community Edition features) and Redpanda are both dual-licensed

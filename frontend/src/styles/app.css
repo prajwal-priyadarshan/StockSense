@@ -373,7 +373,7 @@
 .chat {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 210px);
+  height: calc(100dvh - 210px - var(--demo-notice-h));
   min-height: 440px;
 }
 

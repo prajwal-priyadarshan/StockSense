@@ -12,6 +12,7 @@ const lines: string[] = [
   copy.suspended("unpaid invoice"),
   copy.unexpectedError("req-1"),
   copy.loginFailed,
+  copy.demoNotice,
   copy.screenerEmpty,
   copy.screenerAllNoEdge(5, 50),
 ];

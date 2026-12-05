@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useScreener } from "../queries/useScreener";
 import { useDashboardQuotes } from "../queries/useDashboard";
 import { useLiveQuotes } from "../api/useLiveQuotes";
+import { DEMO_MODE } from "../lib/demoMode";
 import { LoadingBlock } from "../components/state/LoadingBlock";
 import { ErrorState } from "../components/state/ErrorState";
 import { EmptyState } from "../components/state/EmptyState";
@@ -48,7 +49,7 @@ export function DashboardPage() {
   const quotes = dashboard.data?.quotes;
   const watchedSymbols = useMemo(() => (quotes ?? []).map((q) => q.symbol), [quotes]);
   // The live feed opens only after the first snapshot (UI-SPEC §9) and then patches the cache.
-  useLiveQuotes(watchedSymbols, dashboard.data !== undefined);
+  useLiveQuotes(watchedSymbols, !DEMO_MODE && dashboard.data !== undefined);
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("shift");

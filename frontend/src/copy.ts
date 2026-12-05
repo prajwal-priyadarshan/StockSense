@@ -11,6 +11,9 @@ export const copy = {
   noSymbolsWatched: "No symbols yet. Add one to see live prices and beliefs.",
   beliefsNotAvailable: "Beliefs are not available yet. They arrive once the forecasting layer is running.",
   noEdgeShort: "no edge",
+  demoTitle: "For illustration only.",
+  demoNotice:
+    "Every stock, price, agent view and track record on this site is made-up sample data. It is not real market data and not investment advice.",
   marketClosed: (lastCloseIso: string) =>
     `Market closed. Showing the last close from ${formatDateIst(lastCloseIso).slice(0, 6)}, ${clock(lastCloseIso)}.`,
   feedDown: (valuesFromIso: string) =>

@@ -1,5 +1,6 @@
 import { GATEWAY_URL } from "./config";
 import { clearToken, getToken } from "./auth";
+import { gatewayFetch } from "./transport";
 import type { ApiErrorBody } from "../types/api";
 
 const EFFECTFUL_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -38,7 +39,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (token) headers.set("Authorization", `Bearer ${token}`);
   withIdempotencyKey(init.method, headers);
 
-  const response = await fetch(`${GATEWAY_URL}${path}`, { ...init, headers });
+  const response = await gatewayFetch(`${GATEWAY_URL}${path}`, { ...init, headers });
 
   if (response.status === 401) {
     clearToken();
