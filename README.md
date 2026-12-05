@@ -270,7 +270,20 @@ flowchart TB
     L2 --> L3
     L3 --> L4
     L4 --> L5
+
+    classDef you fill:#fde68a,stroke:#b45309,color:#111
+    classDef door fill:#bfdbfe,stroke:#1d4ed8,color:#111
+    classDef work fill:#bbf7d0,stroke:#15803d,color:#111
+    classDef brain fill:#fecaca,stroke:#b91c1c,color:#111
+    classDef store fill:#e9d5ff,stroke:#7e22ce,color:#111
+    class UI you
+    class GW,PU door
+    class WF,EV,LV work
+    class CORE brain
+    class DB,RD,KF,FS store
 ```
+
+🎨 **Colours:** 🟨 you · 🟦 front door · 🟩 processing · 🟥 shared brain · 🟪 storage
 
 ### 🌐 The outside world
 
@@ -443,6 +456,13 @@ flowchart TB
     E --> F["🏆 ⑥ Ranking refreshes lists"]
     E --> G["🔔 ⑦ Sentinel checks rules"]
     G --> H["📡 ⑧ Push to your screen"]
+
+    classDef inp fill:#e5e7eb,stroke:#4b5563,color:#111
+    classDef work fill:#bbf7d0,stroke:#15803d,color:#111
+    classDef out fill:#fde68a,stroke:#b45309,color:#111
+    class A,B,C inp
+    class D,E work
+    class F,G,H out
 ```
 
 ℹ️ Intraday evidence is visible and traceable but does **not** move probabilities yet, because no ratios have been
@@ -629,6 +649,11 @@ tolerance), fits likelihood ratios, trust and tau, and runs the research evaluat
 flowchart TB
     A["📏 ① Volatility and range"] --> B["⚖️ ② Base rates"] --> C["🎲 ③ Likelihood ratios"]
     C --> D["🏋️ ④ Weight each item"] --> E["🌡️ ⑤ Temper with tau"] --> F["🥧 ⑥ Probabilities"] --> G{"🟡 ⑦ Edge?"}
+
+    classDef math fill:#bfdbfe,stroke:#1d4ed8,color:#111
+    classDef verdict fill:#fde68a,stroke:#b45309,color:#111
+    class A,B,C,D,E,F math
+    class G verdict
 ```
 
 ### 📏 ① Volatility and range
