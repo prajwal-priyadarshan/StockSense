@@ -86,6 +86,18 @@ def previous_trading_day(d: date, holidays: frozenset[date]) -> date:
     return prev
 
 
+def price_session_date(at_utc: datetime, holidays: frozenset[date]) -> date:
+    """The trading day a price seen at `at_utc` belongs to: that IST day once its pre-open has
+    started, otherwise (weekend, holiday, early morning) the trading day before it."""
+    if at_utc.tzinfo is None:
+        raise ValueError("at_utc must be timezone-aware")
+    at_ist = at_utc.astimezone(IST)
+    day = at_ist.date()
+    if day.weekday() < 5 and day not in holidays and at_ist.time() >= _PRE_OPEN_START:
+        return day
+    return previous_trading_day(day, holidays)
+
+
 def sessions_between(start: date, end: date, holidays: frozenset[date]) -> int:
     """Trading sessions after `start` up to and including `end`: 0 when they are the same day or
     `end` is earlier. This is the "age in sessions" of something that happened on `start`, seen
