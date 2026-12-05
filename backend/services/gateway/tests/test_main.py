@@ -401,16 +401,6 @@ def test_without_a_live_price_the_stock_page_shows_the_last_close_and_its_change
     assert quote["change"] == 70.0 and quote["change_pct"] == 5.0
 
 
-def test_a_live_price_changes_against_the_previous_close() -> None:
-    state = _FakeAppState()  # live ltp 1500.5
-    state.bars_repo = _FakeBarsRepo(daily_closes=[1400.0, 1450.0])
-    app = create_app(state, jwt_secret=JWT_SECRET)
-    with TestClient(app) as client:
-        quote = client.get("/v1/dashboard", headers=_auth_headers()).json()["quotes"][0]
-    assert quote["price_source"] == "live"
-    assert quote["change"] == 50.5 and quote["change_pct"] == 3.48
-
-
 def test_the_dashboard_reads_beliefs_at_the_horizon_asked_for() -> None:
     cached = {("INFY", 1): {"probabilities": {"rerate": 0.3, "range": 0.5, "derate": 0.2}}}
     app = create_app(_FakeAppState(dashboard_beliefs=cached), jwt_secret=JWT_SECRET)

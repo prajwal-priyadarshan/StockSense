@@ -2,20 +2,24 @@
 
 The price is the live last-traded price from Redis when the feed has one, otherwise the latest
 daily close, so a stock stays viewable after hours or with the broker feed off. The day's change is
-measured against the previous session's close: the latest daily close before today when the price
-is live, or the close before the latest one when the price itself is a daily close.
+measured against the close of the session before the one the price belongs to: for a live price,
+the session in which it was received (the broker also sends the last price on weekends and
+holidays), and for a daily close, the close before it.
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from functools import cache
 from typing import Any
 
-from stocksense_clock import IST
+from stocksense_clock import IST, load_holidays, price_session_date
 from stocksense_domain import Symbol
 from stocksense_schemas import BeliefSummaryModel, QuoteModel
 
 DAILY_LOOKBACK = timedelta(days=15)  # enough sessions to span a long holiday break
+
+_holidays = cache(load_holidays)
 
 
 async def build_quote(
@@ -27,12 +31,14 @@ async def build_quote(
     """The quote for `symbol`, or None when there is neither a live price nor a daily close."""
     live = await state.live_state.get_quote(symbol)
     daily = await state.bars_repo.read_bars("1d", Symbol(symbol), now - DAILY_LOOKBACK, now)
-    today = now.astimezone(IST).date()
     daily = sorted(daily, key=lambda bar: bar.bar_start)
 
     if live and live.get("ltp"):
         price = float(live["ltp"])
-        earlier = [bar for bar in daily if bar.bar_start.astimezone(IST).date() < today]
+        received = live.get("recv_ts")
+        seen_at = datetime.fromisoformat(received) if received else now
+        session = price_session_date(seen_at, _holidays())
+        earlier = [bar for bar in daily if bar.bar_start.astimezone(IST).date() < session]
         previous = earlier[-1].close if earlier else None
         volume = int(float(live.get("volume", 0) or 0))
         source = "live"
