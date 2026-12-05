@@ -5,16 +5,18 @@ import { ChatText } from "../components/chat/ChatText";
 import { setChatQuota } from "../queries/useChatQuota";
 import { sseFetch } from "../lib/sseFetch";
 import { copy } from "../copy";
+import { DEMO_MODE } from "../lib/demoMode";
 import type { ChatSessionCreated, StartedAnalysis } from "../types/api";
 import { Link } from "react-router-dom";
 
 /** Questions the chat can answer, one per kind of thing it knows. They fill the box; the user sends. */
+const [FIRST, SECOND, THIRD] = DEMO_MODE ? ["DEMOBANK", "DEMOTECH", "DEMOSTEEL"] : ["RELIANCE", "TCS", "INFY"];
 const STARTERS = [
   "Which stocks lean towards re-rating at the 1 day horizon?",
-  "What is the belief for RELIANCE at 5 days?",
-  "Analyse TCS",
-  "What does the news agent say about TCS?",
-  "Compare TCS and INFY",
+  `What is the belief for ${FIRST} at 5 days?`,
+  `Analyse ${SECOND}`,
+  `What does the news agent say about ${SECOND}?`,
+  `Compare ${SECOND} and ${THIRD}`,
   "How well calibrated is the model?",
 ];
 

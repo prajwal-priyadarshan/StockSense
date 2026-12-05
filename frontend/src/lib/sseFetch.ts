@@ -1,6 +1,7 @@
 import { GATEWAY_URL } from "./config";
 import { getToken } from "./auth";
 import { withIdempotencyKey } from "./apiClient";
+import { gatewayFetch } from "./transport";
 
 export interface SseEvent {
   event: string;
@@ -26,7 +27,7 @@ export async function sseFetch(
   if (token) headers.set("Authorization", `Bearer ${token}`);
   withIdempotencyKey(init.method, headers);
 
-  const response = await fetch(`${GATEWAY_URL}${path}`, { ...init, headers, signal });
+  const response = await gatewayFetch(`${GATEWAY_URL}${path}`, { ...init, headers, signal });
   if (!response.ok || !response.body) {
     throw new Error(`stream failed (${response.status})`);
   }

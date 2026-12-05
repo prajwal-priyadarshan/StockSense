@@ -8,6 +8,15 @@ import "./styles/app.css";
 import { App } from "./App";
 import { AuthProvider } from "./lib/AuthContext";
 import { queryClient } from "./lib/queryClient";
+import { DEMO_MODE } from "./lib/demoMode";
+import { DemoNotice } from "./components/layout/DemoNotice";
+
+if (DEMO_MODE) {
+  // Loaded only in this mode, and before the first render, so no request reaches a gateway.
+  const { startDemo } = await import("./demo/server");
+  startDemo();
+  document.documentElement.dataset.demo = "";
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -15,6 +24,7 @@ createRoot(document.getElementById("root")!).render(
       <AuthProvider>
         <BrowserRouter>
           <App />
+          {DEMO_MODE && <DemoNotice />}
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>
