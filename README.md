@@ -16,7 +16,7 @@
 ![Temporal](https://img.shields.io/badge/Temporal-000000?style=for-the-badge&logo=temporal&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
-> **No orders. No investment advice.** A capstone and research project that runs on one computer.
+> **No orders. No investment advice.** 
 
 <img src="docs/images/dashboard.png" alt="Dashboard: the Nifty 50 with each agent's view and the outlook for every stock" width="900">
 
