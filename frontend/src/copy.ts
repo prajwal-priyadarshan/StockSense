@@ -13,7 +13,7 @@ export const copy = {
   noEdgeShort: "no edge",
   demoTitle: "For illustration only.",
   demoNotice:
-    "Every stock, price, agent view and track record on this site is made-up sample data. It is not real market data and not investment advice.",
+    "The company names are real Nifty 50 names, but every price, agent view and track record on this site is made-up sample data. It is not real market data and not investment advice.",
   marketClosed: (lastCloseIso: string) =>
     `Market closed. Showing the last close from ${formatDateIst(lastCloseIso).slice(0, 6)}, ${clock(lastCloseIso)}.`,
   feedDown: (valuesFromIso: string) =>

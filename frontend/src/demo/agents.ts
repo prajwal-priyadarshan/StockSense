@@ -7,7 +7,7 @@ export type AgentName = (typeof AGENT_NAMES)[number];
 
 /** How much each agent follows the stock's lean. A negative figure makes it argue the other way. */
 const FOLLOWS: Record<AgentName, number> = { technical: 1, quant: 0.9, regime: 0, news: 1, fundamental: 0.7, flow: 0.8 };
-const CONTRARIAN: Record<string, AgentName> = { DEMOTECH: "fundamental", DEMOCHEM: "flow", DEMOAUTO: "news" };
+const CONTRARIAN: Record<string, AgentName> = { TCS: "fundamental", ASIANPAINT: "flow", MARUTI: "news" };
 
 export function stanceOf(c: Company, agent: AgentName): "positive" | "neutral" | "negative" {
   const score = c.lean * FOLLOWS[agent] * (CONTRARIAN[c.symbol] === agent ? -1.4 : 1);

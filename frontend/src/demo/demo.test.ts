@@ -32,9 +32,9 @@ describe("sample data", () => {
     return seen;
   };
 
-  it("uses only made-up symbols, with probabilities that add up to one", () => {
+  it("has twelve symbols, with probabilities that add up to one", () => {
     for (const c of COMPANIES) {
-      expect(c.symbol.startsWith("DEMO")).toBe(true);
+      expect(c.symbol).toMatch(/^[A-Z&-]+$/);
       for (const h of HORIZONS) {
         const p = probabilities(c, h);
         expect(p.rerate + p.range + p.derate).toBeCloseTo(1, 2);
@@ -51,9 +51,9 @@ describe("sample data", () => {
       "/v1/screener?horizon=1&limit=200",
       "/v1/agents/stances",
       "/v1/agents/disagreements",
-      "/v1/stocks/DEMOBANK",
-      "/v1/stocks/DEMOBANK/agents",
-      "/v1/stocks/DEMOBANK/evidence?days=30",
+      "/v1/stocks/HDFCBANK",
+      "/v1/stocks/HDFCBANK/agents",
+      "/v1/stocks/HDFCBANK/evidence?days=30",
       "/v1/alerts",
       "/v1/calibration",
       "/v1/track-record",
@@ -64,31 +64,31 @@ describe("sample data", () => {
     expect(screener.rerate.length).toBeGreaterThan(0);
     expect(screener.derate.length).toBeGreaterThan(0);
     expect(screener.no_edge).toBeGreaterThan(0);
-    const page = await apiFetch<StockPageResponse>("/v1/stocks/DEMOSTEEL");
+    const page = await apiFetch<StockPageResponse>("/v1/stocks/TATASTEEL");
     expect(page.daily_closes?.length).toBeGreaterThan(100);
     expect(network).not.toHaveBeenCalled();
   });
 
-  it("says a real symbol is not part of the illustration", async () => {
+  it("says a symbol outside the sample is not part of the illustration", async () => {
     useDemo();
-    await expect(apiFetch("/v1/stocks/RELIANCE")).rejects.toMatchObject({ status: 404 });
+    await expect(apiFetch("/v1/stocks/NOSUCHCO")).rejects.toMatchObject({ status: 404 });
   });
 
   it("streams a chat answer with its facts", async () => {
     useDemo();
     const seen = await stream("/v1/chat/sessions/demo-session/messages", {
       method: "POST",
-      body: JSON.stringify({ content: "Compare DEMOTECH and DEMOSTEEL" }),
+      body: JSON.stringify({ content: "Compare TCS and TATASTEEL" }),
     });
     const text = seen.filter((e) => e.event === "token").map((e) => (JSON.parse(e.data) as { text: string }).text);
-    expect(text.join("")).toContain("DEMOTECH against DEMOSTEEL");
+    expect(text.join("")).toContain("TCS against TATASTEEL");
     expect(seen.at(-1)?.event).toBe("done");
     expect((JSON.parse(seen.at(-1)!.data) as { facts: string[] }).facts).toHaveLength(2);
   });
 
   it("runs a sample deep analysis through its stages to a report", async () => {
     useDemo();
-    const started = await apiFetch<{ workflow_id: string }>("/v1/analysis/DEMOTECH?horizon=5", { method: "POST" });
+    const started = await apiFetch<{ workflow_id: string }>("/v1/analysis/TCS?horizon=5", { method: "POST" });
     const seen = await stream(`/v1/analysis/runs/${started.workflow_id}/stream`, { method: "GET" });
     expect(seen.filter((e) => e.event === "stage").length).toBeGreaterThan(5);
     const report = JSON.parse(seen.at(-1)!.data) as AnalysisReport;

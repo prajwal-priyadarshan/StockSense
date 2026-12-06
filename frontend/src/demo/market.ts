@@ -1,7 +1,7 @@
 /**
- * The invented market behind illustration mode. Every symbol is fictional and every figure comes
- * from a seeded generator, so the pages look the same on each visit and nothing here describes a
- * real company.
+ * The invented market behind illustration mode. The symbols are real Nifty 50 names, used only as
+ * labels. Every price, view and figure comes from a seeded generator, so the pages look the same on
+ * each visit and none of it describes the real company.
  */
 import type { Belief, DailyClose, Forecast, Quote, ScenarioProbs } from "../types/api";
 
@@ -17,18 +17,18 @@ export interface Company {
 }
 
 export const COMPANIES: Company[] = [
-  { symbol: "DEMOBANK", start: 812, lean: 0.9, vol: 0.012 },
-  { symbol: "DEMOTECH", start: 3420, lean: 0.65, vol: 0.014 },
-  { symbol: "DEMOPHARMA", start: 1265, lean: 0.45, vol: 0.013 },
-  { symbol: "DEMOAUTO", start: 9480, lean: 0.3, vol: 0.016 },
-  { symbol: "DEMOPOWER", start: 288, lean: 0.12, vol: 0.017 },
-  { symbol: "DEMOFOODS", start: 2310, lean: 0.04, vol: 0.009 },
-  { symbol: "DEMOCEMENT", start: 4975, lean: 0, vol: 0.011 },
-  { symbol: "DEMOTELECOM", start: 1540, lean: -0.05, vol: 0.012 },
-  { symbol: "DEMOFINANCE", start: 6720, lean: -0.25, vol: 0.018 },
-  { symbol: "DEMOCHEM", start: 655, lean: -0.45, vol: 0.019 },
-  { symbol: "DEMOENERGY", start: 1388, lean: -0.7, vol: 0.015 },
-  { symbol: "DEMOSTEEL", start: 148, lean: -0.88, vol: 0.021 },
+  { symbol: "HDFCBANK", start: 1640, lean: 0.9, vol: 0.012 },
+  { symbol: "TCS", start: 3420, lean: 0.65, vol: 0.014 },
+  { symbol: "SUNPHARMA", start: 1720, lean: 0.45, vol: 0.013 },
+  { symbol: "MARUTI", start: 11480, lean: 0.3, vol: 0.016 },
+  { symbol: "NTPC", start: 342, lean: 0.12, vol: 0.017 },
+  { symbol: "INFY", start: 1560, lean: 0.04, vol: 0.009 },
+  { symbol: "ULTRACEMCO", start: 10975, lean: 0, vol: 0.011 },
+  { symbol: "BHARTIARTL", start: 1540, lean: -0.05, vol: 0.012 },
+  { symbol: "BAJFINANCE", start: 6720, lean: -0.25, vol: 0.018 },
+  { symbol: "ASIANPAINT", start: 2410, lean: -0.45, vol: 0.019 },
+  { symbol: "RELIANCE", start: 1388, lean: -0.7, vol: 0.015 },
+  { symbol: "TATASTEEL", start: 148, lean: -0.88, vol: 0.021 },
 ];
 
 export function companyFor(symbol: string): Company | undefined {
