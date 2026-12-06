@@ -48,7 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <header className="topbar">
-        <Link to="/dashboard" className="brand" aria-label="StockSense dashboard">
+        <Link to="/" className="brand" aria-label="StockSense home">
           <Logo />
           <span>StockSense</span>
           <span className="muted workspace">workspace</span>

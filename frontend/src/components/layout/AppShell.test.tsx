@@ -55,6 +55,12 @@ describe("AppShell", () => {
     expect(within(nav).getByRole("link", { name: "Chat" })).not.toHaveAttribute("aria-current");
   });
 
+  it("sends the StockSense logo back to the landing page", () => {
+    mockStatus({ feed_status: "connected", market_session: "closed" });
+    renderShell();
+    expect(screen.getByRole("link", { name: "StockSense home" })).toHaveAttribute("href", "/");
+  });
+
   it("renders the page it wraps", () => {
     mockStatus({ feed_status: "connected", market_session: "closed" });
     renderShell();
