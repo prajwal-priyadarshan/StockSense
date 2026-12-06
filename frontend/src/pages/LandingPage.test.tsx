@@ -29,7 +29,9 @@ describe("LandingPage", () => {
 
   it("sends both the call to action and sign in to the login page", () => {
     renderLanding();
-    expect(screen.getByRole("link", { name: /open the dashboard/i })).toHaveAttribute("href", "/login");
+    const ctas = screen.getAllByRole("link", { name: /open the dashboard/i });
+    expect(ctas.length).toBeGreaterThanOrEqual(2);
+    for (const cta of ctas) expect(cta).toHaveAttribute("href", "/login");
     expect(screen.getByRole("link", { name: /^sign in$/i })).toHaveAttribute("href", "/login");
   });
 
@@ -55,6 +57,20 @@ describe("LandingPage", () => {
     renderLanding();
     expect(screen.getAllByText(/places no orders/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/investment advice/i).length).toBeGreaterThan(0);
+  });
+
+  it("sends the StockSense logo to the landing page", () => {
+    renderLanding();
+    for (const logo of screen.getAllByRole("link", { name: "StockSense home" })) {
+      expect(logo).toHaveAttribute("href", "/");
+    }
+  });
+
+  it("shows the headline numbers and the illustrative forecast, labelled as invented", () => {
+    renderLanding();
+    expect(screen.getByText("orders ever placed")).toBeInTheDocument();
+    expect(screen.getByText(/illustrative example/i)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /80 percent range/i })).toBeInTheDocument();
   });
 
   it("draws the swirl as decoration", () => {
