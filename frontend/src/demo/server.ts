@@ -76,7 +76,7 @@ function systemStatus() {
 
 function stockRoute(symbol: string, rest: string): Response {
   const c = companyFor(symbol);
-  if (!c) return json({ detail: `${symbol} is not one of the made-up stocks in this illustration.` }, 404);
+  if (!c) return json({ detail: `${symbol} is not one of the sample stocks in this illustration.` }, 404);
   if (rest === "agents") return json(reportsFor(c));
   if (rest === "evidence") return json(evidenceRows(c));
   if (rest === "forecasts") return json(forecastsFor(c));
@@ -125,7 +125,7 @@ export async function demoRequest(url: string, init: RequestInit = {}, { delayMs
     }
     if (parts[0] === "analysis" && parts[1]) {
       const c = companyFor(parts[1]);
-      if (!c) return json({ detail: `${parts[1]} is not one of the made-up stocks in this illustration.` }, 404);
+      if (!c) return json({ detail: `${parts[1]} is not one of the sample stocks in this illustration.` }, 404);
       return json({ workflow_id: `demo-run-${c.symbol}-${horizon}`, status: "started" }, 202);
     }
   }

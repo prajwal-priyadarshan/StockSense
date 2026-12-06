@@ -82,7 +82,7 @@ export function answerFor(question: string): Answer {
   }
   return reply(
     "help",
-    `This is an illustration with made-up stocks. Try asking about ${COMPANIES[0].symbol} or ${COMPANIES[1].symbol}, compare the two, ask which stocks lean towards re-rating, or ask how well calibrated the model is.`,
+    `This is an illustration with made-up figures for twelve Nifty 50 names. Try asking about ${COMPANIES[0].symbol} or ${COMPANIES[1].symbol}, compare the two, ask which stocks lean towards re-rating, or ask how well calibrated the model is.`,
     [],
   );
 }

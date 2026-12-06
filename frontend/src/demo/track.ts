@@ -16,12 +16,12 @@ export function alerts(): AlertItem[] {
     acknowledged: read,
   });
   return [
-    row(0, "derate-watch", "DEMOSTEEL", "critical", 0.424, [], false),
-    row(1, "rerate-watch", "DEMOBANK", "warning", 0.43, [], false),
-    row(2, "technical-changed", "DEMOTECH", "info", 0, ["agent:technical", "no lean to leans up"], false),
-    row(3, "derate-watch", "DEMOENERGY", "warning", 0.37, [], true),
-    row(4, "news-changed", "DEMOCHEM", "info", 0, ["agent:news", "no lean to leans down"], true),
-    row(5, "rerate-watch", "DEMOPHARMA", "info", 0.295, [], true),
+    row(0, "derate-watch", "TATASTEEL", "critical", 0.424, [], false),
+    row(1, "rerate-watch", "HDFCBANK", "warning", 0.43, [], false),
+    row(2, "technical-changed", "TCS", "info", 0, ["agent:technical", "no lean to leans up"], false),
+    row(3, "derate-watch", "RELIANCE", "warning", 0.37, [], true),
+    row(4, "news-changed", "ASIANPAINT", "info", 0, ["agent:news", "no lean to leans down"], true),
+    row(5, "rerate-watch", "SUNPHARMA", "info", 0.295, [], true),
   ];
 }
 
