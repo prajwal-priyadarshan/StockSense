@@ -125,6 +125,7 @@ When the evidence is not strong enough, it says **no edge** and explains why.
 ## <img src="docs/images/icons/idea.svg" width="22" height="22" alt="">&nbsp; The idea
 
 ```mermaid
+%%{init: {"themeVariables": {"fontFamily": "Arial, Helvetica, sans-serif", "fontSize": "18px"}, "flowchart": {"padding": 36, "nodeSpacing": 60, "rankSpacing": 70, "htmlLabels": true}}}%%
 flowchart TB
     A["1. Collect<br/>prices, filings,<br/>results, deals"]
     B["2. Analyst agents<br/>find evidence,<br/>each with a source"]
