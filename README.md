@@ -126,15 +126,15 @@ When the evidence is not strong enough, it says **no edge** and explains why.
 
 ```mermaid
 flowchart TB
-    A["1. Collect<br/>prices · filings · results · deals"]
-    B["2. Analyst agents<br/>find evidence, each with a source"]
-    C["3. Skeptic<br/>challenges weak evidence"]
-    D["4. Belief engine<br/>code turns evidence into probabilities"]
-    E["5. You<br/>dashboard · reports · chat · alerts"]
-    F["6. Auditor<br/>scores each forecast when its date arrives"]
+    A["1. Collect<br/>prices, filings,<br/>results, deals"]
+    B["2. Analyst agents<br/>find evidence,<br/>each with a source"]
+    C["3. Skeptic<br/>challenges<br/>weak evidence"]
+    D["4. Belief engine<br/>code turns evidence<br/>into probabilities"]
+    E["5. You<br/>dashboard, reports,<br/>chat, alerts"]
+    F["6. Auditor<br/>scores each forecast<br/>when its date arrives"]
     A --> B --> C --> D --> E
     D --> F
-    F -- "learns how much to trust each agent" --> D
+    F -- "learns trust<br/>in each agent" --> D
 
     classDef collect fill:#e5e7eb,stroke:#4b5563,color:#111
     classDef agent fill:#bbf7d0,stroke:#15803d,color:#111
