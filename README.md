@@ -802,6 +802,36 @@ Method and limits: [`docs/RESULTS.md`](docs/RESULTS.md).
 <a id="run"></a>
 ## <img src="docs/images/icons/run.svg" width="22" height="22" alt="">&nbsp; Run it
 
+### Start here: you just cloned this repository
+
+The repository is private, so ask the owner to add your GitHub account first. Then:
+
+```bash
+git clone https://github.com/prajwal-priyadarshan/StockSense.git
+cd StockSense
+```
+
+Pick one way to go on:
+
+| I want to | Needs | Go to |
+|---|---|---|
+| **Look around the web app in two minutes** | Node.js only. No backend, no keys | [Quick look with sample data](#quick-look) |
+| **Run the whole platform on my computer** | Everything in the table below | [First start](#first-start) |
+
+<a id="quick-look"></a>
+#### Quick look with sample data
+
+This shows the web app with made-up figures for twelve Nifty 50 names and nothing else running. Nothing is sent
+anywhere, and the notice at the bottom of each page says the data is for illustration only.
+
+```bash
+make fe-install
+VITE_DEMO_DATA=true npm --prefix frontend run dev
+```
+
+Open <http://localhost:5173>. On Windows PowerShell, set the variable first with `$env:VITE_DEMO_DATA="true"`, then run
+`npm --prefix frontend run dev`. Without that variable the same command shows data from your own backend.
+
 ### You need
 
 | Tool | Used for |
@@ -813,6 +843,8 @@ Method and limits: [`docs/RESULTS.md`](docs/RESULTS.md).
 | OpenAI-compatible model (optional) | Written answers |
 
 ### First start
+
+Do the clone step above first. Then, from the repository folder:
 
 **1.** Copy the settings file, then fill in broker credentials, `GATEWAY_LOGIN_PASSWORD` and, optionally,
 `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`:
@@ -871,10 +903,9 @@ make fe-dev
 
 ### Sample data on the public website
 
-The Vercel build has no backend, so it runs in an **illustration mode** with made-up stocks (all named `DEMO...`),
-prices, agent views, alerts, chat answers and track record. A notice at the bottom of every page says the data is
-for illustration only, and nothing is sent to a gateway. It is switched on by `VITE_DEMO_DATA=true` in
-[`vercel.json`](vercel.json). **A local run never uses it and always shows your own data.**
+The Vercel build has no backend, so it runs in an **illustration mode** with twelve Nifty 50 names (HDFCBANK, TCS, RELIANCE and others) used as labels only. Every price, agent view, alert, chat answer and track record is invented. A notice at the bottom of
+every page says the data is for illustration only, and nothing is sent to a gateway. It is switched on by `VITE_DEMO_DATA=true` in
+[`vercel.json`](vercel.json). **A local run never uses it unless you ask for it with `VITE_DEMO_DATA=true` ([quick look](#quick-look)), and by default always shows your own data.**
 
 ### Visitor statistics
 
